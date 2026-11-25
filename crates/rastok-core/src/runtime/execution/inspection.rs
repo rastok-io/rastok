@@ -239,7 +239,7 @@ impl Execution<'_> {
                     .any(|event| event.call_id == *reference),
             }
         }));
-        calls.sort_by_key(|call| call.reference);
+        crate::sort::by_key(&mut calls, |call| call.reference);
         let sessions = self
             .sessions
             .iter()

@@ -522,8 +522,8 @@ impl Execution<'_> {
                 }
             }
         }
-        expected.sort();
-        expected_contexts.sort_by_key(|route| route.delivery);
+        crate::sort::by(&mut expected, Ord::cmp);
+        crate::sort::by_key(&mut expected_contexts, |route| route.delivery);
         if record
             .loop_protocol()
             .map_or(&[][..], |packet| packet.routes.as_slice())
@@ -739,7 +739,7 @@ impl Execution<'_> {
             })
             .collect();
         expected.extend(self.graph_stop_cursors(&record.instance));
-        expected.sort();
+        crate::sort::by(&mut expected, Ord::cmp);
         if expected != record.consumed {
             return Err(invalid(
                 index,

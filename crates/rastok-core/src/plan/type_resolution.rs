@@ -596,9 +596,13 @@ impl<'plan> Solver<'plan> {
                 None => boundary.push(resolved),
             }
         }
-        boundary.sort_by(|a, b| (a.port(), a.direction()).cmp(&(b.port(), b.direction())));
+        crate::sort::by(&mut boundary, |a, b| {
+            (a.port(), a.direction()).cmp(&(b.port(), b.direction()))
+        });
         for row in &mut nodes {
-            row.sort_by(|a, b| (a.port(), a.direction()).cmp(&(b.port(), b.direction())));
+            crate::sort::by(row, |a, b| {
+                (a.port(), a.direction()).cmp(&(b.port(), b.direction()))
+            });
         }
         Ok(ResolvedPortTable { boundary, nodes })
     }

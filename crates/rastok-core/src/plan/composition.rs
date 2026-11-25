@@ -123,7 +123,7 @@ pub(super) fn derive(plan: &mut ExecutionPlan) -> Result<(), super::PlanValidati
             });
         }
     }
-    edges.sort_by_key(|edge| plan.edge_text(edge));
+    crate::sort::by_key(&mut edges, |edge| plan.edge_text(edge));
     edges.dedup();
     routes.retain(|rule| match &rule.selection {
         RouteSelection::All(set) => set.iter().any(|destination| {
@@ -502,7 +502,7 @@ pub fn compose_routing(
             });
         }
     }
-    result.sort_by_key(RouteRule::canonical_order_key);
+    crate::sort::by_key(&mut result, RouteRule::canonical_order_key);
     Ok(result)
 }
 

@@ -409,7 +409,7 @@ fn struct_fields_eq(
     }
     fn sorted(fields: &[(String, EvalValue)]) -> alloc::vec::Vec<&(String, EvalValue)> {
         let mut refs: alloc::vec::Vec<&(String, EvalValue)> = fields.iter().collect();
-        refs.sort_by(|x, y| x.0.cmp(&y.0));
+        crate::sort::by(&mut refs, |x, y| x.0.cmp(&y.0));
         refs
     }
     sorted(a)
@@ -2348,7 +2348,7 @@ impl<'a> ExprParser<'_, 'a> {
         self.expect(&Tok::RBrace, "`}`")?;
         // Maps are semantically unordered: ONE canonical form serves
         // hashing, planning, and evaluation alike.
-        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        crate::sort::by(&mut entries, |a, b| a.0.cmp(&b.0));
         Ok(Expr::MapLit(entries))
     }
 

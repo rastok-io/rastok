@@ -3352,7 +3352,9 @@ impl<'plan> Execution<'plan> {
                 )
             })
             .collect();
-        ready.sort_by(|left, right| right.0.cmp(&left.0).then_with(|| left.1.cmp(&right.1)));
+        crate::sort::by(&mut ready, |left, right| {
+            right.0.cmp(&left.0).then_with(|| left.1.cmp(&right.1))
+        });
         if let Some((_, reference)) = ready.into_iter().next() {
             self.begin_stop(&reference);
         }
@@ -3765,7 +3767,9 @@ impl<'plan> Execution<'plan> {
                     ));
                 }
             }
-            ready.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
+            crate::sort::by(&mut ready, |left, right| {
+                left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1))
+            });
             let Some((_, reference)) = ready.into_iter().next() else {
                 return Ok(());
             };
@@ -5200,7 +5204,7 @@ impl<'plan> Execution<'plan> {
             });
         }
         self.check_room_for_routes(prepared.iter().map(|emission| emission.routes.as_slice()))?;
-        commands.sort_by_key(|command| command.id);
+        crate::sort::by_key(&mut commands, |command| command.id);
         self.check_instance_command_room(journal, &commands)?;
         Ok(PreparedEmissions {
             commands,

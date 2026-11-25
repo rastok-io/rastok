@@ -2004,7 +2004,7 @@ impl Journal for MemJournal {
                 });
             }
         }
-        routes.sort();
+        crate::sort::by(&mut routes, Ord::cmp);
         let record = IngressRecord {
             instance_commands: prepared.instance_commands,
             deadlines: prepared.deadlines,
@@ -2286,10 +2286,10 @@ impl Journal for MemJournal {
         }
         // Canonicalize the declaratively sorted collections so an
         // invalid ordering is not constructible through the journal.
-        transaction.consumed.sort();
-        transaction.state_delta.sort_by(|a, b| a.0.cmp(&b.0));
-        transaction.routes.sort();
-        transaction.deadline_ids.sort();
+        crate::sort::by(&mut transaction.consumed, Ord::cmp);
+        crate::sort::by(&mut transaction.state_delta, |a, b| a.0.cmp(&b.0));
+        crate::sort::by(&mut transaction.routes, Ord::cmp);
+        crate::sort::by(&mut transaction.deadline_ids, Ord::cmp);
         self.admissions.commit(&transaction, lifecycle)?;
         let exchange_exit = transaction.exchange_exit.as_deref().copied();
         self.records

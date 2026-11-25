@@ -840,7 +840,7 @@ fn write_into(
             // by-name-equal values, one digest.
             let mut sorted: Vec<(&String, &Value)> =
                 fields.iter().map(|(name, value)| (name, value)).collect();
-            sorted.sort_by(|a, b| a.0.cmp(b.0));
+            crate::sort::by(&mut sorted, |a, b| a.0.cmp(b.0));
             out.push('{');
             for (index, (name, value)) in sorted.iter().enumerate() {
                 if index > 0 {

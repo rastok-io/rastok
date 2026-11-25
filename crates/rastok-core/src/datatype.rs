@@ -453,7 +453,7 @@ impl StructType {
     /// A duplicate name or oversized field table refuses.
     pub fn new(mut fields: Vec<TypeField>) -> Result<Self, TypeError> {
         member_budget("struct fields", fields.len())?;
-        fields.sort_by(|a, b| a.name.cmp(&b.name));
+        crate::sort::by(&mut fields, |a, b| a.name.cmp(&b.name));
         if let Some(name) = duplicate_adjacent(fields.iter().map(|field| field.name.as_str())) {
             return Err(TypeError::DuplicateStructField(name.to_string()));
         }
@@ -585,7 +585,7 @@ impl EnumType {
         if symbols.is_empty() {
             return Err(TypeError::EmptyEnum);
         }
-        symbols.sort();
+        crate::sort::by(&mut symbols, Ord::cmp);
         if symbols.first().is_some_and(String::is_empty) {
             return Err(TypeError::EmptyEnumSymbol);
         }
@@ -664,7 +664,7 @@ impl TaggedUnionType {
         if cases.is_empty() {
             return Err(TypeError::EmptyTaggedUnion);
         }
-        cases.sort_by(|a, b| a.name.cmp(&b.name));
+        crate::sort::by(&mut cases, |a, b| a.name.cmp(&b.name));
         if let Some(name) = duplicate_adjacent(cases.iter().map(|case| case.name.as_str())) {
             return Err(TypeError::DuplicateTaggedCase(name.to_string()));
         }
@@ -1112,7 +1112,7 @@ impl DataType {
         if flat.len() < 2 {
             return Err(TypeError::TooFewUnionBranches { count: flat.len() });
         }
-        flat.sort();
+        crate::sort::by(&mut flat, Ord::cmp);
         for pair in flat.windows(2) {
             if pair[0] == pair[1] {
                 return Err(TypeError::DuplicateUnionBranch(Box::new(pair[0].clone())));
