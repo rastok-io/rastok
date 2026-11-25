@@ -794,7 +794,7 @@ fn canonical_non_empty(
     if values.is_empty() {
         return Err(DeploymentError::InvalidPolicyList(name));
     }
-    values.sort();
+    crate::sort::by(&mut values, Ord::cmp);
     if values.windows(2).any(|pair| pair[0] == pair[1]) {
         return Err(DeploymentError::InvalidPolicyList(name));
     }

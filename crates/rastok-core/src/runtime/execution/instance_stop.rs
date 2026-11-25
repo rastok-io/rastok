@@ -109,7 +109,7 @@ impl Execution<'_> {
                 envelope.meta().sys().id(),
             ));
         }
-        commands.sort_by_key(|command| command.id);
+        crate::sort::by_key(&mut commands, |command| command.id);
         Ok(commands)
     }
 

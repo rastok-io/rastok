@@ -52,7 +52,7 @@ pub fn envelope(envelope: &Envelope) -> Cbor {
         app_meta.push((String::from("ext"), field.clone(), value));
     }
     if !app_meta.is_empty() {
-        app_meta.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
+        crate::sort::by(&mut app_meta, |a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
         pairs.insert(
             6,
             Cbor::Array(
@@ -127,7 +127,7 @@ pub fn value(value: &Value) -> Cbor {
             // Canonical sorted pairs — construction order is not
             // identity material.
             let mut sorted: Vec<_> = fields.iter().collect();
-            sorted.sort_by(|a, b| a.0.cmp(&b.0));
+            crate::sort::by(&mut sorted, |a, b| a.0.cmp(&b.0));
             Cbor::Array(vec![
                 Cbor::Uint(15),
                 Cbor::Array(
@@ -154,7 +154,7 @@ pub fn value(value: &Value) -> Cbor {
                     )
                 })
                 .collect();
-            pairs.sort_by(|a, b| a.0.cmp(&b.0));
+            crate::sort::by(&mut pairs, |a, b| a.0.cmp(&b.0));
             Cbor::Array(vec![
                 Cbor::Uint(16),
                 Cbor::Array(pairs.into_iter().map(|(_, pair)| pair).collect()),
@@ -171,7 +171,7 @@ pub fn value(value: &Value) -> Cbor {
                     )
                 })
                 .collect();
-            pairs.sort_by(|a, b| a.0.cmp(&b.0));
+            crate::sort::by(&mut pairs, |a, b| a.0.cmp(&b.0));
             Cbor::Array(vec![
                 Cbor::Uint(16),
                 Cbor::Array(pairs.into_iter().map(|(_, pair)| pair).collect()),
@@ -247,7 +247,7 @@ pub fn meta_value(value: &crate::envelope::MetaValue) -> Cbor {
                     )
                 })
                 .collect();
-            pairs.sort_by(|left, right| left.0.cmp(&right.0));
+            crate::sort::by(&mut pairs, |left, right| left.0.cmp(&right.0));
             Cbor::Array(vec![
                 Cbor::Uint(16),
                 Cbor::Array(pairs.into_iter().map(|(_, pair)| pair).collect()),

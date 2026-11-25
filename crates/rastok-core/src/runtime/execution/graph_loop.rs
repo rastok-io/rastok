@@ -104,7 +104,9 @@ impl Execution<'_> {
                 // deduplicates endpoints; prepare_graph_routes restores their
                 // canonical delivery order with endpoint_order.
                 let mut destinations: Vec<_> = destinations.iter().collect();
-                destinations.sort_by(|left, right| destination_order(self.plan, left, right));
+                crate::sort::by(&mut destinations, |left, right| {
+                    destination_order(self.plan, left, right)
+                });
                 for destination in destinations {
                     match destination {
                         Destination::InstanceStop(target) => {
@@ -175,7 +177,7 @@ impl Execution<'_> {
                 self.select_graph_routes(source, envelope)?.destinations
             };
         let mut destinations: Vec<_> = destinations.into_iter().collect();
-        destinations.sort_by(|left, right| {
+        crate::sort::by(&mut destinations, |left, right| {
             endpoint_order(self.plan, left).cmp(&endpoint_order(self.plan, right))
         });
         let mut prepared = Vec::new();
@@ -632,7 +634,7 @@ impl Execution<'_> {
         let contexts = self.graph_route_contexts(&context, &routes, envelope.meta().sys().id());
         if let Some(packet) = record.loop_record.as_deref_mut() {
             packet.routes = contexts.clone();
-            packet.routes.sort_by_key(|route| route.delivery);
+            crate::sort::by_key(&mut packet.routes, |route| route.delivery);
         }
         self.retain_deadlines(
             &mut record,
@@ -671,7 +673,7 @@ impl Execution<'_> {
                 emission.emission.envelope.meta().sys().id(),
             ));
         }
-        contexts.sort_by_key(|route| route.delivery);
+        crate::sort::by_key(&mut contexts, |route| route.delivery);
         contexts
     }
 
@@ -703,7 +705,7 @@ impl Execution<'_> {
                 });
             }
         }
-        contexts.sort_by_key(|route| route.delivery);
+        crate::sort::by_key(&mut contexts, |route| route.delivery);
         contexts
     }
 
@@ -959,7 +961,7 @@ impl Execution<'_> {
             });
         }
         self.check_room_for_routes(emissions.iter().map(|emission| emission.routes.as_slice()))?;
-        commands.sort_by_key(|command| command.id);
+        crate::sort::by_key(&mut commands, |command| command.id);
         self.check_instance_command_room(journal, &commands)?;
         Ok(PreparedEmissions {
             commands,
@@ -1209,7 +1211,7 @@ impl Execution<'_> {
                         })
                     })
                     .collect();
-                expected.sort();
+                crate::sort::by(&mut expected, Ord::cmp);
                 let context: Vec<_> = current
                     .enclosing
                     .iter()
@@ -1298,7 +1300,7 @@ impl Execution<'_> {
                 let prepared =
                     self.prepare_graph_emissions(admissions, owner, &record.instance, record)?;
                 let mut expected = self.routed_deliveries(&prepared);
-                expected.sort();
+                crate::sort::by(&mut expected, Ord::cmp);
                 if expected != record.routes
                     || record.instance_commands != Self::retained_commands(&prepared.commands)
                     || packet.routes != prepared.contexts

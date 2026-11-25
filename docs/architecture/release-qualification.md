@@ -290,6 +290,59 @@ documentation follow-up.
 
 ## Embedded code-size watch before Saga
 
+### 0.2.0-alpha language gates: baseline and gate 0, 26 November 2026
+
+Both fixed Cortex-M33 workloads report `SPIKE_OK`. Each language gate adds
+one row below, with deltas from its predecessor. Code is `.text + .rodata`;
+heap is the allocator high-water mark, including complete recovery for Retry.
+The limits remain 1 MiB of code and 128 KiB of heap. A gate crossing either
+limit on either fixed workload does not merge.
+
+| Gate | Echo code, B (delta) | Echo heap, B (delta) | Retry code, B (delta) | Retry heap, B (delta) |
+|---|---:|---:|---:|---:|
+| 0.1.1-alpha baseline, `c46506bd` | 974,148 | 111,684 | 1,047,052 | 129,268 |
+| 0, shared stable ordering | 919,228 (-54,920) | 111,684 (0) | 990,972 (-56,080) | 129,268 (0) |
+
+Gate 0 leaves **129,348 B of code / 19,388 B of heap** for Echo and
+**57,604 B / 1,804 B** for Retry. The latter code margin covers the additions
+weighed in isolation: 104 B for integer formatting, 1,440 B for the three
+text functions and 13,168 B for float formatting (14,712 B in total). This
+is not a measurement of the combined image. Optional forms and date,
+duration and decimal formatting still need their own measurements.
+
+The baseline was built on `main` before the change. Both sides used the
+same checkout path and the fixed-workload commands below: rustc 1.97.1,
+Thumb ARMv8-M, size optimization, LTO, one codegen unit, QEMU 11.1.3
+with `-icount shift=0`. The packages are byte-identical. Echo retains
+67 records and Retry 17. Echo decode took 27,134 / 27,154 ticks before /
+after; Retry took 19,953 / 19,977. The 1,984 B vector table is excluded on
+both sides; neither image uses stack instrumentation.
+
+**Why the code shrank.** Before the change, distinct text symbols in
+`core::slice::sort::stable` accounted for 61,920 B in Retry
+(`llvm-nm -S --demangle`, aliases counted once by address and size).
+Afterwards they account for 13,126 B. Large unordered tables sort a
+single vector of original indices and permute the rows in place. The
+original index breaks ties; each sort still uses its original comparison.
+Scratch is one machine word per row, not a second table of rows. Sorted
+tables and tables of at most 16 rows need no scratch. The 4,096-row test
+took 51,634 comparisons; insertion sorting that same input took 4,199,568.
+
+**Loading a large plan.** On the arm64 host, an App fanned its text input
+out to 512 identity Operators and merged their outputs at its text output.
+Operators (`op_0000` to `op_0511`) and routes were declared in reverse
+order. Both compilers produced the same 58,480-byte package (1,024 edges).
+The release binaries timed only `plan::decode` on these same bytes, with
+three warm-ups then 21 samples per run. In three interleaved runs per
+binary the medians ranged from 5.134 to 5.296 ms before, and from 5.161
+to 5.230 ms after. These are local load times, not a throughput guarantee.
+
+As a separate Cortex-M33 decode-only probe, the same layout with 16
+Operators took 113,839 / 113,798 ticks, at the same 117,888 B heap peak.
+With 20 Operators both revisions decoded the package but failed the spike's
+heap check at **147,532 B**. The fixed-workload results are not a memory
+bound for every valid plan.
+
 ### Embedded code-size correction, 16 November 2026
 
 The 0.1.1-alpha candidate exceeded the unchanged Retry/recovery code limit

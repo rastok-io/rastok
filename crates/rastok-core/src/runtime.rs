@@ -1498,7 +1498,7 @@ impl<'plan> TransactionPreparer<'plan> {
                 }
             }
         }
-        deadline_ids.sort();
+        crate::sort::by(&mut deadline_ids, Ord::cmp);
         Ok(deadline_ids)
     }
 

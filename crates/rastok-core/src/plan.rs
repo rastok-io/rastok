@@ -518,7 +518,7 @@ impl ExecutionPlan {
             }
         }
         if let Some(cases) = &mut cases {
-            cases.sort();
+            crate::sort::by(cases, Ord::cmp);
             cases.dedup();
         }
         cases

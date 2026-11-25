@@ -514,7 +514,7 @@ fn struct_fields_eq(
     }
     fn sorted(fields: &[(String, Value)]) -> Vec<&(String, Value)> {
         let mut refs: Vec<&(String, Value)> = fields.iter().collect();
-        refs.sort_by(|x, y| x.0.cmp(&y.0));
+        crate::sort::by(&mut refs, |x, y| x.0.cmp(&y.0));
         refs
     }
     sorted(a)

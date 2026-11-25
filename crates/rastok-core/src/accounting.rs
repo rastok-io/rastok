@@ -281,7 +281,7 @@ impl PriceBook {
         reference: PriceBookName,
         mut rules: Vec<UnitPrice>,
     ) -> Result<Self, AccountingError> {
-        rules.sort_by(|left, right| {
+        crate::sort::by(&mut rules, |left, right| {
             (left.connector(), left.measure()).cmp(&(right.connector(), right.measure()))
         });
         if rules.windows(2).any(|pair| {

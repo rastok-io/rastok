@@ -213,9 +213,9 @@ impl Execution<'_> {
             self.prepare_routes(admissions, &from, None, &inbound.envelope, &mut candidates)?
         };
         let mut expected = self.inbound_route_targets(&routes);
-        expected.sort();
+        crate::sort::by(&mut expected, Ord::cmp);
         let mut retained = inbound.routes.clone();
-        retained.sort();
+        crate::sort::by(&mut retained, Ord::cmp);
         if expected != retained {
             return Err(invalid(
                 index,
