@@ -2532,6 +2532,7 @@ fn data_materializes_only_on_demand() {
         .expect("a valid plan");
         let mut journal = MemJournal::new(GraphVersion(1));
         let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+        execution.enable_envelope_views();
         execution
             .accept_input(
                 &mut journal,
@@ -2624,6 +2625,7 @@ fn short_circuits_never_demand_the_data() {
         .expect("a valid plan");
         let mut journal = MemJournal::new(GraphVersion(1));
         let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+        execution.enable_envelope_views();
         execution
             .accept_input(
                 &mut journal,
@@ -2724,6 +2726,7 @@ fn the_carry_is_as_lazy_as_the_name() {
         .expect("a valid plan");
         let mut journal = MemJournal::new(GraphVersion(1));
         let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+        execution.enable_envelope_views();
         execution
             .accept_input(
                 &mut journal,

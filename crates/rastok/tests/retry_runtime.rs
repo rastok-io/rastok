@@ -1947,6 +1947,7 @@ graph app : App {
             rastok::time::LogicalTime::from_nanoseconds(0),
             None,
         );
+        execution.enable_envelope_views();
         let mut journal = MemJournal::new(GraphVersion(1));
         let mut world = World::default();
         inject(&mut execution, &mut journal);

@@ -1248,6 +1248,7 @@ graph real : App {
         .expect("a valid plan");
         let mut journal = MemJournal::new(GraphVersion(1));
         let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+        execution.enable_envelope_views();
         let registry = crate::connector::drivers::DriverRegistry::default()
             .try_with(Box::new(ProcessFactory::try_new().unwrap()))
             .unwrap();

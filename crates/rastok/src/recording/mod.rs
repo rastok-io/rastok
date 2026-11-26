@@ -162,7 +162,7 @@ impl Recording {
             finished: true,
             checkpoints: vec![(journal.records().len(), final_time)],
         };
-        value.inspect(value.records.len())?;
+        value.replay()?;
         Ok(value)
     }
 
@@ -329,7 +329,7 @@ impl Recording {
         if value.encode()? != bytes {
             return Err(Error::Invalid("non-canonical recording"));
         }
-        value.inspect(value.records.len())?;
+        value.replay()?;
         Ok(value)
     }
 
@@ -340,6 +340,22 @@ impl Recording {
     /// # Errors
     /// A prefix outside the retained run or a failed journal/Execution validation.
     pub fn inspect(&self, through: usize) -> Result<(MemJournal, Execution<'_>), Error> {
+        self.reconstruct(through, true)
+    }
+
+    /// Replay the complete recording without collecting port observations.
+    ///
+    /// # Errors
+    /// A failed journal or execution validation.
+    pub fn replay(&self) -> Result<(MemJournal, Execution<'_>), Error> {
+        self.reconstruct(self.records.len(), false)
+    }
+
+    fn reconstruct(
+        &self,
+        through: usize,
+        observe: bool,
+    ) -> Result<(MemJournal, Execution<'_>), Error> {
         let prefix = self
             .records
             .get(..through)
@@ -375,6 +391,9 @@ impl Recording {
             now,
             self.empty_deployment_header.then_some(&empty),
         );
+        if observe {
+            execution.enable_envelope_views();
+        }
         let mut contracts = replay::Contracts::prepare(&self.plan)?;
         execution
             .recover_with_drivers(&journal, &mut contracts)

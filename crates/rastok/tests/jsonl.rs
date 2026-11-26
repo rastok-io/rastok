@@ -37,6 +37,7 @@ fn drive(
     .expect("a valid plan");
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
     let mut world =
         rastok::connector::drivers::Process::try_new(&compilation.plan).expect("the plan binds");
     execution

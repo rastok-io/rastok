@@ -951,7 +951,7 @@ pub struct Execution<'plan> {
     /// Immutable civil origin, also recorded in the journal's run header.
     origin: Timestamp,
     outputs: Vec<BoundaryOutput>,
-    observed: Vec<EnvelopeView>,
+    observed: Option<Vec<EnvelopeView>>,
 }
 
 fn first_annotation_location(
@@ -1356,7 +1356,7 @@ impl<'plan> Execution<'plan> {
             now: logical_time,
             origin,
             outputs: Vec::new(),
-            observed: Vec::new(),
+            observed: None,
         }
     }
 
@@ -6219,11 +6219,13 @@ impl<'plan> Execution<'plan> {
         for PreparedEmission { emission, routes } in emissions {
             // The emission itself is observable at its source port —
             // `expect relay.out` watches departures, not arrivals.
-            self.observed.push(EnvelopeView {
-                node: Some(self.plan.nodes[slot.index()].path.clone()),
-                port: emission.port.clone(),
-                envelope: emission.envelope.clone(),
-            });
+            if let Some(views) = &mut self.observed {
+                views.push(EnvelopeView {
+                    node: Some(self.plan.nodes[slot.index()].path.clone()),
+                    port: emission.port.clone(),
+                    envelope: emission.envelope.clone(),
+                });
+            }
             self.route_prepared(
                 routes,
                 &candidates,
@@ -6289,11 +6291,13 @@ impl<'plan> Execution<'plan> {
                         {
                             self.scheduler.schedule(deadline.due_at, payload);
                         }
-                        self.observed.push(EnvelopeView {
-                            node: Some(self.plan.nodes[target.index()].path.clone()),
-                            port: to.port.clone(),
-                            envelope: envelope.clone(),
-                        });
+                        if let Some(views) = &mut self.observed {
+                            views.push(EnvelopeView {
+                                node: Some(self.plan.nodes[target.index()].path.clone()),
+                                port: to.port.clone(),
+                                envelope: envelope.clone(),
+                            });
+                        }
                     }
                 },
             }

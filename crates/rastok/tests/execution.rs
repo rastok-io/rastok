@@ -488,6 +488,61 @@ fn inspection_is_a_detached_read_only_snapshot() {
     );
 }
 
+#[test]
+fn an_unobserved_execution_delivers_without_retaining_envelope_views() {
+    let compilation = compile(
+        &[r#"graph forwarding : App {
+          input in: text
+          output out: text
+          operator left { on in { out = . } }
+          operator right { on in { out = . } }
+          in -> left -> right -> out
+        }"#],
+        &ContractCatalog::try_m0().unwrap(),
+    )
+    .unwrap();
+    let version = GraphVersion(1);
+    let mut journal = MemJournal::new(version);
+    let mut execution = Execution::new(&compilation.plan, version);
+    execution
+        .accept_input(&mut journal, text_submission("sample"))
+        .unwrap();
+    execution.run_ready(&mut journal).unwrap();
+    assert_eq!(execution.outputs().len(), 1);
+    assert!(
+        execution.envelope_views().is_empty(),
+        "an unobserved host kept routed envelopes"
+    );
+    execution.recover_from_journal(&journal).unwrap();
+    assert!(execution.envelope_views().is_empty());
+
+    let mut observed = Execution::new(&compilation.plan, version);
+    let mut observed_journal = MemJournal::new(version);
+    observed.enable_envelope_views();
+    observed
+        .accept_input(&mut observed_journal, text_submission("sample"))
+        .unwrap();
+    observed.enable_envelope_views();
+    observed.run_ready(&mut observed_journal).unwrap();
+    let history = observed.envelope_views().to_vec();
+    assert_eq!(
+        history
+            .iter()
+            .map(|v| (v.node.as_ref().unwrap().to_string(), v.port.name()))
+            .collect::<Vec<_>>(),
+        [
+            ("left".into(), "in"),
+            ("left".into(), "out"),
+            ("right".into(), "in"),
+            ("right".into(), "out")
+        ],
+    );
+    assert_eq!(observed_journal.records(), journal.records());
+    assert_eq!(observed.outputs(), execution.outputs());
+    observed.recover_from_journal(&journal).unwrap();
+    assert_eq!(observed.envelope_views(), history);
+}
+
 fn submission(text: &str) -> IngressProposal {
     let data = vec![(String::from("text"), Value::Text(String::from(text)))];
     IngressProposal {
@@ -2278,6 +2333,7 @@ fn a_confirmed_cancel_keeps_the_observed_exit_and_never_invents_unknown() {
     .expect("the explicit closing policy bounds the open Process call");
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
     let mut world = ClosingWorld {
         confirm_cancel: true,
         ..ClosingWorld::default()
@@ -2336,6 +2392,7 @@ fn silent_cancel_becomes_one_unknown_only_after_settlement() {
     .expect("the explicit closing policy bounds the open Process call");
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
     let mut world = ClosingWorld::default();
 
     execution
@@ -2438,6 +2495,7 @@ fn bounded_closing_interleavings_are_model_checked() {
     ] {
         let mut journal = MemJournal::new(GraphVersion(1));
         let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+        execution.enable_envelope_views();
         let mut world = ClosingWorld {
             confirm_cancel: matches!(reply_at, ReplyAt::OnCancel),
             ..ClosingWorld::default()
@@ -2686,6 +2744,7 @@ graph two_calls : App {
     .expect("one root policy bounds both Process descendants");
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
     let mut world = ClosingWorld::default();
 
     execution
@@ -3400,6 +3459,7 @@ fn stderr_and_terminal_status_leave_on_independent_ports() {
     .expect("a valid plan");
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
     let mut world = EchoWorld {
         fail_next: true,
         ..EchoWorld::default()
@@ -4032,6 +4092,7 @@ graph app : App {
         let mut expected = None;
         for recover in [false, true] {
             let mut execution = Execution::new(&plan, GraphVersion(1));
+            execution.enable_envelope_views();
             let mut journal = MemJournal::new(GraphVersion(1));
             let mut world = SessionWorld {
                 hold_writes: true,
@@ -4199,6 +4260,7 @@ fn session_release_waits_for_the_committed_terminal_even_after_a_storage_failure
     for observed_exit in [false, true] {
         for recover in [false, true] {
             let mut execution = Execution::new(&compiled.plan, GraphVersion(1));
+            execution.enable_envelope_views();
             let mut journal = FlakyJournal::healthy(GraphVersion(1));
             let mut world = SessionWorld {
                 hold_closes: true,
@@ -4581,6 +4643,7 @@ graph app : App {
         rastok::time::Timestamp::UNIX_EPOCH,
         rastok::time::LogicalTime::from_nanoseconds(11_000_000_000),
     );
+    restored.enable_envelope_views();
     restored.recover_from_journal(&journal).unwrap();
     restored
         .advance_to(
@@ -4909,6 +4972,7 @@ graph websocket : App {
     .expect("the WebSocket session probe checks");
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
     let mut world = SessionWorld::default();
 
     execution
@@ -5046,6 +5110,7 @@ graph websocket : App {
     .expect("the WebSocket timeout probe checks");
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
     let mut world = SessionWorld {
         pending_opens: true,
         ..SessionWorld::default()
@@ -5096,6 +5161,7 @@ graph websocket : App {
     .expect("the inbound WebSocket session probe checks");
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
     let mut world = SessionWorld::default();
 
     let open = |execution: &mut Execution<'_>, journal: &mut MemJournal, reference| {
@@ -5198,6 +5264,7 @@ on in {
     .expect("a valid plan");
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
     execution
         .accept_input(&mut journal, submission("salut"))
         .unwrap();
@@ -6002,6 +6069,7 @@ graph app : App {
             rastok::time::LogicalTime::from_nanoseconds(0),
             None,
         );
+        execution.enable_envelope_views();
         let mut world = ClosingWorld::default();
         execution
             .accept_input(&mut journal, text_submission("same operation"))
@@ -6608,6 +6676,7 @@ fn a_silent_driver_expires_into_a_typed_timeout() {
     .expect("a valid plan");
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
     let mut world = ScriptedWorld {
         answers: Vec::new(),
     };
@@ -6668,6 +6737,7 @@ fn a_scheduler_projection_refusal_precedes_the_timeout_close() {
     .expect("a valid plan");
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
     let mut drivers = ProjectionRefusal {
         inner: ScriptedWorld {
             answers: Vec::new(),
@@ -6720,6 +6790,7 @@ fn a_cancel_refusal_cannot_strand_an_expiring_call() {
     .expect("a valid plan");
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
     let mut drivers = ProjectionRefusal {
         inner: ScriptedWorld {
             answers: Vec::new(),
@@ -6782,6 +6853,7 @@ fn a_budget_runs_from_delivery_and_covers_queue_time() {
     .expect("a valid plan");
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
     let mut world = ScriptedWorld {
         answers: Vec::new(),
     };
@@ -6942,6 +7014,7 @@ fn an_answer_and_an_expiry_race_to_a_single_closure() {
     .expect("a valid plan");
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
     let mut world = EchoWorld::default();
     execution
         .accept_input(&mut journal, submission("salut"))
@@ -7052,6 +7125,7 @@ fn a_refused_expiry_stays_scheduled_and_replays() {
         ..FlakyJournal::healthy(GraphVersion(1))
     };
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
     let mut world = ScriptedWorld {
         answers: Vec::new(),
     };
@@ -7094,6 +7168,7 @@ fn a_refused_open_on_a_queued_expiry_replays_without_duplicates() {
     .expect("a valid plan");
     let mut journal = FlakyJournal::healthy(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
     let mut world = ScriptedWorld {
         answers: Vec::new(),
     };
@@ -7144,6 +7219,7 @@ fn a_refused_commit_on_a_queued_expiry_loses_nothing() {
     .expect("a valid plan");
     let mut journal = FlakyJournal::healthy(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
     let mut world = ScriptedWorld {
         answers: Vec::new(),
     };

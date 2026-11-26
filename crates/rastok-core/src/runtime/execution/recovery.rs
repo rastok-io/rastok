@@ -52,6 +52,9 @@ impl Execution<'_> {
             journal.origin(),
             LogicalTime::ZERO,
         );
+        if self.observed.is_some() {
+            candidate.enable_envelope_views();
+        }
         candidate.original_hash = self.original_hash;
         candidate.expected_deployment = self.expected_deployment.clone();
         candidate.unsupported_data_policy = self.unsupported_data_policy.clone();

@@ -211,6 +211,12 @@ impl<'plan> Worker<'plan> {
         }
     }
 
+    /// Opt this host into the execution's ordered history of port observations.
+    /// See [`Execution::enable_envelope_views`].
+    pub fn enable_envelope_views(&mut self) {
+        self.execution.enable_envelope_views();
+    }
+
     /// Read-only live execution, including its detached inspection views.
     #[must_use]
     pub const fn execution(&self) -> &Execution<'plan> {

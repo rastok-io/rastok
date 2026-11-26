@@ -17,6 +17,15 @@ While the version carries the `-alpha` suffix:
 The package format, the recording format and each standard Contract
 carry their own number. Every changelog entry states them.
 
+## Unreleased
+
+Rust hosts that inspect individual port deliveries call
+`Execution::enable_envelope_views()` before driving execution. By default,
+the core delivers the same App outputs and commits the same journal records
+without retaining a second history of routed envelopes. The Lab and debugger
+enable that history, including when inspecting a recording. The package and
+recording formats remain 1; all six standard Connector Contracts remain at `@1`.
+
 ## v0.1.1-alpha (18 November 2026)
 
 A corrective release. It fixes what the first users of 0.1.0-alpha ran
