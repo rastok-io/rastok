@@ -62,16 +62,17 @@ the persistent approval join keeps
 `8ec7e63df87a1aac52fd6e1c10b96bb4663bee788ae9e4e5e8e4bdfea362c5c6`;
 without the lifetime line, the same source is now refused at check.
 
-Of the 17 published sources listed for gate 1, only these two change
-semantic hash. The other 13 executable sources keep their hashes; the
+Of the 17 published sources listed for gate 1, only these three change
+semantic hash. The other 12 executable sources keep their hashes; the
 two historical sketches still refuse for the same reason.
 
 | Program | Before | After | Why |
 |---|---|---|---|
 | `docs/examples/expense-approval.rkg` | `ee970253d5ab95691c6165a56fd03e0fb480357147ca81afd2ea87cc1f798c94` | `e5b0731d4d14d3b45e65357b4d2b290d24003fbca930912e9279369cc3919cb1` | Both decisions stop the request instance after emitting the result. Only an unmatched request waits for the existing 48-hour bound. |
 | `examples/webhook-to-partner.rkg` | `9a9eac02bc87dbaccce163954edee0b2d2788c76749ed710258e25a52ab48a88` | `66a99c4db4b2f9a382e09c191872ff82d752e38c7230afbf296b144707654bf8` | `deliver` no longer retains every event id forever. It uses the same five-minute idle policy as deduplication, long enough for the configured retries. Its outbound Call has explicit one-second drain and settlement budgets. |
+| `examples/agent-http.rkg` | `09af51bcfa63123b15fecff35ddc2c1c44a2931e05e23fdf2fa734239f18963e` | `73c6d8010a4a1406c5bb5c84f35643707ba38ebb551b6a6f00720e9bcb69a5c0` | Jobs reuse their session. After two hours without an admission the session begins closing instead of retaining its key forever. Its outbound Call has 30 seconds to drain and 5 seconds to settle. |
 
-The five scenarios that open a partner Call first differ at record 12:
+The five webhook scenarios that open a partner Call first differ at record 12:
 Retry records the original plan hash. In `duplicate`, the scenario also
 advances five minutes. The delivery Graph closes and the repeated event
 opens a new generation. The rejected payload never enters that Graph or
@@ -85,6 +86,22 @@ opens a Retry operation. It keeps its reference byte for byte.
 | `webhook.nominal.rkc` | 19 → 19 | `6d9936a4df86bb4b3a1cf5fd8f1609f7fa35b811a73a1e18a249d5b066c60f11` | `e2c952d172748c8934cb12b2fec1c49136c13b38ce46c934f7f3262203c6102a` |
 | `webhook.partner_dead.rkc` | 24 → 24 | `d92633f80c9abc1c0ed7840e37e17bc298c805e491d60b0fa40b8b5b0a08a508` | `6225adb2a6191882ebec6ec98d2c7c43acccf8440c4e4a8d47d64b06a731dcc2` |
 | `webhook.timeout_then_success.rkc` | 24 → 24 | `3d21f5e7aec4358771ffe0aba21884743b3918ec12719fbdfcde7fad423fca9e` | `22394c4d5dbb2e54270189cf09c738731c0e26d033b8e4a5682348b258a89716` |
+
+The six `agent-http` traces were regenerated. None reaches the two-hour
+deadline (the longest advance is ten seconds), and there is no Retry to
+record the plan hash. All six therefore retain their causal records and seals.
+A separate Lab check at the deadline observed the idle session stop and
+the next job start a new generation. Activity on a different session did
+not extend its lifetime.
+
+| File under `examples/traces/agent-http/` | SHA-256 before and after |
+|---|---|
+| `responses.http_errors.rkc` | `efd427b7b83f90d3fb085f4302fb1843c0316f7d506c82a2d5a3afee845e154d` |
+| `responses.missing_usage.rkc` | `c6dd1c4a6f646e1e20124e47e2c3bf43314643c8e8f3578fd777604e941046b9` |
+| `responses.observed_zero.rkc` | `fa75054414443b2cca1c52e7f8020d49cee34ea1c60b9533360026ff13693144` |
+| `responses.schema_failure.rkc` | `030b18b5ca5d83031d40ba356f5420fdb87b8b0194d84aa17063968828246249` |
+| `responses.transport_failure.rkc` | `e86b6c65515e4979f206da33716735f604aeaf274c9f0ee1abac51dfa6c9ba1b` |
+| `responses.two_sessions.rkc` | `080e1fdf743e45388100c909ccee450c1c30c60d5f674abb8b630c62121323a4` |
 
 All other scenario reference files and all reference plan packages are
 byte-identical to the gate 1 tree.
