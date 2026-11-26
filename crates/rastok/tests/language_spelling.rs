@@ -179,6 +179,69 @@ fn the_string_reader_builds_a_literal_and_its_old_name_is_unknown() {
 }
 
 #[test]
+fn the_string_codec_scenario_preserves_the_verbatim_banner() {
+    let source = r#"type Note = struct { text: string, banner: string }
+graph app : App {
+  input in: string
+  output out: Note
+  output ended: int
+  connector notes : HttpClient {
+    url = "https://notes.example.test/echo"
+    method = "POST"
+    codec = string
+    timeout = duration("5s")
+    behavior = deterministic
+  }
+  operator wrap {
+    input in: string
+    output out: Note
+    val text = string! { received }
+    on in { out = { text = data; banner = text } }
+  }
+  operator code {
+    input in: HttpClientExit
+    output out: int
+    on in match {
+      data is Completed => out = data.status
+      _ => out = 0
+    }
+  }
+  in -> notes
+  notes.out -> wrap -> out
+  notes.exit -> code -> ended
+}
+lab L {
+  mock notes {
+    on in {
+      out = "pong"
+      exit = Completed { status = 200 }
+    }
+  }
+  scenario s {
+    app.in = "ping"
+    expect app.out == { text = "pong"; banner = " received " }
+    expect app.ended == 200
+  }
+}
+"#;
+    let catalog = ContractCatalog::try_m0().unwrap();
+    let compilation = compile(&[source], &catalog).unwrap();
+    assert_eq!(
+        compilation.hash.to_string(),
+        "2d1d322e5c84a94a0e8b40141a56362e59c7b1a7708629a65fd689d83d589245"
+    );
+    let runs = rastok::lab::run_program(
+        &compilation.plan,
+        compilation.hash,
+        rastok::plan::GraphVersion(1),
+        &compilation.labs[0],
+        None,
+    );
+    assert_eq!(runs.len(), 1);
+    assert!(runs[0].report.passed(), "{:?}", runs[0].report);
+}
+
+#[test]
 fn string_spells_the_existing_character_type_and_text_is_a_free_name() {
     let catalog = ContractCatalog::try_m0().unwrap();
     let source = r#"
