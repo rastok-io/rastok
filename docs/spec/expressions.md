@@ -174,7 +174,7 @@ error, not an alternative spelling:
 
 ```rastok
 json! { "name": "Ada" }
-text! { verbatim text }
+string! { verbatim text }
 base64!("image/png") { iVBORw0KGgo... }
 jq!(data) { .items[] }
 sql!(data) { SELECT * FROM input }
@@ -212,7 +212,7 @@ The common syntax does not erase semantic distinctions:
 | Frontend | Kind | Logical result |
 |---|---|---|
 | `json!` | data reader | `variant` |
-| `text!` | verbatim reader | `string` |
+| `string!` | verbatim reader | `string` |
 | `base64!` | binary reader | `bytes` |
 | `jq!` | pure guest compiler | normally `variant -> variant` |
 | `sql!` | pure guest compiler | relational view over `array<struct>` |

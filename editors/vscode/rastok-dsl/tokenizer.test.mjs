@@ -33,7 +33,7 @@ test('JSON quoting, raw readers and block comments return to the host grammar', 
   const { tokens } = tokenize(`val first = json! { "text": "} Loop.again // not DSL", "nested": [true, {"n": 2}] }
 val scalar = json! "} stop"
 val bytes = base64!("text/plain") { YQ== }
-val raw = text! { on in { Loop.done } }
+val raw = string! { on in { Loop.done } }
 /* comment */
 model.instance.stop
 Loop.again

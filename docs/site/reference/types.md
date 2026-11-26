@@ -142,7 +142,7 @@ and import design still to be discussed.
 | `timestamp("2026-10-30T12:00:00Z")` | `timestamp` | Parsed civil instant |
 | `media_type("application/json")` | `media_type` | Parses and canonicalizes a concrete media type |
 | `json! { "count": 42 }` | `variant` | Also accepts scalar JSON; duplicate keys refuse; numbers stay exact |
-| `text! { message }` | `string` | Verbatim reader |
+| `string! { message }` | `string` | Verbatim reader |
 | `base64! { SGk= }` | `bytes` | Standard base64, padding required; ASCII whitespace ignored |
 | `asset("fixtures/sample.pdf")` | `bytes` | Bytes read at build time and embedded in the plan |
 

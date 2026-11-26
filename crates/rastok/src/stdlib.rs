@@ -107,7 +107,7 @@ pub(crate) const M0_FRONTENDS: &[FrontendContract] = &[
         reader: FrontendReader::Json,
     },
     FrontendContract {
-        name: "text",
+        name: "string",
         reader: FrontendReader::Text,
     },
     FrontendContract {
@@ -223,7 +223,7 @@ mod tests {
         ));
         assert_eq!(
             registry
-                .frontend("text")
+                .frontend("string")
                 .map(|frontend| frontend.reader.result_type()),
             Some(Some(crate::datatype::DataType::Text))
         );

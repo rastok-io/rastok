@@ -68,6 +68,8 @@ test("comments, strings and readers precede keyword matching", () => {
   assert.deepEqual(grammar.patterns.slice(0, 3).map(rule => rule.include), ["#comments", "#strings", "#readers"]);
   assert.match("// Loop.again is prose", new RegExp(grammar.repository.comments.patterns[0].begin));
   assert.match('base64! { YQ== }', new RegExp(grammar.repository['raw-reader'].begin));
+  assert.match('string! { hello }', new RegExp(grammar.repository['raw-reader'].begin));
+  assert.doesNotMatch('text! { hello }', new RegExp(grammar.repository['raw-reader'].begin));
   assert.match('base64!("text/plain") { YQ== }', new RegExp(grammar.repository['raw-reader'].begin));
   assert.match('\\"', new RegExp(grammar.repository.strings.patterns[0].match));
 });

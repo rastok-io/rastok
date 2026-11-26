@@ -3049,7 +3049,7 @@ mod tests {
             ("json object", "json! {\"a\": 1}", "frontend"),
             ("json array", "json! [1]", "frontend"),
             ("json scalar", "json! 1", "frontend"),
-            ("text", "text! {hello}", "frontend"),
+            ("string", "string! {hello}", "frontend"),
             ("base64", "base64! {AAEC}", "frontend"),
             ("registered guest", "jq! {.x}", "frontend"),
             ("reserved format", "avro! {x}", "frontend"),
@@ -3468,10 +3468,9 @@ mod tests {
 
     #[test]
     fn a_verbatim_body_owns_its_quotes_and_a_dead_form_its_comments() {
-        // Round 6's remaining frontier proofs, committed: `text`
-        // content is verbatim (apostrophes are data), and a closer
+        // The `string!` reader treats apostrophes as data, and a closer
         // inside a comment never ends an opaque dead region.
-        let text = "graph g : App {\n  operator o {\n    on in { out = text! {\n  don't panic\n} }\n  }\n  in -> o -> out\n}\n";
+        let text = "graph g : App {\n  operator o {\n    on in { out = string! {\n  don't panic\n} }\n  }\n  in -> o -> out\n}\n";
         let mut bag = Bag::new();
         let tree = parse(SourceId::new(0), text, &mut bag);
         assert!(bag.diagnostics().is_empty(), "verbatim: {bag:?}");
@@ -3496,7 +3495,7 @@ mod tests {
         for (label, bare) in [
             ("expr", "data + 1"),
             ("json document", "json! [1]"),
-            ("verbatim text", "text! { don't panic }"),
+            ("verbatim text", "string! { don't panic }"),
             ("base64", "base64! { AAEC }"),
             ("guest", "jq! { .x }"),
         ] {
@@ -3541,12 +3540,12 @@ mod tests {
         // lexicon. Balanced twins compile; a quoted lone closer ends
         // the block early (the named limitation: hostile text
         // belongs to a Rastok expression string).
-        let balanced = "graph g : App {\n  operator o {\n    on in { out = text! { a \"{x}\" b } }\n  }\n  in -> o -> out\n}\n";
+        let balanced = "graph g : App {\n  operator o {\n    on in { out = string! { a \"{x}\" b } }\n  }\n  in -> o -> out\n}\n";
         let mut bag = Bag::new();
         let _ = parse(SourceId::new(0), balanced, &mut bag);
         assert!(bag.diagnostics().is_empty(), "balanced: {bag:?}");
         // The balanced twin also keeps its sibling whole.
-        let with_sibling = "graph g : App {\n  operator o {\n    on in {\n      out = text! { a \"{x}\" b }\n      out = data\n    }\n  }\n  in -> o -> out\n}\n";
+        let with_sibling = "graph g : App {\n  operator o {\n    on in {\n      out = string! { a \"{x}\" b }\n      out = data\n    }\n  }\n  in -> o -> out\n}\n";
         let (statements, bag) = handler_statements(with_sibling);
         assert!(bag.diagnostics().is_empty(), "balanced + sibling: {bag:?}");
         assert_eq!(statements.len(), 2, "{statements:?}");
@@ -3555,7 +3554,7 @@ mod tests {
         // remainder (`\" b }`) as an unterminated string anchored
         // AFTER the early close; the cascade that follows belongs to
         // the mis-framed remainder, not to the framer.
-        let lone_closer = "graph g : App {\n  operator o {\n    on in { out = text! { a \"}\" b } }\n  }\n  in -> o -> out\n}\n";
+        let lone_closer = "graph g : App {\n  operator o {\n    on in { out = string! { a \"}\" b } }\n  }\n  in -> o -> out\n}\n";
         let mut bag = Bag::new();
         let _ = parse(SourceId::new(0), lone_closer, &mut bag);
         assert!(!bag.diagnostics().is_empty(), "the limitation refuses");

@@ -193,7 +193,7 @@ not inherit it.
 | Form | Result | Boundary |
 |---|---|---|
 | `json! <JSON value>` | `variant` | One complete JSON value; duplicate keys refuse and numbers stay exact |
-| `text! { ... }` | `string` | Verbatim text, closing-delimiter margin, no interpolation |
+| `string! { ... }` | `string` | Verbatim text, closing-delimiter margin, no interpolation |
 | `base64! { ... }` | `bytes` | Padded standard base64; whitespace ignored |
 
 The name and `!` are adjacent. A frontend fills a complete value position,

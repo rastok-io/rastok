@@ -6,6 +6,31 @@ use rastok::compiler::compile;
 use rastok::connector::contract::ContractCatalog;
 
 #[test]
+fn the_string_reader_builds_a_literal_and_its_old_name_is_unknown() {
+    let catalog = ContractCatalog::try_m0().unwrap();
+    let program = |value: &str| {
+        format!(
+            "graph app : App {{ input in: string\n output out: string\n operator o {{ input in: string\n output out: string\n val banner = {value}\n on in {{ out = banner }} }}\n in -> o -> out }}"
+        )
+    };
+    let literal = compile(&[&program("\" received \"")], &catalog).unwrap();
+    let verbatim = compile(&[&program("string! { received }")], &catalog).unwrap();
+    assert_eq!(literal.hash, verbatim.hash);
+    let source = program("text! { received }");
+    let bag = compile(&[&source], &catalog).unwrap_err();
+    let error = bag
+        .diagnostics()
+        .iter()
+        .find(|d| d.code().as_str() == "E-RESOLVE-UNKNOWN")
+        .unwrap();
+    assert_eq!(
+        error.message(),
+        "`text` names no registered tagged frontend"
+    );
+    assert_eq!(&source[error.spans()[0].range()], "text");
+}
+
+#[test]
 fn string_spells_the_existing_character_type_and_text_is_a_free_name() {
     let catalog = ContractCatalog::try_m0().unwrap();
     let source = r#"
