@@ -71,7 +71,7 @@ graph agent_chat : App {
     output exit: ProcessExit
     // Both listeners stay outside this scope: only conversations get children.
     instance = { key = data.nickname }
-    lifetime = { kind = idle; after = duration("5m") }
+    lifetime = { kind = idle; max = duration("5m") }
     closing = { drain_for = duration("1s"); settle_for = duration("1s") }
 
     operator admit {

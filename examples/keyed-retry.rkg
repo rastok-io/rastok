@@ -17,7 +17,7 @@ graph agent_retry : App {
   output failed: ProcessExit
 
   instance = { key = data.tenant }
-  lifetime = { kind = idle; after = duration("10s") }
+  lifetime = { kind = idle; max = duration("10s") }
   closing = { drain_for = duration("1s"); settle_for = duration("1s") }
 
   graph audit {

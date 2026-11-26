@@ -225,10 +225,10 @@ instance   := {1: key (tree)?, 2: lifetime, 3: closing?}
               // A data-dependent key with no resolved admission input refuses;
               // its transported result type is never trusted as a fallback.
 lifetime   := [1]                                 — persistent
-            | [2, nanoseconds (int)]              — idle(after), > 0
-            | [3, nanoseconds (int)]              — fixed(after), > 0
-            | [4]                                 — single_pass
-            | [5, nanoseconds (int)]              — tumbling(every), > 0
+            | [2, nanoseconds (int)]              — idle(max), > 0
+            | [3, nanoseconds (int)]              — age(max), > 0
+            | [4]                                 — once
+            | [5, nanoseconds (int)]              — slot(max), > 0
               // Persistent is explicit in the categorical plan even though
               // omitted and explicitly persistent source spellings share one
               // HIR identity. All rows above are executable.

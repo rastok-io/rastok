@@ -239,7 +239,7 @@ const CLOSING_PROCESS: &str = r#"
 graph bounded_closing : App {
   input in: string
   output exit
-  lifetime = { kind = fixed ; after = duration("1s") }
+  lifetime = { kind = age ; max = duration("1s") }
   closing = { drain_for = duration("1s") ; settle_for = duration("1s") }
 
   connector shell : Process {
@@ -1959,7 +1959,7 @@ graph lifecycle : App {
 
   operator counter {
     instance = { key = data }
-    lifetime = { kind = idle ; after = duration("1s") }
+    lifetime = { kind = idle ; max = duration("1s") }
     input in: int
     output out: int
     output stopped: int
@@ -2145,7 +2145,7 @@ graph nested_lifetimes : App {
 
   connector shell : Process {
     instance = { key = data }
-    lifetime = { kind = idle ; after = duration("1s") }
+    lifetime = { kind = idle ; max = duration("1s") }
     closing = { drain_for = duration("1s") ; settle_for = duration("1s") }
     mode = job
     command = "cat"
@@ -2249,7 +2249,7 @@ fn a_graph_close_drains_a_previously_admitted_call_through_an_existing_descendan
 graph draining : App {
   input in: string
   output out: string
-  lifetime = { kind = fixed ; after = duration("1s") }
+  lifetime = { kind = age ; max = duration("1s") }
   closing = { drain_for = duration("1s") ; settle_for = duration("1s") }
 
   operator seed { on in { out = . } }
@@ -2719,7 +2719,7 @@ fn drain_residuals_are_sealed_by_stop_and_cancels_are_call_ref_ordered() {
     let source = r#"
 graph two_calls : App {
   input in: string
-  lifetime = { kind = fixed ; after = duration("1s") }
+  lifetime = { kind = age ; max = duration("1s") }
   closing = { drain_for = duration("1s") ; settle_for = duration("1s") }
 
   connector a : Process {
@@ -2814,11 +2814,8 @@ graph two_calls : App {
 #[test]
 fn fixed_and_single_pass_reenter_with_clean_state_and_the_next_generation() {
     for (lifetime, needs_advance) in [
-        (
-            "lifetime = { kind = fixed ; after = duration(\"1s\") }",
-            true,
-        ),
-        ("lifetime = { kind = single_pass }", false),
+        ("lifetime = { kind = age ; max = duration(\"1s\") }", true),
+        ("lifetime = { kind = once }", false),
     ] {
         let source = format!(
             r#"
@@ -2969,7 +2966,7 @@ graph keyed_fixed : App {
   output out: int
   operator relay {
     instance = { key = data }
-    lifetime = { kind = fixed ; after = duration("1s") }
+    lifetime = { kind = age ; max = duration("1s") }
     on in { out = . }
   }
   in -> relay -> out
@@ -3049,7 +3046,7 @@ graph one : App {
   input in: int
   output out: int
   operator relay {
-    lifetime = { kind = single_pass }
+    lifetime = { kind = once }
     on in { out = . }
   }
   in -> relay -> out
@@ -3172,7 +3169,7 @@ fn a_tumbling_graph_is_a_real_global_window_and_closes_children_first() {
 graph windows : App {
   input in: int
   output out: int
-  lifetime = { kind = tumbling ; every = duration("5s") }
+  lifetime = { kind = slot ; max = duration("5s") }
 
   operator counter {
     var count: int = 0
@@ -3271,10 +3268,10 @@ fn a_closed_tumbling_box_never_reopens_as_a_second_generation() {
 graph clipped : App {
   input in: int
   output out: int
-  lifetime = { kind = fixed ; after = duration("1s") }
+  lifetime = { kind = age ; max = duration("1s") }
 
   operator window {
-    lifetime = { kind = tumbling ; every = duration("5s") }
+    lifetime = { kind = slot ; max = duration("5s") }
     on in { out = . }
   }
 
@@ -3324,10 +3321,10 @@ fn a_stale_fixed_deadline_cannot_close_the_successor_generation() {
 graph parent : App {
   input in: int
   output out: int
-  lifetime = { kind = fixed ; after = duration("1s") }
+  lifetime = { kind = age ; max = duration("1s") }
 
   operator child {
-    lifetime = { kind = fixed ; after = duration("5s") }
+    lifetime = { kind = age ; max = duration("5s") }
     on in { out = . }
   }
 
@@ -3401,11 +3398,11 @@ fn equal_date_lifetimes_close_in_one_deterministic_order() {
 graph ties : App {
   input in: int
   operator alpha {
-    lifetime = { kind = fixed ; after = duration("1s") }
+    lifetime = { kind = age ; max = duration("1s") }
     on in { out = . }
   }
   operator beta {
-    lifetime = { kind = fixed ; after = duration("1s") }
+    lifetime = { kind = age ; max = duration("1s") }
     on in { out = . }
   }
   in -> alpha -> nothing
@@ -5503,7 +5500,7 @@ graph app : App {
   operator count {
     input in: string
     output out: int
-    lifetime = { kind = single_pass }
+    lifetime = { kind = once }
     var count: int = 0
     on in { count = count + 1 }
     on stop { out = count }
@@ -7567,7 +7564,7 @@ graph countdown : App + Loop {
   input in: int
   output err: union { LoopExpired { last_state: int } }
   output out: int
-  lifetime = { kind = fixed ; after = duration("1s") }
+  lifetime = { kind = age ; max = duration("1s") }
   Loop.fuel = 3
   Loop.delay = { kind = fixed ; after = duration("2s") }
 

@@ -47,7 +47,7 @@ graph conversations {
 
   lifetime = {
     kind = idle
-    after = duration("2h")
+    max = duration("2h")
   }
 
   closing = {
@@ -215,7 +215,7 @@ messages, and old ownership. It is not part of the logical address, call
 identity, or source vocabulary.
 
 A processing-time-box address has at most one forward-execution generation:
-the next tumbling box has a different address segment. Idle, fixed, single-pass,
+the next slot has a different address segment. Idle, age, once,
 and explicit stop may instead close an address that a later admission reuses
 with the next generation.
 
@@ -368,10 +368,10 @@ The lifetime profiles use the common composite-attribute form:
 
 ```rastok
 lifetime = { kind = persistent }
-lifetime = { kind = idle       ; after = duration("2h") }
-lifetime = { kind = fixed      ; after = duration("30s") }
-lifetime = { kind = single_pass }
-lifetime = { kind = tumbling   ; every = duration("5m") }
+lifetime = { kind = idle       ; max = duration("2h") }
+lifetime = { kind = age        ; max = duration("30s") }
+lifetime = { kind = once }
+lifetime = { kind = slot       ; max = duration("5m") }
 ```
 
 Omission is canonically equivalent to `kind = persistent`; lowering removes
@@ -390,7 +390,7 @@ still request closure under the bounded closing contract.
 ### 6.2 Idle
 
 Mailbox admission is activity. Admission records the causing envelope and
-creates a deadline at `last_admission + after` with the current journal-derived instance
+creates a deadline at `last_admission + max` with the current journal-derived instance
 reference. The unique causal last-admission id additionally fences a deadline
 superseded within that generation. A later admission supersedes the earlier
 cause; a later generation cannot be mistaken for the expired one.
@@ -407,14 +407,14 @@ Every `Process` in the subtree of a finite owner requires an explicit
 optional: it bounds an individual invocation during normal operation, while
 `closing` bounds how the whole instance retires all admitted work.
 
-### 6.3 Fixed
+### 6.3 Age
 
-The creating admission creates a deadline at `start + after`. Later traffic does not move the
+The creating admission creates a deadline at `start + max`. Later traffic does not move the
 deadline. At expiry the instance enters Closing. The dated event carries the
 complete generation-bearing instance reference, so an old event cannot close
 a later generation at the same address.
 
-### 6.4 Single pass
+### 6.4 Once
 
 One root admission creates the instance and durably requests Closing. Further
 root admissions reserve the exact successor generation and wait in its normal
@@ -427,9 +427,9 @@ without recurrence. Existing timeout and closing budgets still apply; see
 [D-2026-09-15-4](decisions.md#d-2026-09-15-4--drain-an-unopened-retry-request-as-one-ordinary-call).
 This is not permission to open a Retry manager in a closing generation.
 
-### 6.5 Tumbling
+### 6.5 Slot
 
-Processing-time boxes are epoch-aligned at `epoch + k·every`, independently
+Processing-time boxes are epoch-aligned at `epoch + k·max`, independently
 of the run's civil origin. The immutable origin recorded in the journal
 header converts their boundaries to relative logical instants. The runtime adds
 the canonical window start as a runtime-owned address segment; it is not a field
@@ -497,8 +497,8 @@ to its successor. A route attempted after the close won reserves the exact
 successor generation and commits into that generation's ordinary bounded
 mailbox; it becomes runnable only after the predecessor's `l:stop` commits and
 state is reclaimed. No second waiting queue exists. This distinction also
-prevents a delayed inter-shard transport from reopening an expired tumbling
-box. A `single_pass` generation can reserve only its immediate successor; a
+prevents a delayed inter-shard transport from reopening an expired slot.
+An instance of kind `once` can reserve only its immediate successor; a
 further root admission receives ordinary backpressure until that successor
 starts, because generation numbers are journal facts rather than speculative
 RAM counters.
@@ -569,7 +569,7 @@ graph account_window {
   input in: Line
   output out: Report
   instance = { key = data.account }
-  lifetime = { kind = tumbling; every = duration("5m") }
+  lifetime = { kind = slot; max = duration("5m") }
 
   operator aggregate {
     input in: Line
@@ -590,7 +590,7 @@ before the parent's `l:stop`. A live recipient cannot stop while a pending
 upstream `on stop` can still feed it, directly or through ordinary execution
 paths; otherwise routing would recreate it with empty state. New intermediate
 Graph scopes require the retained leaf reservation and exact parent-generation
-evidence, not merely a matching owner path. The R8 fixed/tumbling window probe
+evidence, not merely a matching owner path. The age/slot lifetime probe
 tests both owner orders, a lazy intermediate Graph and recovery, as recorded
 in D-2026-09-07-4.
 

@@ -1587,7 +1587,7 @@ graph mute : App {
     fn bounded_closing_observes_the_real_process_exit_after_cancel() {
         let source = r#"
 graph closing : App {
-  lifetime = { kind = fixed ; after = duration("50ms") }
+  lifetime = { kind = age ; max = duration("50ms") }
   closing = { drain_for = duration("50ms") ; settle_for = duration("2s") }
 
   connector hang : Process {

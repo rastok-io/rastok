@@ -418,7 +418,7 @@ graph g : App {
   output out: string
   operator relay {
     instance = { key = data }
-    lifetime = { kind = idle ; after = duration("30s") }
+    lifetime = { kind = idle ; max = duration("30s") }
     input in: string
     output out: string
     var visits: int = 0

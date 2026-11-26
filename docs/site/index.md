@@ -62,7 +62,7 @@ the next change can be checked against it.
 
 - Types include exact decimals, timestamps with and without zones, structs, arrays, maps and unions; projections target JSON Schema, Avro, Arrow and OpenAPI. [Types and schemas](reference/types.md), [guide](guide/02-types-and-expressions.md)
 - Expressions combine `match`, `is` and `as`; wiring provides bounded static fan-out. [Expressions and dispatch](reference/expressions.md)
-- Keys scope instances by tenant, sensor or event, with `persistent`, `idle`, `fixed`, `single_pass` and `tumbling` lifetimes, and joins bound waiting. [Instances, state and time](guide/06-instances-state-and-time.md)
+- Keys scope instances by tenant, sensor or event, with `persistent`, `idle`, `age`, `once` and `slot` lifetimes, and joins bound waiting. [Instances, state and time](guide/06-instances-state-and-time.md)
 - Loop can prove termination through a decreasing measure; Retry checks the safe-repetition rule. [Loops and retries](guide/07-loops-and-retries.md)
 - Typed Contracts define HTTP/1.1 to HTTP/3 (HTTP/3 behind the `hosted-http3` feature), WebSocket, process and file exchanges. [Standard contracts](reference/contracts.md), [guide](guide/03-connectors-and-outcomes.md)
 - The Lab supplies mocks, scenarios, virtual time, injected faults and golden traces. [The Lab](reference/lab.md), [guide](guide/04-the-lab.md)

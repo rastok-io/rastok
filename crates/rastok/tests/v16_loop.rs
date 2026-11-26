@@ -433,7 +433,7 @@ fn graph_loop_delay_and_expiry_recover_without_restarting_the_wait() {
 
 #[test]
 fn closing_a_graph_loop_invalidates_its_pending_reentry() {
-    let source = GRAPH_LOOP.replace("Loop.fuel = 3", "Loop.fuel = 3\n lifetime = { kind = fixed; after = duration(\"2s\") }\n Loop.delay = { kind = fixed; after = duration(\"5s\") }");
+    let source = GRAPH_LOOP.replace("Loop.fuel = 3", "Loop.fuel = 3\n lifetime = { kind = age; max = duration(\"2s\") }\n Loop.delay = { kind = fixed; after = duration(\"5s\") }");
     let compilation = compiler::compile(&[&source], &ContractCatalog::try_m0().unwrap()).unwrap();
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
     let mut journal = MemJournal::new(GraphVersion(1));
@@ -477,7 +477,7 @@ fn closing_a_graph_loop_invalidates_its_pending_reentry() {
 fn logical_advance_drains_graph_admissions_before_a_future_closure() {
     let source = GRAPH_LOOP.replace(
         "Loop.fuel = 3",
-        "Loop.fuel = 3\n lifetime = { kind = fixed; after = duration(\"1s\") }",
+        "Loop.fuel = 3\n lifetime = { kind = age; max = duration(\"1s\") }",
     );
     let compilation = compiler::compile(&[&source], &ContractCatalog::try_m0().unwrap()).unwrap();
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
@@ -1675,7 +1675,7 @@ graph app : App {
 fn lifetime_closure_invalidates_pending_reentry_before_the_next_generation() {
     let plan = compile(
         r#"
-      lifetime = { kind = fixed; after = duration("1s") }
+      lifetime = { kind = age; max = duration("1s") }
       Loop.fuel = 3
       Loop.delay = { kind = fixed; after = duration("2s") }
       on in { Loop.again }

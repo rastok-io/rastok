@@ -88,7 +88,7 @@ tagged lifecycle outcome — likewise no declaration.
 ```rastok
 graph sessions {
   instance = { key = meta.app.session_key }
-  lifetime = { kind = idle; after = duration("2h") }
+  lifetime = { kind = idle; max = duration("2h") }
   // One Graph instance per canonical session key. Physical capacity and
   // placement are deployment policy, not logical instance attributes.
   // Single in / out pass-through → default `in` / `out` ports (no declaration).
@@ -188,7 +188,7 @@ graph turn_stream {
   // One turn = one Operator instance, ended by the flush event.
   operator turn_aggregator {
     instance = { key = data.params.turn_id }
-    lifetime = { kind = idle; after = duration("5m") }
+    lifetime = { kind = idle; max = duration("5m") }
     var buffer: string = ""
 
     on delta {
@@ -363,7 +363,7 @@ graph city_weather {
   // session has issued, exposed in the meta of the outgoing request.
   operator request_counter {
     instance = { key = meta.app.session_key }
-    lifetime = { kind = idle; after = duration("2h") }
+    lifetime = { kind = idle; max = duration("2h") }
     var count: int = 0
 
     on in {
@@ -595,7 +595,7 @@ graph quota_control : App {
           user = meta.app.user_id
         }
       }
-      lifetime = { kind = idle; after = duration("24h") }
+      lifetime = { kind = idle; max = duration("24h") }
 
       var used_tokens: int = 0
 
@@ -648,7 +648,7 @@ read falls back to `FALLBACK_LIMIT` via `.?` + `.orValue()`.
 | Construction | Form |
 |---|---|
 | Node instance selection | ordinary composite attribute: `instance = { key = <expr> }`; omission means one singleton in the enclosing Graph instance |
-| Lifetime | independent ordinary attribute: `lifetime = { kind = persistent }`, `idle`, `fixed`, `single_pass`, or `tumbling` with the profile's duration field |
+| Lifetime | independent ordinary attribute: `lifetime = { kind = persistent }`, `idle`, `age`, `once`, or `slot` with the profile's duration field |
 | Operator declaration | `operator <name> { ... }` |
 | Connector declaration | `connector <name> : <NativeType> { ... }` |
 | Graph declaration | `graph <name> { ... }`; a Graph may own `instances` and `lifetime` like any Node |

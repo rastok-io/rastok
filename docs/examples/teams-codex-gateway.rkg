@@ -30,7 +30,7 @@
 
 graph sessions {
   instance = { key = meta.app.session_key }
-  lifetime = { kind = idle; after = duration("2h") }
+  lifetime = { kind = idle; max = duration("2h") }
   // One Graph instance per canonical session key. Capacity and placement are
   // deployment policy rather than logical attributes.
   // Single in / out pass-through → uses the default `in` / `out` ports.
@@ -166,7 +166,7 @@ graph teams_inbound : App {
       key = data.?params.?turn.?id.orValue(
         data.?params.?turnId.orValue(meta.app.session_key))
     }
-    lifetime = { kind = idle; after = duration("30s") }
+    lifetime = { kind = idle; max = duration("30s") }
 
     var buffer: string = ""
 

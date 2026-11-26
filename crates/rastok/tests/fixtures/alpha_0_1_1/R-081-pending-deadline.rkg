@@ -18,7 +18,7 @@ graph app : App {
   operator later {
     input in: string
     output out: string
-    lifetime = { kind = fixed; after = duration("2s") }
+    lifetime = { kind = age; max = duration("2s") }
     var last: string = ""
     on in { last = data }
     on stop { out = "closed after " + last }

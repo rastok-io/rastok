@@ -53,7 +53,7 @@ fn bounded_closing_recovers_cancellation_settlement_and_residual_consumption() {
 graph app : App {
   input in: int
   output exit: variant
-  lifetime = { kind = fixed; after = duration("2s") }
+  lifetime = { kind = age; max = duration("2s") }
   closing = { drain_for = duration("1s"); settle_for = duration("1s") }
   connector call : Process {
     command = "cat"; codec = jsonl
@@ -662,7 +662,7 @@ fn a_graph_call_from_another_instance_does_not_delay_run_quiescence() {
 fn closing_a_graph_call_run_cancels_recurrence_and_recovers_settlement() {
     use rastok::journal::loop_protocol::{LoopView, Phase};
     let source = GRAPH_CALLS
-        .replacen("graph app : App {", "graph app : App {\n  lifetime = { kind = fixed; after = duration(\"2s\") }\n  closing = { drain_for = duration(\"1s\"); settle_for = duration(\"1s\") }", 1)
+        .replacen("graph app : App {", "graph app : App {\n  lifetime = { kind = age; max = duration(\"2s\") }\n  closing = { drain_for = duration(\"1s\"); settle_for = duration(\"1s\") }", 1)
         .replace("duration(\"3s\")", "duration(\"10s\")");
     let plan = compile(&source);
     let mut execution = Execution::new(&plan, GraphVersion(1));
@@ -1117,16 +1117,11 @@ graph app : App {
 #[test]
 fn graph_window_stop_products_reach_live_siblings_before_parent_stop() {
     for (aggregate, formatter, bridge, lifetime) in [
-        ("a_total", "z_print", false, "fixed"),
-        ("z_total", "a_print", false, "fixed"),
-        ("z_total", "a_print", true, "fixed"),
-        ("z_total", "a_print", true, "tumbling"),
+        ("a_total", "z_print", false, "age"),
+        ("z_total", "a_print", false, "age"),
+        ("z_total", "a_print", true, "age"),
+        ("z_total", "a_print", true, "slot"),
     ] {
-        let bound = if lifetime == "tumbling" {
-            "every"
-        } else {
-            "after"
-        };
         let bridge_decl = if bridge {
             r#"graph bridge {
               input in: int
@@ -1150,7 +1145,7 @@ graph app : App {{
   graph window {{
     input in: int
     output out: int
-    lifetime = {{ kind = {lifetime}; {bound} = duration("3s") }}
+    lifetime = {{ kind = {lifetime}; max = duration("3s") }}
     operator {aggregate} {{
       input in: int
       output out: int
@@ -1239,8 +1234,7 @@ graph app : App {{
 
 #[test]
 fn lifetimes_recover_the_original_admission_deadline_and_idle_renewals() {
-    for kind in ["idle", "fixed", "tumbling"] {
-        let attribute = if kind == "tumbling" { "every" } else { "after" };
+    for kind in ["idle", "age", "slot"] {
         let plan = compile(&format!(
             r#"
 graph app : App {{
@@ -1249,7 +1243,7 @@ graph app : App {{
   operator total {{
     input in: int
     output out: int
-    lifetime = {{ kind = {kind}; {attribute} = duration("3s") }}
+    lifetime = {{ kind = {kind}; max = duration("3s") }}
     var sum: int = 0
     on in {{ sum = sum + data }}
     on stop {{ out = sum }}
@@ -1270,7 +1264,7 @@ graph app : App {{
         let schedule = journal.records()[0]
             .deadlines()
             .expect("lifetime is dated at admission");
-        let first_due = if kind == "tumbling" {
+        let first_due = if kind == "slot" {
             9_000_000_000
         } else {
             10_000_000_000

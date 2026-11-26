@@ -155,7 +155,7 @@ printed in either message.
 | `origin = timestamp("2026-10-30T12:00:00Z")` | Set the immutable civil anchor for this scenario; it is a declaration, not an action |
 
 Time starts at logical zero; the default civil origin is the Unix epoch.
-The origin affects `now()` and conversion of epoch-aligned tumbling bounds,
+The origin affects `now()` and conversion of epoch-aligned slot bounds,
 not the graph hash. An advance uses a constant duration and cannot move time
 backwards. Each action settles ready work before the next expectation.
 Ready Call mock replies settle at the Call's opening instant. Resident

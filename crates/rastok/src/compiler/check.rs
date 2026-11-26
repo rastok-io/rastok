@@ -2399,44 +2399,20 @@ impl Checker<'_, '_> {
             self.instance_refusal(kind.span, "`lifetime.kind` is a bare choice word");
             return None;
         }
-        let duration = |fields: &mut BTreeMap<String, (&SynValue, Span)>, name: &str| {
+        let word = kind.text.as_str();
+        let max = if matches!(word, "idle" | "age" | "slot") {
             fields
-                .remove(name)
+                .remove("max")
                 .map(|(value, span)| (value.clone(), span))
+        } else {
+            None
         };
-        let source = match kind.text.as_str() {
-            "persistent" => InstanceLifetimeSource::Persistent,
-            "idle" => {
-                let Some((after, span)) = duration(&mut fields, "after") else {
-                    self.instance_refusal(
-                        attribute.span,
-                        "`lifetime(kind = idle)` requires `after`",
-                    );
-                    return None;
-                };
-                InstanceLifetimeSource::Idle { after, span }
-            }
-            "fixed" => {
-                let Some((after, span)) = duration(&mut fields, "after") else {
-                    self.instance_refusal(
-                        attribute.span,
-                        "`lifetime(kind = fixed)` requires `after`",
-                    );
-                    return None;
-                };
-                InstanceLifetimeSource::Fixed { after, span }
-            }
-            "single_pass" => InstanceLifetimeSource::SinglePass,
-            "tumbling" => {
-                let Some((every, span)) = duration(&mut fields, "every") else {
-                    self.instance_refusal(
-                        attribute.span,
-                        "`lifetime(kind = tumbling)` requires `every`",
-                    );
-                    return None;
-                };
-                InstanceLifetimeSource::Tumbling { every, span }
-            }
+        let source = match word {
+            "persistent" => Some(InstanceLifetimeSource::Persistent),
+            "idle" => max.map(|(after, span)| InstanceLifetimeSource::Idle { after, span }),
+            "age" => max.map(|(after, span)| InstanceLifetimeSource::Fixed { after, span }),
+            "slot" => max.map(|(every, span)| InstanceLifetimeSource::Tumbling { every, span }),
+            "once" => Some(InstanceLifetimeSource::SinglePass),
             "sliding" => {
                 self.deferred("a sliding lifetime", kind.span);
                 return None;
@@ -2449,7 +2425,7 @@ impl Checker<'_, '_> {
                 self.instance_refusal(
                     kind.span,
                     &format!(
-                        "unknown lifetime kind `{other}`; expected persistent, idle, fixed, single_pass, or tumbling"
+                        "unknown lifetime kind `{other}`; expected persistent, idle, age, slot, or once"
                     ),
                 );
                 return None;
@@ -2465,7 +2441,13 @@ impl Checker<'_, '_> {
             );
             return None;
         }
-        Some(source)
+        if source.is_none() {
+            self.instance_refusal(
+                attribute.span,
+                &format!("`lifetime(kind = {word})` requires `max`"),
+            );
+        }
+        source
     }
 
     /// Finishes Node-owned addressing after metadata writes have sealed

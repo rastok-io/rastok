@@ -195,7 +195,7 @@ public result.
 A Call still open when Closing begins settles under ordinary cancellation,
 response or abandonment rules. A final publication already committed is not
 retracted. A request queued before Closing with **no opened Retry operation**
-drains as one ordinary Call without Retry, including `single_pass`; its existing
+drains as one ordinary Call without Retry, including `once`; its existing
 queue timeout and Closing budgets remain. This exception does not rewrite an
 already admitted Retry attempt.
 

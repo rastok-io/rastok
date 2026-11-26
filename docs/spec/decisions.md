@@ -5,6 +5,43 @@
 > evidence. Companion to [`errata.md`](errata.md) (defects found);
 > git history carries the full context of each entry.
 
+## D-2026-11-26-2: Name lifetime kinds for what they measure, with one `max` field
+
+The `lifetime` attribute keeps its name and its five behaviors. Three kinds
+and both duration fields are renamed:
+
+| 0.1 spelling | 0.2 spelling | What ends the instance |
+|---|---|---|
+| `kind = persistent` | `kind = persistent` | nothing but `stop`, shutdown or supervision |
+| `kind = idle; after = D` | `kind = idle; max = D` | `D` of admission silence |
+| `kind = fixed; after = D` | `kind = age; max = D` | `D` after its `l:start` |
+| `kind = tumbling; every = D` | `kind = slot; max = D` | the end of the epoch-aligned slot of size `D` that admitted it |
+| `kind = single_pass` | `kind = once` | the settlement of its one root admission |
+
+**One duration field.** `max` is a positive plan-constant duration. `idle`,
+`age` and `slot` require it; `persistent` and `once` refuse it. In every case
+it is an upper bound on what the kind measures: silence, age, or the slot the
+instance lives in.
+
+**Semantics, plan and identity are unchanged.** The plan carries a lifetime
+as a numeric kind and nanoseconds; neither the kind names nor the field name
+are serialized. A program that differs only by these spellings keeps its
+semantic hash.
+
+**`slot`, not `window`.** A five-minute window also reads as five minutes
+from the first message, which is `age`. A slot says fixed size and clock
+alignment. `window` stays free for the deferred sliding profile, which will
+need a second field for its step.
+
+**No compatibility spelling.** `fixed`, `single_pass`, `tumbling`, `after`
+and `every` receive the ordinary unknown-kind and unknown-field refusals of
+`E-INSTANCE`. `after` remains a scenario keyword and `every` a Timer
+attribute; only the lifetime sheet changes.
+
+**Rejected:** renaming the attribute itself to `stops` or `ends` (it still describes the owner's lifetime); a field named `duration` (`duration = duration("48h")`
+stutters); keeping `every` for the slot (one field everywhere); `message`
+for `once`; `window` for `slot`.
+
 ## D-2026-11-26-1: Spell the character-string type `string`
 
 The source type, diagnostics and projections use `string` for a Unicode

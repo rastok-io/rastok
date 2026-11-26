@@ -1015,7 +1015,7 @@ graph g : App {
   input in: string
   connector shell : Process {
     instance = { key = data }
-    lifetime = { kind = idle ; after = duration("1s") }
+    lifetime = { kind = idle ; max = duration("1s") }
     command = "cat"
     codec = lines
     idempotent = true
@@ -1089,7 +1089,7 @@ graph keyed_graph : App {
 graph finite_singleton : App {
   input in: string
   operator relay {
-    lifetime = { kind = fixed ; after = duration("30s") }
+    lifetime = { kind = age ; max = duration("30s") }
     on in { out = . }
   }
   in -> relay -> nothing

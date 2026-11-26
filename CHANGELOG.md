@@ -24,6 +24,8 @@ carry their own number. Every changelog entry states them.
 | `text` | `string` | The Unicode string type. Type declarations, casts and type tests use the same spelling. The type tag and semantic hash are unchanged. |
 | `text! { … }` | `string! { … }` | The verbatim reader produces the same literal, including its line endings and indentation. |
 | `codec = text` | `codec = string` | HttpClient, HttpServer, WebSocketClient and WebSocketServer keep their `@1` identities. The selected word enters the semantic hash; HTTP and WebSocket framing do not change. |
+| `fixed`, `tumbling`, `single_pass` | `age`, `slot`, `once` | Only the `lifetime` kinds change spelling. The five numeric kinds and their behavior are unchanged. |
+| `lifetime.after`, `lifetime.every` | `lifetime.max` | A positive duration is required for `idle`, `age` and `slot`, and refused for `persistent` and `once`. Timer periods, Loop and Retry delays, and scenario actions are unchanged. |
 
 There is no builtin alias. Authors may declare `type text = string` in their own unit.
 

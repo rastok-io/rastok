@@ -16,7 +16,7 @@ policies:
 
 ```rkg
 instance = { key = data.tenant }
-lifetime = { kind = idle; after = duration("10s") }
+lifetime = { kind = idle; max = duration("10s") }
 closing = { drain_for = duration("1s"); settle_for = duration("1s") }
 ```
 
@@ -62,18 +62,18 @@ with typed inputs and outputs. See `docs/spec/instances.md` §§3–5.
 ## Choose a lifetime
 
 Lifetime is independent of the key. The attribute has the shape
-`lifetime = { kind = ... }`, with `after` or `every` where required.
+`lifetime = { kind = ... }`, with a positive `max` duration where required.
 
 | Kind | Meaning and additional field |
 |---|---|
 | `persistent` | No lifetime deadline; this is also the omitted policy |
-| `idle` | Close after admission silence, with `after = duration("10s")` |
-| `fixed` | Close at a fixed age from the creating admission, using `after` |
-| `single_pass` | Admit one entering envelope into a generation, then request Closing |
-| `tumbling` | Select the epoch-aligned processing-time box at admission, with `every = duration("5m")` |
+| `idle` | Close after admission silence, with `max = duration("10s")` |
+| `age` | Close at a fixed age from the creating admission, using `max` |
+| `once` | Admit one entering envelope into a generation, then request Closing |
+| `slot` | Select the epoch-aligned processing-time box at admission, with `max = duration("5m")` |
 
-Traffic refreshes an idle deadline, not a fixed one. An open Call alone is
-not admission activity. Tumbling boundaries are independent of boot time;
+Traffic refreshes an idle deadline, not an age deadline. An open Call alone is
+not admission activity. Slot boundaries are independent of boot time;
 the run's recorded start timestamp maps them onto the logical timeline.
 
 ## Close with explicit budgets

@@ -303,6 +303,11 @@ limit on either fixed workload does not merge.
 | 0.1.1-alpha baseline, `c46506bd` | 974,148 | 111,684 | 1,047,052 | 129,268 |
 | 0, shared stable ordering | 919,228 (-54,920) | 111,684 (0) | 990,972 (-56,080) | 129,268 (0) |
 | 0 heap pass, opt-in observations and bounded preparation | 920,044 (+816) | 83,332 (-28,352) | 989,612 (-1,360) | 68,044 (-61,224) |
+| 1, source spellings (26 November 2026) | 920,056 (+12) | 83,332 (0) | 989,632 (+20) | 68,044 (0) |
+
+Gate 1: both fixed images report `SPIKE_OK` (67 Echo records and 17 Retry
+records). Echo leaves 128,520 B of code and 47,740 B of heap; Retry leaves
+58,944 B of code and 63,028 B of heap after complete recovery.
 
 Gate 0 leaves **129,348 B of code / 19,388 B of heap** for Echo and
 **57,604 B / 1,804 B** for Retry. The latter code margin covers the additions

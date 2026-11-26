@@ -344,7 +344,7 @@ graph closing : App + Loop {
     n: int
   }
   output done: string
-  lifetime = { kind = fixed; after = duration("1s") }
+  lifetime = { kind = age; max = duration("1s") }
   Loop.fuel = 2
   Loop.delay = { kind = fixed; after = duration("2s") }
 

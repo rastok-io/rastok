@@ -353,7 +353,7 @@ protocol facts carry the detail. The prefix `l:` is reserved to this registry.
 |---|---|---:|---|---|
 | `on start` | `l:start` | 1 | the envelope whose admission created the Node instance | the node itself |
 | `on stop` via the `stop` action | `l:stop` | 2 | the envelope being processed when `stop` ran | the node itself |
-| `on stop` via lifetime expiry | `l:stop` | 2 | **the envelope that created the deadline** — the last admitted envelope (`idle`), creator (`fixed`), or creating admission of the processing-time box (`tumbling`). Always exists; there is no phantom tick | the node itself |
+| `on stop` via lifetime expiry | `l:stop` | 2 | **the envelope that created the deadline** — the last admitted envelope (`idle`), creator (`age`), or creating admission of the processing-time box (`slot`). Always exists; there is no phantom tick | the node itself |
 | Loop manager transaction | `l:loop` | 3 | the opening admission (Opened, initial Admitted), the consumed Next/Again command (Advanced, recurrent Admitted, Expired and its `LoopExpired` emission), or the closing cause (Closed) | the Loop manager, recorded at its owner path and generation |
 | Call budget expiry | `l:timeout` | 4 | the request envelope that created the budget | the Connector owner |
 | Join-buffer eviction | `l:evict` | 5 | the evicted envelope ([execution-model.md §7](execution-model.md)) | the Operator node |

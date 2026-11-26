@@ -344,7 +344,7 @@ Concretely, the supervision plane maintains **one queue of dated events**:
 | timer event | a declared `Timer` Connector | a root timestamp envelope (inbound) |
 | per-call timeout | a Connector's `timeout` (§6) | `TimeoutExpired` on the contract's typed call-exit port (`exit` for Process) |
 | join eviction | a join's `within` / `last` (§7) | `JoinExpired` on the Operator's declared typed expiry output (conventionally `expired`) |
-| instance lifetime expiry | `lifetime = { … }` | the instance's `on stop` sequence (parent = **the envelope that created the deadline** — last admission for `idle`, creator for `fixed`, creating admission for its tumbling box) |
+| instance lifetime expiry | `lifetime = { … }` | the instance's `on stop` sequence (parent = **the envelope that created the deadline** — last admission for `idle`, creator for `age`, creating admission for its slot) |
 | Loop re-entry delay | `Loop.delay` ([loop.md](loop.md) §9) | manager consumes a durable Next/Again command, then exactly-once `l:loop` re-admits on the remembered entry when due |
 | saga completion budget | future Saga decision | not executable in M1; no timeout or output contract is inferred |
 
@@ -668,21 +668,21 @@ a window per key.
 
 | Exchange contract | Shape | One envelope belongs to | Rastok | Status |
 |---|---|---|---|---|
-| **Session** | elastic, closed by admission silence | 1 instance | `lifetime = { kind = idle; after = duration("2h") }` | executable R4 |
-| **Fixed** | age from instance start | 1 instance | `lifetime = { kind = fixed; after = duration("30s") }` | executable R4 |
-| **Tumbling** | epoch-aligned boxes | 1 box | `lifetime = { kind = tumbling; every = duration("5m") }` | executable R4 |
+| **Session** | elastic, closed by admission silence | 1 instance | `lifetime = { kind = idle; max = duration("2h") }` | executable R4 |
+| **Age** | age from instance start | 1 instance | `lifetime = { kind = age; max = duration("30s") }` | executable R4 |
+| **Slot** | epoch-aligned boxes | 1 box | `lifetime = { kind = slot; max = duration("5m") }` | executable R4 |
 | **Sliding** | fixed, overlapping | **N boxes** | no accepted spelling yet | deferred |
 
 The table describes the executable lifetime semantics. Persistent, idle,
-fixed, single-pass, and tumbling validate on Graph and Node owners. Every
+age, once, and slot validate on Graph and Node owners. Every
 finite owner containing a `Process` must carry the explicit Closing policy of
 §2.1. A Connector's optional per-call `timeout` remains an independent normal-
 The complete conflict rule lives in [extensions.md](extensions.md).
 
-The processing-time tumbling contract has four rules:
+The processing-time slot contract has four rules:
 
 1. an envelope belongs to the box open at mailbox admission;
-2. civil boundaries are `epoch + k·every`, independent of boot or the first
+2. civil boundaries are `epoch + k·max`, independent of boot or the first
    envelope; the journal's origin maps them onto the relative logical line;
 3. the canonical box start is a runtime-owned address segment, not application
    data fabricated by the author;
