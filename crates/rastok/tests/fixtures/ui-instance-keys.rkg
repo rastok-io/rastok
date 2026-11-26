@@ -5,6 +5,7 @@ graph accounts : App {
   input in: Entry
   output out: Entry
   instance = { key = data.account }
+  lifetime = { kind = persistent }
   operator relay {
     input in: Entry
     output out: Entry

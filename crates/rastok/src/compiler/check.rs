@@ -8,6 +8,7 @@
 //! codes; `meta.sys` writes are the canonical example.
 
 mod annotation_arguments;
+mod birth;
 mod dispatch;
 mod extensions;
 mod loop_control;
@@ -38,7 +39,7 @@ use crate::datatype::{
     DataType, DateUnit, DecimalType, EnumType, MapType, StructType, TaggedCase, TaggedUnionType,
     TemporalType, TimeUnit, TypeError, TypeField,
 };
-use crate::diagnostics::{Bag, Code, Diagnostic, Phase, SourceId, Span};
+use crate::diagnostics::{Bag, Code, Diagnostic, Phase, Severity, SourceId, Span};
 use crate::expr;
 use crate::node;
 use crate::plan::closed_case_domain;
@@ -162,6 +163,10 @@ pub const E_PORT_TYPE: Code = Code::new("E-PORT-TYPE");
 /// A Node's `instance` or `lifetime` attribute is malformed, duplicated, or
 /// has no canonical instance-key type.
 pub const E_INSTANCE: Code = Code::new("E-INSTANCE");
+/// A keyed Graph, Operator or Connector omitted its lifetime policy.
+pub const E_LIFETIME_REQUIRED: Code = Code::new("E-LIFETIME-REQUIRED");
+/// A reachable birth-state branch neither changes state nor closes the instance.
+pub const W_EMPTY_INSTANCE: Code = Code::new("W-EMPTY-INSTANCE");
 /// A lifecycle disposition must name the wiring Graph or one direct child.
 pub const E_INSTANCE_COMMAND: Code = Code::new("E-INSTANCE-COMMAND");
 /// A Loop Extension attribute or finite-recursion contract is malformed.
@@ -1766,8 +1771,9 @@ impl Checker<'_, '_> {
         let mut handlers = Vec::new();
         let mut children = Vec::new();
         let mut redeclared_defaults = std::collections::BTreeSet::new();
-        self.queue_instance_attributes(
+        if let Some(policy) = self.instance_attributes(
             InstanceOwner::Graph(path.clone()),
+            &decl.name.text,
             decl.body.iter().filter_map(|item| match item {
                 GraphItem::Attribute(attribute) => Some(attribute),
                 _ => None,
@@ -1775,7 +1781,9 @@ impl Checker<'_, '_> {
             &signature,
             &consts,
             decl.span,
-        );
+        ) {
+            self.pending_instances.push(policy);
+        }
         for item in &decl.body {
             match item {
                 GraphItem::Port(port) => {
@@ -2177,14 +2185,15 @@ impl Checker<'_, '_> {
         }
     }
 
-    fn queue_instance_attributes<'source>(
+    fn instance_attributes<'source>(
         &mut self,
         owner: InstanceOwner,
+        name: &str,
         attributes: impl Iterator<Item = &'source SynAttribute>,
         signature: &expr::Signature,
         consts: &BTreeMap<String, crate::value::Value>,
         span: Span,
-    ) {
+    ) -> Option<PendingInstance> {
         let mut instance = None;
         let mut lifetime = None;
         let mut closing = None;
@@ -2222,33 +2231,42 @@ impl Checker<'_, '_> {
         }
 
         let key = match instance {
-            Some(attribute) => match self.instance_key_source(attribute) {
-                Some(key) => Some(key),
-                None => return,
-            },
+            Some(attribute) => Some(self.instance_key_source(attribute)?),
             None => None,
         };
         let lifetime = match lifetime {
-            Some(attribute) => match self.instance_lifetime_source(attribute) {
-                Some(lifetime) => lifetime,
-                None => return,
-            },
+            Some(attribute) => self.instance_lifetime_source(attribute)?,
+            None if let Some(attribute) = instance => {
+                let owner = match &owner {
+                    InstanceOwner::Graph(path) if path.is_root() => name.to_owned(),
+                    InstanceOwner::Graph(path) => path.to_string(),
+                    InstanceOwner::Node(path) => path.to_string(),
+                };
+                let message = format!("`{owner}` declares `instance.key` and no `lifetime`");
+                self.bag.push(
+                    Diagnostic::new(E_LIFETIME_REQUIRED, Phase::Check, message)
+                        .with_span(attribute.span)
+                        .with_field("owner", owner)
+                        .with_field(
+                            "help",
+                            "write `lifetime = { kind = persistent }` to keep every instance forever, or choose idle, age, slot or once",
+                        ),
+                );
+                return None;
+            }
             None => InstanceLifetimeSource::Persistent,
         };
         let closing = match closing {
-            Some(attribute) => match self.instance_closing_source(attribute) {
-                Some(closing) => Some(closing),
-                None => return,
-            },
+            Some(attribute) => Some(self.instance_closing_source(attribute)?),
             None => None,
         };
         if key.is_none()
             && matches!(lifetime, InstanceLifetimeSource::Persistent)
             && closing.is_none()
         {
-            return;
+            return None;
         }
-        self.pending_instances.push(PendingInstance {
+        Some(PendingInstance {
             owner,
             key,
             lifetime,
@@ -2256,7 +2274,7 @@ impl Checker<'_, '_> {
             signature: signature.clone(),
             consts: consts.clone(),
             span,
-        });
+        })
     }
 
     fn instance_closing_source(&mut self, attribute: &SynAttribute) -> Option<ClosingSource> {
@@ -3117,6 +3135,7 @@ impl Checker<'_, '_> {
         graph_signature: &expr::Signature,
         graph_consts: &BTreeMap<String, crate::value::Value>,
     ) -> Option<Node> {
+        let first_diagnostic = self.bag.diagnostics().len();
         if decl.removed_per.is_some() {
             self.instance_refusal(
                 decl.span,
@@ -3145,8 +3164,9 @@ impl Checker<'_, '_> {
             false,
             decl.span,
         );
-        self.queue_instance_attributes(
+        if let Some(policy) = self.instance_attributes(
             InstanceOwner::Node(node.path.clone()),
+            &decl.name.text,
             decl.body.iter().filter_map(|item| match item {
                 OperatorItem::Attribute(attribute) => Some(attribute),
                 _ => None,
@@ -3154,7 +3174,17 @@ impl Checker<'_, '_> {
             graph_signature,
             graph_consts,
             decl.span,
-        );
+        ) {
+            if policy.key.is_some()
+                && !matches!(policy.lifetime, InstanceLifetimeSource::SinglePass)
+                && !self.bag.diagnostics()[first_diagnostic..]
+                    .iter()
+                    .any(|d| d.severity() == Severity::Error)
+            {
+                birth::check(&node, decl, self.bag);
+            }
+            self.pending_instances.push(policy);
+        }
         Some(node)
     }
 
@@ -3313,8 +3343,9 @@ impl Checker<'_, '_> {
         {
             port.ty = Some(expired.ty.clone());
         }
-        self.queue_instance_attributes(
+        if let Some(policy) = self.instance_attributes(
             InstanceOwner::Node(node.path.clone()),
+            &decl.name.text,
             decl.body.iter().filter_map(|item| match item {
                 OperatorItem::Attribute(attribute) => Some(attribute),
                 _ => None,
@@ -3322,7 +3353,9 @@ impl Checker<'_, '_> {
             graph_signature,
             graph_consts,
             decl.span,
-        );
+        ) {
+            self.pending_instances.push(policy);
+        }
         Some(node)
     }
 
@@ -8395,10 +8428,14 @@ fn inferred_join(left: &DataType, right: &DataType) -> Result<DataType, TypeErro
 }
 
 fn expression_reads_data(expr: &expr::Expr) -> bool {
+    expression_reads_path(expr, |path| path.first().is_some_and(|root| root == "data"))
+}
+
+fn expression_reads_path(expr: &expr::Expr, matches: impl Fn(&[String]) -> bool) -> bool {
     let mut stack = vec![expr];
     while let Some(expr) = stack.pop() {
         match expr {
-            expr::Expr::Path(path) if path.first().is_some_and(|root| root == "data") => {
+            expr::Expr::Path(path) if matches(path) => {
                 return true;
             }
             expr::Expr::Path(_) | expr::Expr::Literal(_) | expr::Expr::Asset(_) => {}

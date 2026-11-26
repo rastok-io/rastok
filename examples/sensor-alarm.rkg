@@ -17,6 +17,7 @@ graph sensor_alarm : App {
     input in: Reading
     output out: Alarm
     instance = { key = data.sensor }
+    lifetime = { kind = persistent }
     var tripped: bool = false
     on in match {
       !tripped && data.value > 120 => {
@@ -36,6 +37,7 @@ graph sensor_alarm : App {
     output out: string
     output expired: MissedHeartbeat
     instance = { key = data.sensor }
+    lifetime = { kind = persistent }
     on (probe, heartbeat) within duration("5m") {
       out = probe.data.sensor
     }

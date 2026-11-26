@@ -28,6 +28,7 @@ graph agent_http : App {
   output unknown: UnknownUsage
   output failed: HttpClientExit
   instance = { key = data.session }
+  lifetime = { kind = persistent }
 
   operator request {
     input in: Job

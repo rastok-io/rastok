@@ -984,6 +984,7 @@ graph inferred_instance : App {
   output out: int
   operator relay {
     instance = { key = data }
+    lifetime = { kind = persistent }
     on in { out = . }
   }
   in -> relay -> out
@@ -1046,6 +1047,7 @@ graph inferred_composite : App {
   output out: struct { tenant: string, order: long }
   operator relay {
     instance = { key = { payload = data } }
+    lifetime = { kind = persistent }
     on in { out = . }
   }
   in -> relay -> out
@@ -1074,6 +1076,7 @@ graph inferred_composite : App {
 graph keyed_graph : App {
   input in: string
   instance = { key = data }
+  lifetime = { kind = persistent }
   operator relay { on in { out = . } }
   in -> relay -> nothing
 }
@@ -1119,6 +1122,7 @@ graph dynamic_instance : App {
   output out: variant
   operator relay {
     instance = { key = data }
+    lifetime = { kind = persistent }
     on in { out = . }
   }
   in -> relay -> out
@@ -1147,6 +1151,7 @@ graph conflicting_instance : App {
   output out: int
   operator relay {
     instance = { key = data }
+    lifetime = { kind = persistent }
     input a: int
     input b: string
     output out: int
@@ -1350,6 +1355,7 @@ graph app : App {
     output out: int
     output err: union { LoopExpired { last_state: int } }
     instance = { key = data }
+    lifetime = { kind = persistent }
     Loop.fuel = 4
     on in match {
       data <= 0 => out = Loop.state.data

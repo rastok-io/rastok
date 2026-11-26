@@ -87,6 +87,10 @@ after the instance closes, a new generation starts with `false` again.
 See [Values and mutable state](../guide/06-instances-state-and-time.md#values-and-mutable-state)
 before changing the handler.
 
+The `deliver` Graph is also keyed by event id. Like `deduplicate`, it closes
+after five minutes without an admission. A Retry can finish within that
+window, but the App does not keep a delivery instance for every event forever.
+
 Then read the declarations that constrain the path: the idle lifetime, the
 partner's idempotency key, the exhaustive destinations, `@personal` and the
 secret reference. These are reviewable parts of the program and deployment,
@@ -168,18 +172,18 @@ env RASTOK_SHOWCASE_PARTNER_TOKEN=lab-only-not-a-credential RASTOK_SHOWCASE_PART
 FAIL webhook.nominal
      golden divergence: record 12: retry_protocol(43) . parent_id(2)[0][4]; expected [REDACTED]; got [REDACTED]; cause: [REDACTED]
 FAIL webhook.timeout_then_success
-     expect [REDACTED]  (webhook-to-partner.rkg:161)
-     observed: [REDACTED]
-     Assertion evidence is redacted because this program carries classified data.
      expect [REDACTED]  (webhook-to-partner.rkg:163)
      observed: [REDACTED]
      Assertion evidence is redacted because this program carries classified data.
-     expect [REDACTED]  (webhook-to-partner.rkg:164)
+     expect [REDACTED]  (webhook-to-partner.rkg:165)
+     observed: [REDACTED]
+     Assertion evidence is redacted because this program carries classified data.
+     expect [REDACTED]  (webhook-to-partner.rkg:166)
      observed: [REDACTED]
      Assertion evidence is redacted because this program carries classified data.
      golden divergence: record 12: retry_protocol(43) . parent_id(2)[0][4]; expected [REDACTED]; got [REDACTED]; cause: [REDACTED]
 FAIL webhook.partner_dead
-     expect [REDACTED]  (webhook-to-partner.rkg:173)
+     expect [REDACTED]  (webhook-to-partner.rkg:175)
      observed: [REDACTED]
      Assertion evidence is redacted because this program carries classified data.
      golden divergence: record 12: retry_protocol(43) . parent_id(2)[0][4]; expected [REDACTED]; got [REDACTED]; cause: [REDACTED]
@@ -187,10 +191,10 @@ FAIL webhook.duplicate
      golden divergence: record 12: retry_protocol(43) . parent_id(2)[0][4]; expected [REDACTED]; got [REDACTED]; cause: [REDACTED]
 PASS webhook.invalid_payload
 FAIL webhook.http_500
-     expect [REDACTED]  (webhook-to-partner.rkg:209)
+     expect [REDACTED]  (webhook-to-partner.rkg:211)
      observed: [REDACTED]
      Assertion evidence is redacted because this program carries classified data.
-     expect [REDACTED]  (webhook-to-partner.rkg:212)
+     expect [REDACTED]  (webhook-to-partner.rkg:214)
      observed: [REDACTED]
      Assertion evidence is redacted because this program carries classified data.
      golden divergence: record 12: retry_protocol(43) . parent_id(2)[0][4]; expected [REDACTED]; got [REDACTED]; cause: [REDACTED]
@@ -239,10 +243,10 @@ env RASTOK_SHOWCASE_PARTNER_TOKEN=lab-only-not-a-credential RASTOK_SHOWCASE_PART
 PASS webhook.nominal
 PASS webhook.timeout_then_success
 FAIL webhook.partner_dead
-     expect [REDACTED]  (webhook-to-partner.rkg:173)
+     expect [REDACTED]  (webhook-to-partner.rkg:175)
      observed: [REDACTED]
      Assertion evidence is redacted because this program carries classified data.
-     expect [REDACTED]  (webhook-to-partner.rkg:177)
+     expect [REDACTED]  (webhook-to-partner.rkg:179)
      observed: [REDACTED]
      Assertion evidence is redacted because this program carries classified data.
 PASS webhook.duplicate

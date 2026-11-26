@@ -81,6 +81,7 @@ Independent plan validation can also surface these semantic refusals.
 | `E-HANDLER-DUPLICATE` | An Operator repeats a handler for one trigger. | Combine its alternatives in one match. | “an Operator has exactly one handler for each trigger; put the alternatives in one `match`” |
 | `E-INSTANCE` | Instance keys, lifetime or closing settings do not satisfy their contract. | Correct the reported setting and supply bounded closing where required. | “closable owner `shell` contains outbound Connector `shell` and therefore requires `closing = { drain_for = <duration>; settle_for = <duration> }`” |
 | `E-INSTANCE-COMMAND` | An instance closure command is used in an invalid routing position. | Use it only as a permitted final destination in its owning context. | “an instance closure command is a destination, never a source port or an intermediate endpoint” |
+| `E-LIFETIME-REQUIRED` | A Graph, Operator or Connector has a key but no authored lifetime. | Choose when its instances close, or write `lifetime = { kind = persistent }` to retain them. | “`decide` declares `instance.key` and no `lifetime`” |
 | `E-LOOP` | A Loop setting or finitude condition is invalid. | Supply a positive fuel bound or a provably decreasing measure. | “a `+ Loop` Executor requires positive `Loop.fuel` or a `Loop.measure` that can be proved finite” |
 | `E-LOOP-CARDINALITY` | Repeated frames could produce several verdicts for one application. | Derive the verdict from a once-per-application terminal. | “this Contract may produce several frames on the port; a Loop application needs exactly one verdict” |
 | `E-LOOP-CONTROL` | The checker cannot prove one verdict for every application path. | Follow the marked arm: declare its terminal output or select one verdict, not both. Call-hosted Loops also require finite timeouts. | “this arm of Loop `count` selects two verdicts: the terminal output `out` and `Loop.next`” |
@@ -116,6 +117,12 @@ Independent plan validation can also surface these semantic refusals.
 | `E-UNION-OVERLAP` | Structural-union branches overlap in the values they accept. | Use disjoint branches or a tagged union. | “structural-union branches `int` and `long` overlap” |
 | `E-UNWIRED-OUTPUT` | A possible output or case has no explicit disposition. | Wire it to a destination or deliberately discard it with nothing. | “`o.side` can be produced but has no destination; route it or write `o.side -> nothing`” |
 | `E-WIRING-MIGRATION` | Wiring uses a removed spelling or continues after a command. | Use current port paths, match routing and final command destinations. | “edge `when` was removed; route a closed value with `-> match { ... }` or decide in an Operator” |
+
+### Instance warnings
+
+| Code | When it fires | What the author changes | Example message excerpt |
+|---|---|---|---|
+| `W-EMPTY-INSTANCE` | A keyed Operator can take a branch from its initial state that writes no state and does not stop. For a join, this check applies when it fires, not while it holds a candidate. | End that branch with `stop` if its work is finished, or choose `once` if each generation should accept only one arrival. | “`dossier` can open an instance that retains nothing on `note`” |
 
 ### Join warnings
 

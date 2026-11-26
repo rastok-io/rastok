@@ -1,0 +1,43 @@
+type Open = struct { id: string, title: string }
+type Note = struct { id: string, text: string }
+type Seen = struct { id: string, title: string, text: string }
+type Stray = struct { id: string }
+graph app : App {
+  input open: Open
+  input note: Note
+  output seen: Seen
+  output stray: Stray
+  output ended: string
+  operator dossier {
+    input open: Open
+    input note: Note
+    output seen: Seen
+    output stray: Stray
+    output ended: string
+    instance = { key = data.id }
+    lifetime = { kind = idle; max = duration("48h") }
+    var dossier: Open? = null
+    on open { dossier = data }
+    on note match {
+      dossier is Open => seen = { id = data.id; title = dossier.title; text = data.text }
+      _ => stray = { id = data.id }
+    }
+    on stop { ended = "closed" }
+  }
+  open -> dossier.open
+  note -> dossier.note
+  dossier.seen -> seen
+  dossier.stray -> stray
+  dossier.ended -> ended
+}
+lab L {
+  scenario a_lost_note_leaves_an_empty_instance {
+    app.note = { id = "Z"; text = "lost" }
+    expect app.stray == { id = "Z" }
+    expect app.ended == nothing
+    advance duration("47h")
+    expect app.ended == nothing
+    advance duration("2h")
+    expect app.ended == "closed"
+  }
+}

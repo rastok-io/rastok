@@ -1,0 +1,40 @@
+type Request = struct { id: string, amount: int }
+type Decision = struct { id: string, approved: bool }
+type Verdict = struct { id: string, approved: bool }
+type Expiry = union { JoinExpired {} }
+graph app : App {
+  input request: Request
+  input decision: Decision
+  output verdict: Verdict
+  output expired: Expiry
+  output ended: string
+  operator decide {
+    input request: Request
+    input decision: Decision
+    output verdict: Verdict
+    output expired: Expiry
+    output ended: string
+    instance = { key = data.id }
+    lifetime = { kind = idle; max = duration("48h") }
+    on (request, decision) within duration("48h") {
+      verdict = { id = request.data.id; approved = decision.data.approved }
+    }
+    on stop { ended = "closed" }
+  }
+  request -> decide.request
+  decision -> decide.decision
+  decide.verdict -> verdict
+  decide.expired -> expired
+  decide.ended -> ended
+}
+lab L {
+  scenario a_served_instance_is_still_open_a_year_later {
+    app.request = { id = "r-7"; amount = 990 }
+    app.decision = { id = "r-7"; approved = true }
+    expect app.verdict == { id = "r-7"; approved = true }
+    advance duration("47h")
+    expect app.ended == nothing
+    advance duration("2h")
+    expect app.ended == "closed"
+  }
+}

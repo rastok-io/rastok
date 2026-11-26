@@ -470,6 +470,7 @@ graph g : App {
     input in: string
     output out: string
     instance = { key = data }
+    lifetime = { kind = persistent }
 
     operator greet {
       input in: string
@@ -527,6 +528,7 @@ graph g : App {
   output expired: JoinExpiry
   operator pair {
     instance = { key = data }
+    lifetime = { kind = persistent }
     input left: int
     input right: int
     output out: int

@@ -5,6 +5,71 @@
 > evidence. Companion to [`errata.md`](errata.md) (defects found);
 > git history carries the full context of each entry.
 
+## D-2026-11-26-3: A keyed owner writes its lifetime; an instance that retains nothing is reported
+
+**A key requires a lifetime.** A Graph, Operator or Connector that declares
+`instance = { key = … }` must declare `lifetime`. Any of the five kinds is
+acceptable, `persistent` included. Omission refuses with
+`E-LIFETIME-REQUIRED`. An owner without a key is unchanged: omission still
+means a persistent singleton.
+
+Omission used to mean one persistent instance per key, forever. That is the
+right choice for a counter per customer and a leak for a key per request, and
+nothing in the source distinguished the two. The rule does not bound a
+lifetime; it makes the author state the choice. `within` on a join bounds a
+candidate, not the instance that holds it.
+
+**Identity is unchanged.** Omission already lowered to `persistent` before
+canonicalization. Adding `lifetime = { kind = persistent }` to a keyed owner
+keeps its semantic hash.
+
+**The birth check.** For each Operator that declares `instance.key` and
+whose lifetime is not `once`, the checker evaluates every port handler
+against the instance's birth state. It reports `W-EMPTY-INSTANCE` when a
+reachable leaf neither assigns a `var` nor executes `stop`: that delivery
+opens an instance which holds nothing and waits for its lifetime to end.
+
+The birth state gives each `var` its initializer when that initializer is a
+plan constant, and `unknown` otherwise. If the Operator has an `on start`
+handler that can assign a `var` or execute `stop`, the check is skipped for
+that Operator: its instances are never provably empty.
+
+For a single-port handler, dispatch is evaluated from the birth state:
+
+- a guard that reads only `var`s with a known birth value, literals and unit
+  constants is decided, and only the selected arm is reachable;
+- any other guard is undecided and both outcomes are reachable. That includes
+  a guard reading `data`, `meta`, `now()`, `instance.key`, a per-instance
+  `val` or a `var` whose birth value is unknown;
+- a consuming `where` filter follows the same rule. It contributes a
+  rejection leaf, which assigns nothing and does not stop, only if the
+  filter can be false at birth. Thus `on in where true { stop }` cannot
+  leave an empty instance. With `where data > 0`, rejection is reachable
+  because the entering message is unknown.
+
+A leaf is reported when it contains no assignment to a `var` and no `stop`.
+An assignment counts whatever value it writes.
+
+For a join handler, an arrival that only becomes a candidate is not reported:
+the instance holds it. The firing leaf is evaluated the same way and is
+reported when it assigns no `var` and does not `stop`, because once the
+candidates are consumed the instance may hold nothing.
+
+`on stop` is not evaluated. One report is emitted per owner and trigger, at
+the first such leaf in source order.
+
+**A warning, not a refusal.** An undecided guard is assumed both ways, so the
+report can be a false alarm. The remedy is `stop` on that leaf, or
+`lifetime = { kind = once }`. What the source cannot show stays with the Lab:
+state that returns to its initial value by computation, and keyed Graphs and
+Connectors, which have no handlers.
+
+**Rejected:** closing an empty instance implicitly (the end of an instance
+stays authored); a mandatory maximum duration (`idle` bounds silence, only
+`age` bounds a life, and `persistent` is legitimate); a `spawn` attribute and
+an `orphan` port (state that can be absent, `var x: T? = null`, already
+forces the question at check).
+
 ## D-2026-11-26-2: Name lifetime kinds for what they measure, with one `max` field
 
 The `lifetime` attribute keeps its name and its five behaviors. Three kinds

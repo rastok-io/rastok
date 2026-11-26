@@ -22,9 +22,9 @@
 //   [exit 1]
 //
 // Expected after the fix:
-//   This file is the published pattern, instrumented with `on stop`. It keeps
-//   failing: the fix is one line in docs/examples/expense-approval.rkg and in the
-//   white paper excerpt, `lifetime = { kind = idle; max = duration("48h") }`.
+//   The persistent instance never closes when the join completes or expires.
+//   Both assertions still fail. The birth-state warning identifies the fired
+//   branch; a join bound is not an instance lifetime.
 
 type Request = struct { request_id: string, amount: int }
 type Decision = struct { request_id: string, approved: bool, reason: string }
@@ -45,6 +45,7 @@ graph expense_approval : App {
     output expired: JoinExpiry
     output closed: string
     instance = { key = data.request_id }
+    lifetime = { kind = persistent }
     on (request, decision) within duration("48h") match {
       decision.data.approved => approval = request.data
       _ => rejection = {

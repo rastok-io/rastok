@@ -48,3 +48,43 @@ The other three network representatives (bytes, bytes, JSON) do not move.
 
 Neither the plan package (1) nor the diagnostic recording (1) adds a field
 or changes a tag. No reference package or causal trace is re-blessed.
+
+## Gate 2: an authored lifetime for each keyed owner
+
+The baseline is `d3114cb3`. An explicit `persistent` lowers to the same
+policy as an omitted lifetime did at that revision. The source check for
+an empty instance emits a diagnostic, not a plan instruction or journal
+record. The package and recording stay at 1 and the six Contracts at `@1`.
+
+The type and lifetime witnesses above retain their hashes. The two forms
+with pre-rename spellings still refuse. Among the keyed regression programs,
+the persistent approval join keeps
+`8ec7e63df87a1aac52fd6e1c10b96bb4663bee788ae9e4e5e8e4bdfea362c5c6`;
+without the lifetime line, the same source is now refused at check.
+
+Of the 17 published sources listed for gate 1, only these two change
+semantic hash. The other 13 executable sources keep their hashes; the
+two historical sketches still refuse for the same reason.
+
+| Program | Before | After | Why |
+|---|---|---|---|
+| `docs/examples/expense-approval.rkg` | `ee970253d5ab95691c6165a56fd03e0fb480357147ca81afd2ea87cc1f798c94` | `e5b0731d4d14d3b45e65357b4d2b290d24003fbca930912e9279369cc3919cb1` | Both decisions stop the request instance after emitting the result. Only an unmatched request waits for the existing 48-hour bound. |
+| `examples/webhook-to-partner.rkg` | `9a9eac02bc87dbaccce163954edee0b2d2788c76749ed710258e25a52ab48a88` | `66a99c4db4b2f9a382e09c191872ff82d752e38c7230afbf296b144707654bf8` | `deliver` no longer retains every event id forever. It uses the same five-minute idle policy as deduplication, long enough for the configured retries. Its outbound Call has explicit one-second drain and settlement budgets. |
+
+The five scenarios that open a partner Call first differ at record 12:
+Retry records the original plan hash. In `duplicate`, the scenario also
+advances five minutes. The delivery Graph closes and the repeated event
+opens a new generation. The rejected payload never enters that Graph or
+opens a Retry operation. It keeps its reference byte for byte.
+
+| File under `examples/traces/webhook-to-partner/` | Records (before → after) | SHA-256 before | SHA-256 after |
+|---|---:|---|---|
+| `webhook.duplicate.rkc` | 36 → 45 | `527591bdd80365b2fa13fea71942a7b50681fb7576400449be162f09166ddbac` | `33e1b1ba9e4693340876fbe2b2659f8b831a58e578188d68fe99e3351691eece` |
+| `webhook.http_500.rkc` | 24 → 24 | `e9db5643cef95f39af69e8cfbefe4ff7eead14812db22febd87feebe9b7905d4` | `f57e189a865d241898f48224b246e9dfacf9a3daed444881d085f23950479458` |
+| `webhook.invalid_payload.rkc` | 10 → 10 | `9ec69e3933fd954c05566d22d62321e3ec6f5b0488419f5c27189ccec0dc7011` | unchanged |
+| `webhook.nominal.rkc` | 19 → 19 | `6d9936a4df86bb4b3a1cf5fd8f1609f7fa35b811a73a1e18a249d5b066c60f11` | `e2c952d172748c8934cb12b2fec1c49136c13b38ce46c934f7f3262203c6102a` |
+| `webhook.partner_dead.rkc` | 24 → 24 | `d92633f80c9abc1c0ed7840e37e17bc298c805e491d60b0fa40b8b5b0a08a508` | `6225adb2a6191882ebec6ec98d2c7c43acccf8440c4e4a8d47d64b06a731dcc2` |
+| `webhook.timeout_then_success.rkc` | 24 → 24 | `3d21f5e7aec4358771ffe0aba21884743b3918ec12719fbdfcde7fad423fca9e` | `22394c4d5dbb2e54270189cf09c738731c0e26d033b8e4a5682348b258a89716` |
+
+All other scenario reference files and all reference plan packages are
+byte-identical to the gate 1 tree.

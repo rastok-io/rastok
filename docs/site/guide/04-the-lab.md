@@ -95,7 +95,7 @@ of the App boundary, not every child output.
 ## Advance to a deadline, not through a sleep
 
 The sensor example has a five-minute join window between a probe and a
-heartbeat. Its `virtual_day` scenario in `examples/sensor-alarm.rkg`, lines 71–76,
+heartbeat. Its `virtual_day` scenario in `examples/sensor-alarm.rkg`, lines 73–78,
 supplies no heartbeat:
 
 ```rkg

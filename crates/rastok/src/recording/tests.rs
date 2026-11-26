@@ -194,19 +194,24 @@ fn the_published_approval_example_retires_each_request_instance() {
     use crate::compiler::hir::ScenarioStep;
     use crate::node::{Lifecycle, Trigger};
 
-    let mut compilation = compile(include_str!(
+    let compilation = compile(include_str!(
         "../../../../docs/examples/expense-approval.rkg"
     ));
-    let mut scenarios = 0;
-    for world in &mut compilation.labs {
+    // Neither decided scenario advances time; only the unanswered request
+    // reaches the 48-hour deadline. Check those endpoints and the previous
+    // long observation: no late deadline may stop the generation twice.
+    let mut after_deadlines = compilation.labs.clone();
+    for world in &mut after_deadlines {
         for simulation in &mut world.simulations {
             for scenario in &mut simulation.scenarios {
-                // Observe closure after both the join bound and the idle period.
                 scenario.steps.push(ScenarioStep::Advance {
                     nanos: 96 * 60 * 60 * 1_000_000_000,
                 });
             }
         }
+    }
+    let mut scenarios = 0;
+    for world in compilation.labs.iter().chain(&after_deadlines) {
         for run in lab::run_program(
             &compilation.plan,
             compilation.hash,
@@ -230,7 +235,7 @@ fn the_published_approval_example_retires_each_request_instance() {
             scenarios += 1;
         }
     }
-    assert_eq!(scenarios, 3);
+    assert_eq!(scenarios, 6, "three authored scenarios at both horizons");
 }
 
 #[test]

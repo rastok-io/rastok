@@ -16,8 +16,8 @@
 //   [exit 0]
 //
 // Expected after the fix:
-//   Unchanged, and no warning: the Operator is keyed by the Call and the join is
-//   bounded. The lone frame of the failed Call leaves through `expired`.
+//   No pairing warning: the Operator is keyed by the Call and the join is bounded.
+//   Its fired branch leaves the instance open, so the birth-state warning applies.
 
 type Ask = struct { id: string }
 type Item = struct { name: string }
@@ -51,6 +51,7 @@ graph app : App {
     output out: Seen
     output expired: JoinExpiry
     instance = { key = meta.sys.parent_id as string }
+    lifetime = { kind = persistent }
     on (body, exit) within duration("30s") match {
       exit.data is Completed => out = { name = body.data.name; status = exit.data.status }
       _ => out = { name = body.data.name; status = 0 }

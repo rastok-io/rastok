@@ -1186,6 +1186,7 @@ graph api : App {
 listen = "127.0.0.1:8080"
 codec = string
 instance = { key = data }
+lifetime = { kind = persistent }
   }
   operator relay { input in: string ; on in { out = "response" } }
   server -> relay -> out

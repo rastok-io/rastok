@@ -2082,6 +2082,7 @@ graph app : App {
   input in: string
   output out: string
   instance = { key = data }
+  lifetime = { kind = persistent }
   operator split {
     input in: string
     output a: string

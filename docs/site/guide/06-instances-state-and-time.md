@@ -47,10 +47,11 @@ be used by descendants. It is useful for shared constants and settings, not
 for a counter that changes on each arrival.
 
 A `var` belongs to one Operator instance. In `examples/sensor-alarm.rkg`,
-lines 19–20, the key and the mutable cell are adjacent:
+lines 19–21, each sensor keeps its own alarm state, even across a silent period:
 
 ```rkg
 instance = { key = data.sensor }
+lifetime = { kind = persistent }
 var tripped: bool = false
 ```
 
@@ -61,12 +62,15 @@ with typed inputs and outputs. See `docs/spec/instances.md` §§3–5.
 
 ## Choose a lifetime
 
-Lifetime is independent of the key. The attribute has the shape
+If you declare a key, you must also declare a lifetime. The key says which
+instance receives a delivery; the lifetime says when that instance closes.
+Without a key, omitting the lifetime still gives a persistent singleton.
+The attribute has the shape
 `lifetime = { kind = ... }`, with a positive `max` duration where required.
 
 | Kind | Meaning and additional field |
 |---|---|
-| `persistent` | No lifetime deadline; this is also the omitted policy |
+| `persistent` | No lifetime deadline |
 | `idle` | Close after admission silence, with `max = duration("10s")` |
 | `age` | Close at a fixed age from the creating admission, using `max` |
 | `once` | Admit one entering envelope into a generation, then request Closing |
@@ -90,7 +94,7 @@ outcomes. The full sequence is in `docs/spec/instances.md` §7.1.
 
 ## Bound a wait, then advance time
 
-`examples/sensor-alarm.rkg`, lines 33–42, correlates within the sensor instance:
+`examples/sensor-alarm.rkg`, lines 34–44, correlates within the sensor instance:
 
 ```rkg
 operator watchdog {
@@ -99,6 +103,7 @@ operator watchdog {
   output out: string
   output expired: MissedHeartbeat
   instance = { key = data.sensor }
+  lifetime = { kind = persistent }
   on (probe, heartbeat) within duration("5m") {
     out = probe.data.sensor
   }
@@ -109,6 +114,11 @@ operator watchdog {
 number retained per input. A bounded join must declare and wire `JoinExpired`
 on its `expired` output, even if the intended scenario always supplies both
 inputs. Deliberate `-> nothing` is a destination; silence is not.
+
+After a pair fires, the watchdog has no candidate or state to keep, but its
+sensor instance stays open for the next pair. Check reports this as
+[`W-EMPTY-INSTANCE`](../reference/diagnostics.md#instance-warnings).
+If the instance is finished instead, write `stop` on that branch.
 
 The Lab's `advance` visits due deadlines without sleeping. A partial join
 can be waiting while no work is runnable. `now()` observes the transaction's

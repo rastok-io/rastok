@@ -591,7 +591,7 @@ fn a_graph_call_from_another_instance_does_not_delay_run_quiescence() {
     use rastok::journal::loop_protocol::{LoopView, Phase};
     let source = GRAPH_CALLS.replace(
         "graph cycle : Loop {",
-        "graph cycle : Loop {\n    instance = { key = data }",
+        "graph cycle : Loop {\n    instance = { key = data }\n    lifetime = { kind = persistent }",
     );
     let plan = compile(&source);
     let mut execution = Execution::new(&plan, GraphVersion(1));

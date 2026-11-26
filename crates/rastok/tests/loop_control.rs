@@ -251,6 +251,7 @@ graph keyed_retry : App + Loop {
   output done: string
   output failed: string
   instance = { key = data.tenant }
+  lifetime = { kind = persistent }
   Loop.fuel = 2
   Loop.terminal = [done, failed, err]
   Loop.delay = { kind = fixed; after = duration("1s") }

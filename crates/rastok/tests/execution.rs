@@ -812,6 +812,7 @@ graph rooted : App {
   input in: int
   output out: int
   instance = { key = meta.sys.id }
+  lifetime = { kind = persistent }
 
   operator first {
     input in: int
@@ -889,9 +890,11 @@ graph nested : App {
   input in: struct { tenant: string, user: int }
   output out: int
   instance = { key = data.tenant }
+  lifetime = { kind = persistent }
 
   operator counter {
     instance = { key = data.user }
+    lifetime = { kind = persistent }
     input in: struct { tenant: string, user: int }
     output out: int
     var count: int = 0
@@ -943,6 +946,7 @@ graph nested : App {
     input in: string
     output out: string
     instance = { key = data }
+    lifetime = { kind = persistent }
 
     operator greet {
       input in: string
@@ -1367,6 +1371,7 @@ graph keyed_join : App {
 
   operator pair {
     instance = { key = data }
+    lifetime = { kind = persistent }
     input left: int
     input right: int
     output out: int
@@ -1767,6 +1772,7 @@ graph failing_bundle : App {
   input in: int
   output out: int
   instance = { key = data }
+  lifetime = { kind = persistent }
 
   operator relay {
     input in: int
@@ -1828,6 +1834,7 @@ graph keyed : App {
 
   operator counter {
     instance = { key = data }
+    lifetime = { kind = persistent }
     input in: int
     output out: int
     var count: int = 0
@@ -1839,6 +1846,7 @@ graph keyed : App {
 
   operator sink {
     instance = { key = data }
+    lifetime = { kind = persistent }
     input in: int
     output out: int
     on in { out = . }
@@ -2263,6 +2271,7 @@ graph draining : App {
   }
   operator collect {
     instance = { key = data }
+    lifetime = { kind = persistent }
     on in { out = . }
   }
 
@@ -3775,6 +3784,7 @@ graph app : App {
     input close: string
     output exit: variant
     instance = { key = data }
+    lifetime = { kind = persistent }
     connector socket : WebSocketClient {
       url = "ws://example.test/socket"
       handshake_timeout = duration("5s")
@@ -4049,6 +4059,7 @@ graph app : App {
   input close: Message
   output exit: variant
   instance = { key = data.tenant }
+  lifetime = { kind = persistent }
   operator encode {
     input in: Message
     output out: string

@@ -186,6 +186,7 @@ graph app : App {
     output out: int
     output ended: string
     instance = { key = data.tenant }
+    lifetime = { kind = persistent }
     operator decide {
       input in: Message
       output forward: Message
@@ -540,6 +541,7 @@ graph app : App {{
   input in: Message
   output exit: variant
   instance = {{ key = data.tenant }}
+  lifetime = {{ kind = persistent }}
   operator decide {{
     input in: Message
     output request: Message
@@ -828,7 +830,10 @@ fn a_nested_closure_retains_the_lexical_graph_not_the_app() {
 
 #[test]
 fn a_forwarded_input_cannot_guess_the_nested_closure_instance() {
-    for key in ["", "instance = { key = data }"] {
+    for key in [
+        "",
+        "instance = { key = data }\n lifetime = { kind = persistent }",
+    ] {
         for route in [
             "close -> worker.instance.stop",
             "close -> match { true -> worker.instance.stop; false -> nothing }",
