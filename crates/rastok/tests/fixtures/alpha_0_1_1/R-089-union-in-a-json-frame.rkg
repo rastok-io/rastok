@@ -26,11 +26,11 @@
 //   R-176.
 
 type Kind = union { Brief {}, Draft {} }
-type Task = struct { article: text, kind: Kind }
-type Line = struct { article: text, says: text }
+type Task = struct { article: string, kind: Kind }
+type Line = struct { article: string, says: string }
 graph app : App {
   input in: Task
-  output out: text
+  output out: string
   connector agent : Process {
     mode = service
     command = "cat"
@@ -41,7 +41,7 @@ graph app : App {
   }
   operator hear {
     input in: variant
-    output out: text
+    output out: string
     on in match {
       data is Line => out = "line"
       _ => out = "garbled"

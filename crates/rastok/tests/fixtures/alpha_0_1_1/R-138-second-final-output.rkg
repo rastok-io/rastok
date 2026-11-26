@@ -19,12 +19,12 @@
 
 graph app : App {
   input in: int
-  output out: text
-  output status: text
+  output out: string
+  output status: string
   operator count : Loop {
     input in: int
-    output out: text
-    output status: text
+    output out: string
+    output status: string
     Loop.measure = Loop.state.data
     on in match {
       data > 10 => status = "too big"

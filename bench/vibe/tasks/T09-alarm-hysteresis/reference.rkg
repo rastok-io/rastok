@@ -1,11 +1,11 @@
 graph hysteresis : App {
   input in: struct { value: int }
-  output out: struct { state: text }
+  output out: struct { state: string }
 
   operator latch {
     input in: struct { value: int }
-    output out: struct { state: text }
-    var state : text = "normal"
+    output out: struct { state: string }
+    var state : string = "normal"
     on in {
       state = data.value > 120 ? "tripped" : (data.value < 80 ? "normal" : state)
       out = {state = state}

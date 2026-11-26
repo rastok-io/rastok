@@ -50,12 +50,12 @@ its executable specification, versioned with it.
 
 ```rastok
 graph hello : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
 
   operator greet {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     on in { out = "Hello, " + data }
   }
 

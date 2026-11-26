@@ -91,7 +91,7 @@ Recompute the buffer so an edited opener cannot leave stale reader state."
                         "experiment" "theorem" "scenario" "mock" "type"
                         "input" "output" "val" "var"))
         (types '("struct" "union" "enum" "map" "array" "table" "bool" "int"
-                 "long" "uint" "float" "double" "number" "decimal" "text"
+                 "long" "uint" "float" "double" "number" "decimal" "string"
                  "bytes" "variant" "date" "time" "uuid" "timestamp"
                  "timestamp_ntz" "duration" "media_type"))
         (keywords '("on" "start" "where" "within" "last" "match" "nothing"

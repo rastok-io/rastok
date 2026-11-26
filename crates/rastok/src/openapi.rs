@@ -746,7 +746,7 @@ fn render_type(ty: &DataType, output: &mut String) -> Result<(), String> {
             ));
         }
         DataType::Number => output.push_str("number"),
-        DataType::Text => output.push_str("text"),
+        DataType::Text => output.push_str("string"),
         DataType::MediaType => output.push_str("media_type"),
         DataType::Bytes(BinaryType::Variable) => output.push_str("bytes"),
         DataType::Bytes(BinaryType::Fixed(length)) => {
@@ -1072,7 +1072,7 @@ paths:
         fs::create_dir_all(&root).expect("create project root");
         fs::write(
             root.join("app.rkg"),
-            "type Payment = text\ngraph demo : App { connector endpoint : HttpServer { path = \"/payments\" } }",
+            "type Payment = string\ngraph demo : App { connector endpoint : HttpServer { path = \"/payments\" } }",
         )
         .expect("write Rastok source");
         fs::write(

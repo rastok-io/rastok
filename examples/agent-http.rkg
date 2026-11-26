@@ -3,8 +3,8 @@
 val model_name = "gpt-6-astra"
 val simulated_message = json! {"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello from the simulated model.","annotations":[]}]}
 
-type Job = struct { session: text, job: text, prompt: text }
-type JsonObject = map<text, variant>
+type Job = struct { session: string, job: string, prompt: string }
+type JsonObject = map<string, variant>
 type ResponseUsage = struct {
   input_tokens: uint @measure(id = input_tokens, unit = "token")
   output_tokens: uint @measure(id = output_tokens, unit = "token")
@@ -13,14 +13,14 @@ type ResponseUsage = struct {
   output_tokens_details: JsonObject?
 }
 type ModelResponse = struct {
-  id: text
-  object: text
+  id: string
+  object: string
   output: array<variant>
-  status: text?
+  status: string?
   usage: ResponseUsage?
   error: JsonObject?
 }
-type UnknownUsage = struct { session: text, job: text, reason: text }
+type UnknownUsage = struct { session: string, job: string, reason: string }
 
 graph agent_http : App {
   input in: Job
@@ -59,7 +59,7 @@ graph agent_http : App {
     output unknown: UnknownUsage
     on in match {
       data.usage is ResponseUsage => nothing
-      _ => unknown = { session = meta.app.session as text; job = meta.app.job as text; reason = "usage not reported" }
+      _ => unknown = { session = meta.app.session as string; job = meta.app.job as string; reason = "usage not reported" }
     }
   }
   operator terminal {
@@ -74,7 +74,7 @@ graph agent_http : App {
       data is ServerError => failed = ServerError { status = data.status }
       _ => {
         failed = .
-        unknown = { session = meta.app.session as text; job = meta.app.job as text; reason = "no usable response" }
+        unknown = { session = meta.app.session as string; job = meta.app.job as string; reason = "no usable response" }
       }
     }
   }

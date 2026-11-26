@@ -221,9 +221,9 @@ lab discard {
 fn a_nested_source_keeps_its_exact_connector_provenance() {
     let source = r#"
 graph nested : App {
-  output out: text
+  output out: string
   graph ingress {
-    output out: text
+    output out: string
     connector listener : HttpServer { listen = "127.0.0.1:8080" ; codec = text }
     listener -> out
     listener.exit -> nothing
@@ -256,7 +256,7 @@ lab nested {
 fn decoded_text_bytes_and_json_requests_use_their_resolved_pins() {
     let catalogue = ContractCatalog::try_m0().unwrap();
     for (codec, ty, value) in [
-        ("text", "text", "\"hello\""),
+        ("text", "string", "\"hello\""),
         ("bytes", "bytes", "base64! { aGVsbG8= }"),
         ("json", "variant", "json! { \"ok\": true }"),
     ] {
@@ -291,13 +291,13 @@ lab typed {{
 fn a_sequential_scenario_cannot_skip_an_unadmitted_source_request_and_pass() {
     let source = r#"
 graph blocked : App {
-  input partner: text
-  output out: text
+  input partner: string
+  output out: string
   connector listener : HttpServer { listen = "127.0.0.1:8080" ; codec = text }
   operator pair {
-    input a: text
-    input b: text
-    output out: text
+    input a: string
+    input b: string
+    output out: string
     on (a, b) { out = a.data }
   }
   listener -> pair.a

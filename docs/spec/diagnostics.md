@@ -10,7 +10,7 @@ Runtime outcome cases (`JoinExpired`, `LoopExpired`,
 ordinary typed port payloads, hashed through their resolved types and
 compared in the causal core. They live in their home specs, not here.
 
-The expression registry includes `media_type(text)` and
+The expression registry includes `media_type(string)` and
 `has(object.member)`. New or renamed executable diagnostics enter this
 catalog only with focused tests. A deferred design name is not a claim that
 the CLI currently emits it; the current core may refuse through an existing
@@ -40,7 +40,7 @@ cover the refusal, nested boundaries and actual expiry observations.
    test. Until then, the prose rule remains normative. The deferred names below describe design intent, not allocated package tags.
 
 Expression and port-type refusals render operators and types in source
-notation (`+`, `array<text?>`, `int`), not Rust debug notation. Parameters
+notation (`+`, `array<string?>`, `int`), not Rust debug notation. Parameters
 available only in the logical type model remain explicit when present;
 printing them does not make them accepted source syntax. This changes
 presentation, not diagnostic codes or structured field names.
@@ -117,7 +117,7 @@ presentation, not diagnostic codes or structured field names.
 | E-TYPE-UNRESOLVED | error | check | [types.md](types.md) | an open source constraint reaches a position that requires one closed effective type (for example `struct { .. }`); field `type` |
 | E-CONTENT-TYPE | error | check | [decisions.md](decisions.md) | a content-typed byte form (`base64!(ct)`, `asset(path, ct)`) outside whole-payload position — a nested field has no `meta.ext` of its own (D-2026-08-10-5); field `tag` |
 | E-TYPE-BUDGET | error | check | [grammar.md](grammar.md) | a type expansion beyond a structural budget — depth (128), nodes (4096), width (256), or alias links followed (256) — with the MEASURED value in the payload (D-2026-08-10-8); fields `name` + `depth`/`nodes`/`count`/`aliases` |
-| E-NAME-RESERVED | error | resolve | [grammar.md](grammar.md) | a reserved word in a binding position: `nothing` or `true`/`false`/`null`; a node named `meta`/`data`/`sys`/`app`/`ext`/`instance`; a binding named `data`/`meta`/`instance`; or a user `type` spelling a builtin or standard type or annotation. Frontend names are ordinary identifiers; only their adjacent `!` has structural meaning. One naming policy, refusal at the declaration; field `name` |
+| E-NAME-RESERVED | error | resolve | [grammar.md](grammar.md) | a reserved word in a binding position: `nothing` or `true`/`false`/`null`; a node named `meta`/`data`/`sys`/`app`/`ext`/`instance`; a binding named `data`/`meta`/`instance`; or a user `type` spelling a builtin type (such as `string`), standard type or annotation. Frontend names are ordinary identifiers; only their adjacent `!` has structural meaning. One naming policy, refusal at the declaration; field `name` |
 | E-BRACE-MIXED | error | check | [grammar.md](grammar.md) | a braced value mixing ordinary data fields with reserved envelope roots (`data`, `meta` — `mime_type` left the list with D-2026-08-10-4) — wrap the data in `data = { … }`; never a silent reinterpretation (D-2026-08-09-1); field `field` |
 | E-PORT-TYPE | error | check | [grammar.md](grammar.md) | a typed destination cannot accept or uniquely wrap its value: an unsolved port variable, incompatible edge/emission/ingress/state/case-field requirement, zero or several contextual union branches, a dynamic `variant` without narrowing, or an implicit conversion between distinct union types; fields `port` (destination name), `expected`, `found`. Since M1.3 B2, validation owns a total resolved port table and never substitutes `variant` for an unsolved variable. |
 | E-DUP-EDGE | error | check | [envelope.md](envelope.md) | **superseded by `E-ROUTE-DUPLICATE`:** the same source endpoint wired twice to the same target is reported by the route check; this code is not emitted |

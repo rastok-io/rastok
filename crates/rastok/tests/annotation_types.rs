@@ -25,7 +25,7 @@ fn relay(declarations: &str, ty: &str) -> String {
 #[test]
 fn flat_struct_data_has_the_same_plan_and_hash_as_an_ordinary_struct() {
     let flat = relay(
-        "type Mode = enum { sum, last }\ntype Label = @struct { name: text, weight: decimal(38,18)?, mode: Mode }",
+        "type Mode = enum { sum, last }\ntype Label = @struct { name: string, weight: decimal(38,18)?, mode: Mode }",
         "Label",
     );
     let plain = flat.replace("@struct", "struct");
@@ -43,11 +43,11 @@ fn flat_struct_data_has_the_same_plan_and_hash_as_an_ordinary_struct() {
 fn flat_struct_fields_refuse_composites_even_through_aliases() {
     for field_type in [
         "array<int>",
-        "map<text, int>",
+        "map<string, int>",
         "struct { value: int }",
         "union { Some { value: int }, None }",
         "variant",
-        "int | text",
+        "int | string",
         "array<int>?",
     ] {
         let source = relay(
@@ -72,7 +72,7 @@ fn flat_struct_fields_refuse_composites_even_through_aliases() {
 #[test]
 fn flat_struct_scalar_aliases_and_postfix_policies_remain_ordinary_data() {
     let source = relay(
-        "type Name = text\ntype Label = @struct { name: Name @personal(identifier = true), count: uint }\ntype Alias = Label",
+        "type Name = string\ntype Label = @struct { name: Name @personal(identifier = true), count: uint }\ntype Alias = Label",
         "Alias",
     );
     let flat = checked(&source).expect("a flat struct can carry the existing field policies");
@@ -84,8 +84,8 @@ fn flat_struct_scalar_aliases_and_postfix_policies_remain_ordinary_data() {
 #[test]
 fn declared_annotations_retain_their_typed_binding() {
     let source = relay(
-        "type note = @struct { text: text }\ntype Alias = note",
-        "text @Alias(text = \"caller\")",
+        "type note = @struct { text: string }\ntype Alias = note",
+        "string @Alias(text = \"caller\")",
     );
     let compiled = checked(&source).expect("declared descriptive metadata");
     let bytes = plan::encode(&compiled.plan, &compiled.hash);
@@ -98,26 +98,26 @@ fn declared_annotations_retain_their_typed_binding() {
 #[test]
 fn declared_annotation_arguments_are_typed_by_path() {
     for (declaration, arguments, detail, location) in [
-        ("text: text", "text = 1", "text", "text"),
+        ("text: string", "text = 1", "string", "text"),
         ("revision: int", "revision = 2147483648", "int", "revision"),
         ("revision: uint", "revision = -1", "uint", "revision"),
         ("mode: Mode", "mode = last", "enum", "mode"),
         ("enabled: bool", "enabled = \"true\"", "bool", "enabled"),
         (
-            "text: text",
+            "text: string",
             "wrong = \"x\"",
             "unexpected argument `wrong`",
             "wrong",
         ),
         (
-            "text: text",
+            "text: string",
             "",
             "missing required argument `text`",
             "@note",
         ),
-        ("text: text", "text = data.message", "constant", "text"),
+        ("text: string", "text = data.message", "constant", "text"),
         (
-            "text: text",
+            "text: string",
             "text = env(\"PRIVATE_NAME\")",
             "constant",
             "text",
@@ -142,7 +142,7 @@ fn declared_annotation_arguments_are_typed_by_path() {
         };
         let source = relay(
             &format!("type Mode = enum {{ sum }}\ntype note = @struct {{ {declaration} }}"),
-            &format!("text {annotation}"),
+            &format!("string {annotation}"),
         );
         let bag = checked(&source).expect_err("a malformed typed application refuses first");
         let fault = bag
@@ -176,7 +176,7 @@ fn well_typed_annotation_constants_are_retained() {
         ("amount: decimal(5,2)", "amount = decimal(\"1.20\")"),
         ("amount: decimal(5,2)", "amount = 12"),
         ("mode: Mode", "mode = sum"),
-        ("text: text", r#"text = "line\nquote\"""#),
+        ("text: string", r#"text = "line\nquote\"""#),
         ("enabled: bool", "enabled = false"),
         ("enabled: bool?", "enabled = null"),
         ("amount: decimal(5,2)?", "amount = decimal(\"1.20\")"),
@@ -185,7 +185,7 @@ fn well_typed_annotation_constants_are_retained() {
             &format!(
                 "type Mode = enum {{ sum }}\ntype note = @struct {{ {declaration} }}\ntype Alias = note"
             ),
-            &format!("text @Alias({arguments})"),
+            &format!("string @Alias({arguments})"),
         );
         let compiled = checked(&source).unwrap_or_else(|bag| panic!("{arguments}: {bag:?}"));
         let bytes = plan::encode(&compiled.plan, &compiled.hash);
@@ -202,7 +202,7 @@ fn flat_struct_prefix_and_field_annotations_have_distinct_parser_positions() {
     let mut bag = Bag::new();
     let tree = parse(
         SourceId::new(0),
-        "type Label = @struct { value: text @sensitive(level = confidential) }?",
+        "type Label = @struct { value: string @sensitive(level = confidential) }?",
         &catalogue,
         &mut bag,
     );
@@ -244,12 +244,12 @@ fn flat_structs_are_closed_and_share_duplicate_and_cycle_checks() {
     for (declaration, code) in [
         ("type Label = @struct { value: int, .. }", "E-TYPE-INVALID"),
         (
-            "type Label = @struct { value: int, value: text }",
+            "type Label = @struct { value: int, value: string }",
             "E-TYPE-DUP",
         ),
         ("type Label = @struct { value: Label }", "E-TYPE-RECURSIVE"),
     ] {
-        let bag = checked(&relay(declaration, "text")).expect_err("invalid flat type");
+        let bag = checked(&relay(declaration, "string")).expect_err("invalid flat type");
         assert!(
             bag.diagnostics()
                 .iter()
@@ -263,10 +263,10 @@ fn flat_structs_are_closed_and_share_duplicate_and_cycle_checks() {
 fn user_annotation_definitions_cannot_shadow_stdlib_interpretations() {
     for name in ["sensitive", "secret", "personal", "measure", "cost"] {
         for declaration in [
-            format!("type {name} = @struct {{ text: text }}"),
-            format!("type Note = @struct {{ text: text }}\ntype {name} = Note"),
+            format!("type {name} = @struct {{ text: string }}"),
+            format!("type Note = @struct {{ text: string }}\ntype {name} = Note"),
         ] {
-            let source = relay(&declaration, "text");
+            let source = relay(&declaration, "string");
             let bag = checked(&source)
                 .expect_err("a user definition cannot replace a protected annotation");
             let fault = bag

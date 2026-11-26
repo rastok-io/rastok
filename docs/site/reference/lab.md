@@ -16,8 +16,8 @@ The mock replaces the HTTP partner; simulation makes no network request.
 
 ```rkg
 graph lab_reference : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   output exit: HttpClientExit
 
   connector partner : HttpClient {

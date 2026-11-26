@@ -107,7 +107,7 @@ fn incomplete_corrupt_and_wrong_version_files_refuse() {
 #[test]
 fn a_recording_is_not_allowed_to_promote_personal_memory_to_disk() {
     let compilation = compile(
-        "graph g : App { input in: text @personal ; output out: text @personal ; in -> out }",
+        "graph g : App { input in: string @personal ; output out: string @personal ; in -> out }",
     );
     assert!(matches!(
         Recording::capture(

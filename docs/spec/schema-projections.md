@@ -83,14 +83,14 @@ JSON Connector or an explicit narrowing supplies a schema.
 
 | JSON Schema form | Rastok projection |
 |---|---|
-| `null`, `boolean`, `string` | `null`, `bool`, `text` |
+| `null`, `boolean`, `string` | `null`, `bool`, `string` |
 | `integer` without a proven finite 64-bit bound | refused; `number` would erase the integer-only constraint |
 | bounded integer whose inclusive bounds exactly equal one canonical signed/unsigned width | that exact fixed-width integer |
 | `number` | `number` |
 | string `enum` with unique members | `enum`, symbols sorted canonically |
 | homogeneous `array` | `array<T>`; exact `minItems == maxItems` becomes `array<T,N>` |
 | object whose finite `properties` set is wholly `required`, with `additionalProperties: false` | closed `struct` |
-| object with no named properties and one schema-valued `additionalProperties` | `map<text,V>` |
+| object with no named properties and one schema-valued `additionalProperties` | `map<string,V>` |
 | type array containing `null` plus one type | optional union |
 | `oneOf` / type array with several alternatives | structural union only when projected branches are provably pairwise disjoint |
 
@@ -123,11 +123,11 @@ adapter returns `UnsupportedTarget` rather than lying with plain `number`,
 | `null`, `boolean` | same logical type |
 | `int`, `long` | signed 32/64-bit integer |
 | `float`, `double` | binary32/binary64 float |
-| `bytes`, `string` | variable bytes/text |
+| `bytes`, `string` | variable bytes/string |
 | `fixed(size)` | `bytes(size)` |
 | record | closed struct; field defaults remain adapter data |
 | array | variable array |
-| map | `map<text,V>` (Avro keys are strings) |
+| map | `map<string,V>` (Avro keys are strings) |
 | enum | Rastok enum; Avro symbol ordinal remains codec data |
 | decimal logical type | decimal128 when `1..=38` precision and Avro's `0 <= scale <= precision` hold; `fixed` storage must also have enough signed bits for the declared precision |
 | date/time/timestamp/local-timestamp logical types | matching date/time/timestamp/timestamp-ntz constructor |
@@ -165,7 +165,7 @@ therefore forbidden.
 | decimal128 | exact precision and signed scale within Rastok's `decimal(p,s)` bounds |
 | decimal32/64/256 | refused in V1; only decimal128 has a lossless reverse profile |
 | binary/large-binary/view | variable bytes |
-| UTF-8/large-UTF-8/view | text |
+| UTF-8/large-UTF-8/view | string |
 | fixed-size binary | fixed bytes |
 | date/time/timestamp/duration/interval | exact unit and timezone parameters |
 | struct | closed Rastok struct; Arrow field nullability becomes optional |
@@ -207,10 +207,10 @@ The admitted schema subset is deliberately exact:
   `["null", T]` type form become `T?`;
 - `integer` requires `int32` or `int64`; `number` is exact `number` unless
   `float` or `double` is explicit;
-- strings project to `text`, `uuid`, `date`, `timestamp`, `bytes`, or the
+- strings project to `string`, `uuid`, `date`, `timestamp`, `bytes`, or the
   Rastok extension format `media-type` → `media_type`;
 - an object is either a closed struct whose complete property set is required,
-  or a pure `map<text,V>`. Optional-field absence, open structs, mixed named
+  or a pure `map<string,V>`. Optional-field absence, open structs, mixed named
   and additional fields, directional `readOnly`/`writeOnly` shapes, uncarried
   constraints, recursion and unknown formats refuse rather than weaken to
   `variant`.

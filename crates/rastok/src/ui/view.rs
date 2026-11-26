@@ -1696,7 +1696,7 @@ mod tests {
 
     #[test]
     fn scenario_gutter_locations_keep_source_units_and_qualified_names() {
-        let graph = "graph echo : App { input in: text; output out: text; in -> out }";
+        let graph = "graph echo : App { input in: string; output out: string; in -> out }";
         let labs = [
             "lab echo {\n simulation first {\n  scenario same {\n   app.in = \"first\"\n  }\n }\n}",
             "lab echo {\n simulation second {\n  scenario same { app.in = \"second\" }\n }\n}",
@@ -1726,7 +1726,7 @@ mod tests {
         for annotation in ["@sensitive(level = restricted)", "@personal"] {
             let source = format!(
                 r#"
-type Protected = struct {{ name: text {annotation} }}
+type Protected = struct {{ name: string {annotation} }}
 graph demo : App {{ input in: Protected; output out: Protected; in -> out }}
 lab demo {{ simulation test {{ scenario classified {{
   app.in = {{ name = "private-scenario-literal" }}
@@ -1755,12 +1755,12 @@ lab demo {{ simulation test {{ scenario classified {{
     fn topology_exposes_exact_source_for_selectable_nodes_and_graphs() {
         let source = r#"
 graph inspected : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
 
   graph inner {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
 
     operator relay {
       on in where size(data) > 0 { out = . }
@@ -1837,14 +1837,14 @@ graph inspected : App {
     fn topology_projects_scope_wiring_without_synthetic_handler_edges() {
         let source = r#"
           graph app : App {
-            input in: text
-            output out: text
+            input in: string
+            output out: string
             graph inner {
-              input in: text
-              output out: text
+              input in: string
+              output out: string
               operator relay {
-                input in: text
-                output out: text
+                input in: string
+                output out: string
                 on in { out = data }
               }
               in -> relay -> out
@@ -2049,7 +2049,7 @@ graph inspected : App {
 
         let scalar_value = Value::Text(String::from("visible"));
         let scalar = materialized_value_json(&scalar_value, &EMPTY_ANNOTATIONS);
-        assert_eq!(scalar["kind"], "text");
+        assert_eq!(scalar["kind"], "string");
         assert_eq!(scalar["materialized"], true);
         assert_eq!(scalar["content"], "visible");
 
@@ -2088,7 +2088,7 @@ graph inspected : App {
     #[test]
     fn a_pending_injection_is_a_read_only_projection_of_the_authored_scenario() {
         let compilation = crate::compiler::compile(
-            &["graph app : App { input in: text; output out: text; in -> out }"],
+            &["graph app : App { input in: string; output out: string; in -> out }"],
             &crate::connector::contract::ContractCatalog::try_m0().unwrap(),
         )
         .unwrap();
@@ -2137,7 +2137,7 @@ graph inspected : App {
     #[test]
     fn a_classified_pending_scenario_value_is_redacted() {
         let compilation = crate::compiler::compile(
-            &["graph app : App { input in: text; output out: text; in -> out }"],
+            &["graph app : App { input in: string; output out: string; in -> out }"],
             &crate::connector::contract::ContractCatalog::try_m0().unwrap(),
         )
         .unwrap();
@@ -2176,12 +2176,12 @@ graph inspected : App {
     #[test]
     fn a_source_copy_cannot_bypass_classification_further_inside_the_graph() {
         let source = r#"
-type Protected = struct { name: text @sensitive(level = restricted) }
+type Protected = struct { name: string @sensitive(level = restricted) }
 graph webhook : App {
   output out: Protected
   connector listener : HttpServer { listen = "127.0.0.1:8080"; codec = text }
   operator classify {
-    input in: text
+    input in: string
     output out: Protected
     on in { out = { name = data } }
   }

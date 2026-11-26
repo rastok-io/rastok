@@ -124,7 +124,7 @@ package reader.
 
 Annotations travel as typed policy side tables, not new logical value tags.
 The protected numerical binding is `std/measure@3`, with exactly
-`{ id: text, unit: text }`. Every actual measured quantity remains in the
+`{ id: string, unit: string }`. Every actual measured quantity remains in the
 original typed envelope, including frames held by Retry. Missing quantities
 are absent, never invented zeroes. M1 has no pricing or aggregation report.
 
@@ -502,7 +502,7 @@ cannot diverge on bytes for the same journal :
 - **DATA encoding tags** are `1 = raw`, `2 = ccbor`, `3 = arrow-ipc`.
   DATA (envelope key 5) is `[encoding_tag, bytes]`. External raw bytes are
   not guessed to be JSON, text or canonical values. A reading `bytes` port
-  materializes Bytes; a `text` port materializes Text and refuses invalid
+  materializes Bytes; a `string` port materializes Text and refuses invalid
   UTF-8. Graph-born values, including text and bytes, use ccbor. Encoded and
   materialized ccbor are representation states of one payload, with the
   same canonical form. A raw byte string equal to those ccbor bytes is a

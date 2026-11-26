@@ -405,7 +405,7 @@ fn r223_operator_refusals_use_source_spellings() {
     assert_check_refuses(
         "N-types-printed-in-debug-form.rkg",
         "E-EXPR",
-        &["`+` does not accept array<text> and array<text>"],
+        &["`+` does not accept array<string> and array<string>"],
     );
 }
 
@@ -896,7 +896,7 @@ fn r081_non_text_stdin_remains_refused_with_the_named_limit() {
     assert!(stdout(&output).is_empty(), "{output:?}");
     assert!(
         stderr(&output)
-            .contains("only a `text` App input can be fed from standard input in this build"),
+            .contains("only a `string` App input can be fed from standard input in this build"),
         "{output:?}"
     );
 }

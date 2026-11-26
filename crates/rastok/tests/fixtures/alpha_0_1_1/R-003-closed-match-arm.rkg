@@ -30,14 +30,14 @@
 //   Both commands succeed: inside the arm `Stored`, `data.outcome` is narrowed to
 //   that case, as after `data.outcome is Stored`.
 
-type Outcome = union { Stored { name: text, size: int }, Refused { reason: text } }
-type Result = struct { id: text, outcome: Outcome }
+type Outcome = union { Stored { name: string, size: int }, Refused { reason: string } }
+type Result = struct { id: string, outcome: Outcome }
 graph app : App {
   input in: Result
-  output out: text
+  output out: string
   operator read {
     input in: Result
-    output out: text
+    output out: string
     on in match data.outcome {
       Stored => out = data.outcome.name
       Refused => out = data.outcome.reason

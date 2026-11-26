@@ -2,8 +2,8 @@
 // Two shared listeners; only conversation is keyed. No real Codex runs in Lab.
 val alice_session = "11111111111111111111111111111111"
 val bob_session = "22222222222222222222222222222222"
-type JsonObject = map<text,variant>
-type ClientFrame = struct { nickname: text, kind: text, rpc: JsonObject }
+type JsonObject = map<string,variant>
+type ClientFrame = struct { nickname: string, kind: string, rpc: JsonObject }
 
 graph agent_chat : App {
   // The Lab supplies decoded messages here. Real browsers use clients.out.
@@ -44,17 +44,17 @@ graph agent_chat : App {
     output rejected: variant
     on in match {
       data is JsonObject => match {
-        has(data.nickname) && data.nickname is text
-          && size(data.nickname as text) > 0 && size(data.nickname as text) <= 32
+        has(data.nickname) && data.nickname is string
+          && size(data.nickname as string) > 0 && size(data.nickname as string) <= 32
           && has(data.kind) => match {
-          data.kind == "quit" => accepted = { nickname = data.nickname as text; kind = "quit"; rpc = {:} }
+          data.kind == "quit" => accepted = { nickname = data.nickname as string; kind = "quit"; rpc = {:} }
           data.kind == "rpc" && has(data.rpc) && data.rpc is JsonObject => match {
             has(data.rpc.method) && (data.rpc.method == "initialize" || data.rpc.method == "initialized"
               || data.rpc.method == "thread/start" || data.rpc.method == "turn/start") =>
-              accepted = { nickname = data.nickname as text; kind = "rpc"; rpc = data.rpc as JsonObject }
+              accepted = { nickname = data.nickname as string; kind = "rpc"; rpc = data.rpc as JsonObject }
             // The page may refuse an unsupported server-initiated request.
             !has(data.rpc.method) && has(data.rpc.id) && has(data.rpc.error) =>
-              accepted = { nickname = data.nickname as text; kind = "rpc"; rpc = data.rpc as JsonObject }
+              accepted = { nickname = data.nickname as string; kind = "rpc"; rpc = data.rpc as JsonObject }
             _ => rejected = { "kind": "error", "message": "This demo supports conversation messages and quit only." }
           }
           _ => rejected = { "kind": "error", "message": "Expected an rpc or quit message." }
@@ -77,10 +77,10 @@ graph agent_chat : App {
     operator admit {
       input in: ClientFrame
       output request: JsonObject
-      output remember: text
+      output remember: string
       output close: ClientFrame
       output notice: variant
-      var socket: text = ""
+      var socket: string = ""
       on in match {
         socket != "" && socket != meta.ext.session_id =>
           notice = { "kind": "error", "message": "Nickname already in use. Choose another one." }
@@ -89,7 +89,7 @@ graph agent_chat : App {
           close = data
         }
         _ => {
-          socket = meta.ext.session_id as text
+          socket = meta.ext.session_id as string
           // The remembered browser address precedes opening the child.
           remember = socket
           request = data.rpc
@@ -106,10 +106,10 @@ graph agent_chat : App {
       closing = { drain_for = duration("1s"); settle_for = duration("1s") }
     }
     operator address_reply {
-      input remember: text
+      input remember: string
       input in: variant
       output out: variant
-      var socket: text = ""
+      var socket: string = ""
       on remember { socket = data }
       // Process frames carry their own SessionId, not the browser's.
       on in { out = { data = { "kind": "rpc", "rpc": data }; meta.ext.session_id = socket } }

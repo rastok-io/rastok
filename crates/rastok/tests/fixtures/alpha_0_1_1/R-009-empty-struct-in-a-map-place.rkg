@@ -6,27 +6,27 @@
 //
 // Today (rastok 0.1.0-alpha), first diagnostic only:
 //   $ rastok check R-009-empty-struct-in-a-map-place.rkg
-//   error[E-PORT-TYPE]: `counts` requires map<text,int32>; this value is struct: the value is not assignable to the declared type
+//   error[E-PORT-TYPE]: `counts` requires map<string,int32>; this value is struct: the value is not assignable to the declared type
 //     --> R-009-empty-struct-in-a-map-place.rkg:29:5
 //      |
-//   29 |     var counts: map<text, int> = {}
+//   29 |     var counts: map<string, int> = {}
 //      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 //     = port: counts
-//     = expected: map<text,int32>
+//     = expected: map<string,int32>
 //     = found: struct
 //
 // Expected after the fix:
 //   Still refused: `{}` is always the empty struct. The message names
 //   `{:}`, the empty map. The accepted form is in R-009-typed-empty-list.rkg.
 
-type Bag = struct { counts: map<text, int> }
+type Bag = struct { counts: map<string, int> }
 graph app : App {
-  input in: text
+  input in: string
   output out: Bag
   operator collect {
-    input in: text
+    input in: string
     output out: Bag
-    var counts: map<text, int> = {}
+    var counts: map<string, int> = {}
     on in {
       out = { counts = counts }
     }

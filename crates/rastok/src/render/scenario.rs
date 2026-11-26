@@ -129,7 +129,7 @@ mod tests {
     #[test]
     fn unavailable_positions_are_named_instead_of_reconstructed() {
         let mut compilation = crate::compiler::compile(
-            &["graph demo : App { input in: text; output out: text; in -> out }\nlab demo { simulation s { scenario failed { app.in = \"seen\"\nexpect 2 app.out } } }"],
+            &["graph demo : App { input in: string; output out: string; in -> out }\nlab demo { simulation s { scenario failed { app.in = \"seen\"\nexpect 2 app.out } } }"],
             &crate::connector::contract::ContractCatalog::try_m0().unwrap(),
         ).unwrap();
         let run = crate::lab::run_program(

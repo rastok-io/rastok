@@ -1,10 +1,10 @@
 graph tagging : App {
-  input in: text
-  output out: struct { site: text, reading: text }
+  input in: string
+  output out: struct { site: string, reading: string }
 
   operator tag {
-    input in: text
-    output out: struct { site: text, reading: text }
+    input in: string
+    output out: struct { site: string, reading: string }
     on in {
       out = {site = "alpha-7", reading = data}
     }

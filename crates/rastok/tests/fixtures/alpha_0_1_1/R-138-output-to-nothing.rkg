@@ -18,11 +18,11 @@
 
 graph app : App {
   input in: int
-  output out: text
+  output out: string
   operator count : Loop {
     input in: int
-    output out: text
-    output note: text
+    output out: string
+    output note: string
     Loop.measure = Loop.state.data
     on in match {
       data > 10 => note = "too big"

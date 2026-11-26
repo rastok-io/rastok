@@ -128,7 +128,7 @@ fn two_graph_loop_admissions_with_one_origin_open_distinct_runs() {
 #[test]
 fn a_forged_graph_next_cannot_change_the_entry_type() {
     let source = GRAPH_LOOP
-        .replace("output revised: int", "output revised: text")
+        .replace("output revised: int", "output revised: string")
         .replace("revised = data - 1", "revised = \"retry\"")
         .replace(
             "choose.revised -> Loop.next",
@@ -539,8 +539,8 @@ fn the_countdown_example_executes_from_the_v16_package() {
 fn an_outbound_call_retries_only_after_its_terminal_then_exhausts_fuel() {
     let source = r#"
 graph app : App {
-  input in: text
-  output expired: union { LoopExpired { last_state: text } }
+  input in: string
+  output expired: union { LoopExpired { last_state: string } }
   connector worker : Process + Loop {
     command = "cat"
     codec = lines
@@ -965,7 +965,7 @@ fn call_terminals_close_naturally_without_turning_frames_into_verdicts() {
         let source = format!(
             r#"
 graph app : App {{
-  input in: text
+  input in: string
   output out: variant
   connector worker : {contract} + Loop {{
     {settings}

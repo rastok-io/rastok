@@ -14,12 +14,12 @@
 //   One JSON value per line, the projection the Lab already prints:
 //   {"line":"hello","size":5}
 
-type Seen = struct { line: text, size: int }
+type Seen = struct { line: string, size: int }
 graph app : App {
-  input in: text
+  input in: string
   output out: Seen
   operator see {
-    input in: text
+    input in: string
     output out: Seen
     on in { out = { line = data; size = size(data) } }
   }

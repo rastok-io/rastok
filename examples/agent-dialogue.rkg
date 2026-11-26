@@ -1,21 +1,21 @@
 // Chapter 6: resident processes, not one job per turn.
 // `cat` is the real generic transport probe. The Lab supplies imagined model
 // replies; these are not Codex's wire protocol or proof of model memory.
-type Turn = struct { tenant: text, prompt: text }
-type Reply = struct { tenant: text, answer: text }
+type Turn = struct { tenant: string, prompt: string }
+type Reply = struct { tenant: string, answer: string }
 
 graph dialogues : App {
   input in: Turn
   input close: Turn
   output out: Reply
-  output invalid: text
+  output invalid: string
   output exit: ProcessExit
 
   graph conversation {
     input in: Turn
     input close: Turn
     output out: Reply
-    output invalid: text
+    output invalid: string
     output exit: ProcessExit
     instance = { key = data.tenant }
 
@@ -37,7 +37,7 @@ graph dialogues : App {
     operator decode {
       input in: variant
       output out: Reply
-      output invalid: text
+      output invalid: string
       on in match {
         data is Reply => out = data as Reply
         _ => invalid = "valid JSON, but not a Reply"

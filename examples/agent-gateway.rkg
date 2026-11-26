@@ -5,7 +5,7 @@ val alice_session = "11111111111111111111111111111111"
 val bob_session = "22222222222222222222222222222222"
 val thread_id = "thread-1"
 
-type JsonObject = map<text,variant>
+type JsonObject = map<string,variant>
 
 graph agent_gateway : App {
   // Public fixture ingress; real clients enter through clients.out instead.
@@ -49,10 +49,10 @@ graph agent_gateway : App {
       input remember: variant
       input in: variant
       output out: variant
-      var socket: text = ""
+      var socket: string = ""
       // Admission queues remember before child replies can be routed here.
       // This state belongs to this conversation, not a global last-request slot.
-      on remember { socket = meta.ext.session_id as text }
+      on remember { socket = meta.ext.session_id as string }
       on in { out = { data = data; meta.ext.session_id = socket } }
     }
 

@@ -57,10 +57,10 @@ fn a_proved_loop_does_not_resolve_an_unused_default_expiry_target() {
     let source = r#"
 graph app : App {
   input in: int
-  output out: text
+  output out: string
   operator count : Loop {
     input in: int
-    output out: text
+    output out: string
     output err: int
     Loop.terminal = [out]
     Loop.measure = Loop.state.data
@@ -91,7 +91,7 @@ fn contributed_expiry_wiring_has_a_named_migration() {
 fn a_loop_call_extends_only_its_existing_exit() {
     let source = r#"
 graph app : App {
-  input in: text
+  input in: string
   connector job : Process + Loop {
     command = "cat"
     codec = lines

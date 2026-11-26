@@ -2846,7 +2846,7 @@ fn simple_scalar(word: &str) -> Option<ScalarType> {
         "double" => ScalarType::Double,
         "number" => ScalarType::Number,
         "bytes" => ScalarType::Bytes,
-        "text" => ScalarType::Text,
+        "string" => ScalarType::Text,
         "media_type" => ScalarType::MediaType,
         "null" => ScalarType::Null,
         "date" => ScalarType::Date,
@@ -2873,7 +2873,7 @@ mod tests {
             ("duration(second)", "duration"),
             ("interval(day_time)", "interval"),
             ("bytes(16)", "bytes"),
-            ("array<text, 3>", "array"),
+            ("array<string, 3>", "array"),
         ] {
             let source = format!("type Item = {form}\ngraph app : App {{}}\n");
             let mut bag = Bag::new();
@@ -2891,7 +2891,7 @@ mod tests {
             );
         }
         parse_clean(
-            "type Times = struct { date: date, time: time, timestamp: timestamp, local: timestamp_ntz, elapsed: duration, bytes: bytes, rows: array<text>, values: map<int, text> }\ntype interval = text\ntype Alias = interval\n",
+            "type Times = struct { date: date, time: time, timestamp: timestamp, local: timestamp_ntz, elapsed: duration, bytes: bytes, rows: array<string>, values: map<int, string> }\ntype interval = string\ntype Alias = interval\n",
         );
     }
 
@@ -3856,7 +3856,7 @@ mod tests {
     #[test]
     fn data_annotations_are_retained_as_named_constant_syntax() {
         let tree = parse_clean(
-            "type Usage = struct {\n  prompt: text @sensitive(level = confidential),\n  tokens: int @measure(id = usage.input_tokens, unit = \"token\")\n}\n",
+            "type Usage = struct {\n  prompt: string @sensitive(level = confidential),\n  tokens: int @measure(id = usage.input_tokens, unit = \"token\")\n}\n",
         );
         let TopDecl::Type(decl) = &tree.decls[0] else {
             panic!("expected a type declaration");
@@ -3918,7 +3918,7 @@ mod tests {
     #[test]
     fn a_tagged_union_case_can_carry_data_policy_syntax() {
         let tree = parse_clean(
-            "type Result = union { Done @sensitive(level = internal) { value: text }, Empty }\n",
+            "type Result = union { Done @sensitive(level = internal) { value: string }, Empty }\n",
         );
         let TopDecl::Type(decl) = &tree.decls[0] else {
             panic!("expected a type declaration");
@@ -3939,7 +3939,7 @@ graph m0_probe : App {
   }
 
   operator shout {
-    input loud : text
+    input loud : string
     val greeting = "hi"
     var count : int = 0
   }
@@ -4044,7 +4044,7 @@ graph m0_probe : App {
 
     #[test]
     fn nested_generic_types_parse() {
-        let tree = parse_clean("val x : map<text, array<int>>? = y\n");
+        let tree = parse_clean("val x : map<string, array<int>>? = y\n");
         let TopDecl::Val(val) = &tree.decls[0] else {
             panic!("expected a val");
         };
@@ -4062,7 +4062,7 @@ graph m0_probe : App {
 
     #[test]
     fn open_struct_types_parse() {
-        let tree = parse_clean("val x : struct { kind: text, .. } = y\n");
+        let tree = parse_clean("val x : struct { kind: string, .. } = y\n");
         let TopDecl::Val(val) = &tree.decls[0] else {
             panic!("expected a val");
         };
@@ -4348,7 +4348,7 @@ graph m0_probe : App {
     #[test]
     fn a_graph_handler_names_one_direct_child_output() {
         let tree = parse_clean(
-            "graph g : App {\n  operator work { output done: text }\n  on work.done { out = data }\n}\n",
+            "graph g : App {\n  operator work { output done: string }\n  on work.done { out = data }\n}\n",
         );
         let TopDecl::Graph(graph) = &tree.decls[0] else {
             panic!("expected a graph");

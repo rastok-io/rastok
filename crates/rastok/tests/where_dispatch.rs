@@ -13,15 +13,15 @@ use rastok::plan::{self, GraphVersion};
 fn tested_input_reads_and_copies_agree_with_state_in_each_scope() {
     for (definition, present, read, output_type, expected, fallback) in [
         (
-            "struct { id: text }",
+            "struct { id: string }",
             "{ id = \"a\" }",
             "ROOT.id",
-            "text",
+            "string",
             "\"a\"",
             "\"none\"",
         ),
         (
-            "struct { id: text }",
+            "struct { id: string }",
             "{ id = \"a\" }",
             "has(ROOT.id)",
             "bool",
@@ -32,36 +32,36 @@ fn tested_input_reads_and_copies_agree_with_state_in_each_scope() {
             "struct { child: Child }",
             "{ child = { id = \"a\" } }",
             "ROOT.child.id",
-            "text",
+            "string",
             "\"a\"",
             "\"none\"",
         ),
         (
-            "struct { tags: array<text> }",
+            "struct { tags: array<string> }",
             "{ tags = [\"a\"] }",
             "ROOT.tags[0]",
-            "text",
+            "string",
             "\"a\"",
             "\"none\"",
         ),
         (
-            "array<text>",
+            "array<string>",
             "[\"a\"]",
             "ROOT[0]",
-            "text",
+            "string",
             "\"a\"",
             "\"none\"",
         ),
         (
-            "map<text, text>",
+            "map<string, string>",
             "{ \"a\": \"a\" }",
             "ROOT[\"a\"]",
-            "text",
+            "string",
             "\"a\"",
             "\"none\"",
         ),
         (
-            "map<text, text>",
+            "map<string, string>",
             "{ \"a\": \"a\" }",
             "has(ROOT.a)",
             "bool",
@@ -69,7 +69,7 @@ fn tested_input_reads_and_copies_agree_with_state_in_each_scope() {
             "false",
         ),
         (
-            "map<text, text>",
+            "map<string, string>",
             "{:}",
             "has(ROOT.a)",
             "bool",
@@ -145,9 +145,9 @@ fn tested_input_reads_and_copies_agree_with_state_in_each_scope() {
                     };
                     let source = format!(
                         r#"
-type Child = struct {{ id: text }}
+type Child = struct {{ id: string }}
 type Selected = {definition}
-type Cat = struct {{ name: text }}
+type Cat = struct {{ name: string }}
 type Expiry = union {{ JoinExpired {{}} }}
 graph app : App {{
   input in: {input_type}
@@ -199,7 +199,7 @@ lab reads {{
 fn assert_narrowed_values(context: &str) {
     for (input_type, target, output_type, present, absent, expected, fallback) in [
         (
-            "text?", "text", "text", "\"A\"", "null", "\"A\"", "\"none\"",
+            "string?", "string", "string", "\"A\"", "null", "\"A\"", "\"none\"",
         ),
         (
             "Event",
@@ -241,8 +241,8 @@ fn assert_narrowed_values(context: &str) {
         };
         let source = format!(
             r#"
-type Payload = struct {{ note: text }}
-type Event = union {{ Present {{ note: text }}, Absent {{}} }}
+type Payload = struct {{ note: string }}
+type Event = union {{ Present {{ note: string }}, Absent {{}} }}
 val expected: {output_type} = {expected}
 val fallback: {output_type} = {fallback}
 graph app : App {{
@@ -315,19 +315,19 @@ fn closed_match_members_preserve_complete_tagged_values() {
     ] {
         let source = format!(
             r#"
-type Payload = struct {{ name: text }}
-type Outcome = union {{ Stored {{ name: text }}, Refused {{ reason: text }} }}
+type Payload = struct {{ name: string }}
+type Outcome = union {{ Stored {{ name: string }}, Refused {{ reason: string }} }}
 graph app : App {{
   input in: Outcome
   output out: Outcome
-  output names: text
+  output names: string
   output payload: Payload
   operator relay {{
     input in: Outcome
     output out: Outcome
-    output names: text
+    output names: string
     output payload: Payload
-    var name: text = ""
+    var name: string = ""
     {opening} {{
       Stored => {{
         name = name + {path}.name
@@ -368,16 +368,16 @@ lab tests {{ scenario keep_case_and_read_fields {{
 #[test]
 fn a_closed_match_keeps_an_enclosing_type_conversion() {
     let source = r#"
-type Outcome = union { Stored { name: text }, Refused { reason: text } }
+type Outcome = union { Stored { name: string }, Refused { reason: string } }
 val stored: Outcome = Stored { name = "present" }
 graph app : App {
   input in: variant
   output out: Outcome
-  output names: text
+  output names: string
   operator relay {
     input in: variant
     output out: Outcome
-    output names: text
+    output names: string
     on in where data is Outcome match data {
       Stored => { names = data.name; out = data }
       Refused => out = data
@@ -424,13 +424,13 @@ fn closed_match_selection_needs_one_case_and_an_unchanged_path() {
     ] {
         let source = format!(
             r#"
-type Outcome = union {{ Stored {{ name: text }}, Refused {{ reason: text }} }}
+type Outcome = union {{ Stored {{ name: string }}, Refused {{ reason: string }} }}
 graph app : App {{
   input in: Outcome
-  output out: text
+  output out: string
   operator inspect {{
     input in: Outcome
-    output out: text
+    output out: string
     var previous: Outcome = Stored {{ name = "before" }}
     on in {{ {dispatch} }}
   }}
@@ -449,15 +449,15 @@ graph app : App {{
 #[test]
 fn a_closed_match_state_write_restores_the_declared_union() {
     let source = r#"
-type Outcome = union { Stored { name: text }, Refused { reason: text } }
+type Outcome = union { Stored { name: string }, Refused { reason: string } }
 graph app : App {
-  input in: text
+  input in: string
   output out: Outcome
-  output names: text
+  output names: string
   operator change {
-    input in: text
+    input in: string
     output out: Outcome
-    output names: text
+    output names: string
     var previous: Outcome = Stored { name = "before" }
     on in match previous {
       Stored => {
@@ -491,16 +491,16 @@ lab tests { scenario write_ends_selection {
 #[test]
 fn inferred_struct_fields_are_wrapped_at_the_typed_destination() {
     let source = r#"
-type Receipt = struct { reservation: text }
+type Receipt = struct { reservation: string }
 type Receipts = struct { count: int, flight: Receipt? }
 type Nested = struct { copy: Receipts }
 graph app : App {
-  input in: text
+  input in: string
   output out: Receipts
   output nested: Nested
   output optional: Receipts?
   operator book {
-    input in: text
+    input in: string
     output out: Receipts
     output nested: Nested
     output optional: Receipts?
@@ -538,12 +538,12 @@ lab tests { scenario optional_fields {
 #[test]
 fn successive_is_operands_use_every_prior_positive_fact() {
     for predicate in [
-        "data is Booked && data.receipt is Receipt && data.receipt.note is text",
-        "data is Booked ? (data.receipt is Receipt ? data.receipt.note is text : false) : false",
+        "data is Booked && data.receipt is Receipt && data.receipt.note is string",
+        "data is Booked ? (data.receipt is Receipt ? data.receipt.note is string : false) : false",
     ] {
         let source = format!(
             r#"
-type Receipt = struct {{ note: text? }}
+type Receipt = struct {{ note: string? }}
 type Event = union {{ Booked {{ receipt: Receipt? }}, Stopped {{}} }}
 graph app : App {{
   input in: Event
@@ -578,12 +578,12 @@ lab tests {{ scenario short_circuit {{
 #[test]
 fn is_facts_do_not_escape_into_or_or_a_false_branch() {
     for predicate in [
-        "data is Booked || data.receipt is text",
-        "data is Booked ? true : data.receipt is text",
+        "data is Booked || data.receipt is string",
+        "data is Booked ? true : data.receipt is string",
     ] {
         let source = format!(
             r#"
-type Event = union {{ Booked {{ receipt: text }}, Stopped {{}} }}
+type Event = union {{ Booked {{ receipt: string }}, Stopped {{}} }}
 graph app : App {{
   input in: Event
   operator inspect {{ input in: Event; on in {{ out = {predicate} }} }}
@@ -616,12 +616,12 @@ fn state_narrowing_source(
     };
     format!(
         r#"
-type State = union {{ Ready {{ note: text }}, Empty {{}} }}
+type State = union {{ Ready {{ note: string }}, Empty {{}} }}
 graph app : App {{
-  input in: text?
+  input in: string?
   output out: {output}
   operator change {{
-    input in: text?
+    input in: string?
     output out: {output}
     {state}
     {handler}
@@ -662,9 +662,9 @@ fn assert_state_narrowing_runs(
 fn a_state_write_ends_narrowing_even_when_the_new_value_has_the_tested_type() {
     for context in ["handler", "match"] {
         for (state, path, writes) in [
-            ("var prev: text? = \"seed\"", "prev", ["null", "\"new\""]),
+            ("var prev: string? = \"seed\"", "prev", ["null", "\"new\""]),
             (
-                "var prev: struct { field: text? } = { field = \"seed\" }",
+                "var prev: struct { field: string? } = { field = \"seed\" }",
                 "prev.field",
                 ["{ field = null }", "{ field = \"new\" }"],
             ),
@@ -673,9 +673,9 @@ fn a_state_write_ends_narrowing_even_when_the_new_value_has_the_tested_type() {
                 let source = state_narrowing_source(
                     context,
                     state,
-                    &format!("{path} is text"),
+                    &format!("{path} is string"),
                     &format!("prev = {write}; out = {path}"),
-                    "text",
+                    "string",
                     "",
                 );
                 let error = compile(&[&source], &ContractCatalog::try_m0().unwrap())
@@ -695,10 +695,10 @@ fn a_state_write_ends_narrowing_even_when_the_new_value_has_the_tested_type() {
 #[test]
 fn a_state_write_restores_the_optional_type_for_later_reads() {
     assert_state_narrowing_runs(
-        "var prev: text? = \"seed\"",
-        "prev is text",
+        "var prev: string? = \"seed\"",
+        "prev is string",
         "prev = null; out = prev",
-        "text?",
+        "string?",
         "expect app.out == null",
     );
 }
@@ -706,8 +706,8 @@ fn a_state_write_restores_the_optional_type_for_later_reads() {
 #[test]
 fn a_state_write_restores_null_comparisons() {
     assert_state_narrowing_runs(
-        "var prev: text? = \"seed\"",
-        "prev is text",
+        "var prev: string? = \"seed\"",
+        "prev is string",
         "prev = null; out = prev == null",
         "bool",
         "expect app.out == true",
@@ -717,10 +717,10 @@ fn a_state_write_restores_null_comparisons() {
 #[test]
 fn a_state_write_ends_facts_on_its_member_paths() {
     assert_state_narrowing_runs(
-        "var prev: struct { field: text? } = { field = \"seed\" }",
-        "prev.field is text",
+        "var prev: struct { field: string? } = { field = \"seed\" }",
+        "prev.field is string",
         "prev = { field = null }; out = prev.field",
-        "text?",
+        "string?",
         "expect app.out == null",
     );
 }
@@ -728,10 +728,10 @@ fn a_state_write_ends_facts_on_its_member_paths() {
 #[test]
 fn a_narrowed_read_before_a_state_write_keeps_its_fact() {
     assert_state_narrowing_runs(
-        "var prev: text? = \"seed\"",
-        "prev is text",
+        "var prev: string? = \"seed\"",
+        "prev is string",
         "val saved = prev; out = prev; prev = null; out = saved",
-        "text",
+        "string",
         "expect 2 app.out == \"seed\"",
     );
 }
@@ -739,10 +739,10 @@ fn a_narrowed_read_before_a_state_write_keeps_its_fact() {
 #[test]
 fn a_state_assignment_reads_its_right_hand_side_before_ending_the_fact() {
     assert_state_narrowing_runs(
-        "var prev: text? = \"seed\"",
-        "prev is text",
+        "var prev: string? = \"seed\"",
+        "prev is string",
         "prev = prev + \"!\"; out = prev",
-        "text?",
+        "string?",
         "expect app.out == \"seed!\"",
     );
 }
@@ -750,10 +750,10 @@ fn a_state_assignment_reads_its_right_hand_side_before_ending_the_fact() {
 #[test]
 fn writing_another_cell_does_not_end_a_narrowing_fact() {
     assert_state_narrowing_runs(
-        "var prev: text? = \"seed\"; var previous: text? = \"other\"",
-        "previous is text",
+        "var prev: string? = \"seed\"; var previous: string? = \"other\"",
+        "previous is string",
         "prev = null; out = previous",
-        "text",
+        "string",
         "expect app.out == \"other\"",
     );
 }
@@ -761,10 +761,10 @@ fn writing_another_cell_does_not_end_a_narrowing_fact() {
 #[test]
 fn a_state_write_does_not_end_an_input_narrowing_fact() {
     assert_state_narrowing_runs(
-        "var prev: text? = \"seed\"",
-        "data is text && prev is text",
+        "var prev: string? = \"seed\"",
+        "data is string && prev is string",
         "prev = null; out = data",
-        "text",
+        "string",
         "expect app.out == \"input\"",
     );
 }
@@ -792,7 +792,7 @@ fn a_state_write_restores_the_policy_shape_of_the_declared_union() {
             "expect app.out == Empty {}",
         )
         .replace(
-            "note: text",
+            "note: string",
             "note: int @measure(id = items, unit = \"item\")",
         );
         let compiled = compile(&[&source], &ContractCatalog::try_m0().unwrap())
@@ -808,7 +808,7 @@ fn an_explicit_conversion_still_returns_the_selected_value() {
     // A tagged case is already narrowed to its payload in a guarded body;
     // the explicit conversion control uses the optional scalar case below.
     let source = include_str!("fixtures/alpha_0_1_1/R-184-value-after-is-ternary.rkg")
-        .replace("? id :", "? id as text :");
+        .replace("? id :", "? id as string :");
     let compiled = compile(&[&source], &ContractCatalog::try_m0().unwrap()).unwrap();
     let runs = rastok::lab::run(&compiled.plan, GraphVersion(1), &compiled.labs[0]);
     assert!(runs[0].report.passed(), "{:?}", runs[0].report);

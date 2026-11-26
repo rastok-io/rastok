@@ -23,14 +23,14 @@
 //
 // Expected after the fix:
 //   The message writes the types as the source does, for example
-//   `+` does not accept array<text> and array<text>.
+//   `+` does not accept array<string> and array<string>.
 //   Joining two lists with `+` is a separate need: this version has no list concatenation.
 
 graph app : App {
-  input in: text
+  input in: string
   output out: int
   operator o {
-    input in: text
+    input in: string
     output out: int
     on in {
       val names = ["x"] + [data]

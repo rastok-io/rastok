@@ -924,15 +924,15 @@ mod tests {
     fn successful_compilation_retains_source_faithful_owner_definitions() {
         let source = r#"
 graph inspected : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   operator relay {
     on in where size(data) > 0 { out = . }
   }
 
   graph nested {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     operator inner {
       on in { out = . }
     }
@@ -1012,7 +1012,7 @@ graph inferred_instance : App {
     fn an_idle_process_without_explicit_closing_refuses_at_check() {
         let source = r#"
 graph g : App {
-  input in: text
+  input in: string
   connector shell : Process {
     instance = { key = data }
     lifetime = { kind = idle ; after = duration("1s") }
@@ -1042,8 +1042,8 @@ graph g : App {
     fn an_inferred_composite_key_closes_after_port_resolution() {
         let source = r#"
 graph inferred_composite : App {
-  input in: struct { tenant: text, order: long }
-  output out: struct { tenant: text, order: long }
+  input in: struct { tenant: string, order: long }
+  output out: struct { tenant: string, order: long }
   operator relay {
     instance = { key = { payload = data } }
     on in { out = . }
@@ -1072,7 +1072,7 @@ graph inferred_composite : App {
     fn graph_routing_and_finite_lifetimes_share_the_r4_plan() {
         let keyed_graph = r#"
 graph keyed_graph : App {
-  input in: text
+  input in: string
   instance = { key = data }
   operator relay { on in { out = . } }
   in -> relay -> nothing
@@ -1087,7 +1087,7 @@ graph keyed_graph : App {
 
         let finite = r#"
 graph finite_singleton : App {
-  input in: text
+  input in: string
   operator relay {
     lifetime = { kind = fixed ; after = duration("30s") }
     on in { out = . }
@@ -1143,12 +1143,12 @@ graph dynamic_instance : App {
         let source = r#"
 graph conflicting_instance : App {
   input alpha: int
-  input beta: text
+  input beta: string
   output out: int
   operator relay {
     instance = { key = data }
     input a: int
-    input b: text
+    input b: string
     output out: int
     on a { out = 1 }
     on b { out = 1 }

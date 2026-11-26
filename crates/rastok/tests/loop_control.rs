@@ -203,17 +203,17 @@ graph singleton : App + Loop {
   Loop.terminal = [done]
 
   input in: struct {
-    label: text
+    label: string
     n: int
   }
-  output done: text
+  output done: string
   Loop.measure = Loop.state.data.n
   Loop.delay = { kind = fixed; after = duration("1s") }
 
   operator decide {
-    input in: struct { label: text, n: int }
-    output done: text
-    output revised: struct { label: text, n: int }
+    input in: struct { label: string, n: int }
+    output done: string
+    output revised: struct { label: string, n: int }
     on in match {
       data.n > 0 => revised = { label = data.label; n = data.n - 1 }
       _ => done = data.label
@@ -242,14 +242,14 @@ lab singleton {
 
 const KEYED_RETRY_LOOP_LAB: &str = r#"
 type Attempt = struct {
-  tenant: text
+  tenant: string
   attempt: int
 }
 graph keyed_retry : App + Loop {
   input in: Attempt
   output err: union { LoopExpired { last_state: Attempt } }
-  output done: text
-  output failed: text
+  output done: string
+  output failed: string
   instance = { key = data.tenant }
   Loop.fuel = 2
   Loop.terminal = [done, failed, err]
@@ -259,7 +259,7 @@ graph keyed_retry : App + Loop {
     input in: Attempt
     operator observe {
       input in: Attempt
-      output out: text
+      output out: string
       on in { out = data.tenant }
     }
     in -> observe
@@ -282,8 +282,8 @@ graph keyed_retry : App + Loop {
   operator decide {
     input in: ProcessExit
     output retry: Attempt
-    output done: text
-    output failed: text
+    output done: string
+    output failed: string
     on in match data {
       TimeoutExpired => retry = {
         tenant = Loop.state.data.tenant
@@ -333,25 +333,25 @@ lab keyed_retry {
 const LOOP_CLOSING_LAB: &str = r#"
 graph closing : App + Loop {
   output err: union { LoopExpired { last_state: struct {
-    label: text
+    label: string
     n: int
   } } }
 
   Loop.terminal = [done, err]
 
   input in: struct {
-    label: text
+    label: string
     n: int
   }
-  output done: text
+  output done: string
   lifetime = { kind = fixed; after = duration("1s") }
   Loop.fuel = 2
   Loop.delay = { kind = fixed; after = duration("2s") }
 
   operator decide {
-    input in: struct { label: text, n: int }
-    output done: text
-    output revised: struct { label: text, n: int }
+    input in: struct { label: string, n: int }
+    output done: string
+    output revised: struct { label: string, n: int }
     on in match {
       data.n > 0 => revised = { label = data.label; n = data.n - 1 }
       _ => done = data.label
@@ -643,14 +643,14 @@ graph finite : App + Loop {
 
   input in: struct {
     n: int
-    label: text
+    label: string
   }
-  output done: text
+  output done: string
   Loop.measure = Loop.state.data.n
   operator decide {
-    input in: struct { n: int, label: text }
-    output done: text
-    output revised: struct { n: int, label: text }
+    input in: struct { n: int, label: string }
+    output done: string
+    output revised: struct { n: int, label: string }
     on in match {
       data.n > 0 => revised = { n = data.n - 1; label = data.label }
       _ => done = data.label
@@ -792,8 +792,8 @@ fn expired_is_manager_owned() {
 fn a_call_decides_on_exactly_once_exit_not_on_a_zero_or_more_stream() {
     let bounded = r#"
 graph finite : App + Loop {
-  input in: text
-  output err: union { LoopExpired { last_state: text } }
+  input in: string
+  output err: union { LoopExpired { last_state: string } }
   Loop.fuel = 3
   closing = { drain_for = duration("1s"); settle_for = duration("1s") }
 
@@ -824,7 +824,7 @@ graph finite : App + Loop {
 
     let repeated = bounded.replace(
         "  shell.out -> nothing\n",
-        "  output result: text\n  Loop.terminal = [result, err]\n  shell.out -> result\n",
+        "  output result: string\n  Loop.terminal = [result, err]\n  shell.out -> result\n",
     );
     refusal(&repeated, "exactly one verdict");
 
@@ -847,8 +847,8 @@ fn every_case_of_a_typed_exit_union_is_a_finite_guard_domain() {
     let source = format!(
         r#"
 graph finite : App + Loop {{
-  input in: text
-  output err: union {{ LoopExpired {{ last_state: text }} }}
+  input in: string
+  output err: union {{ LoopExpired {{ last_state: string }} }}
   Loop.fuel = 3
   closing = {{ drain_for = duration("1s"); settle_for = duration("1s") }}
   connector shell : Process {{

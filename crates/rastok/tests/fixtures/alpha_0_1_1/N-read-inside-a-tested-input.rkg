@@ -34,43 +34,43 @@
 //   The eight scenarios pass. After a successful `is` test, a field, an element or a key of the
 //   tested input reads the selected value, as it does for a state cell holding the same value.
 
-type Row = struct { id: text }
-type Cat = struct { name: text }
-type Tags = array<text>
-type Dict = map<text,text>
+type Row = struct { id: string }
+type Cat = struct { name: string }
+type Tags = array<string>
+type Dict = map<string,string>
 graph app : App {
   input row: Row?
   input either: Row | Cat
   input tags: Tags?
   input dict: Dict?
-  output field: text
-  output branch: text
-  output element: text
-  output key: text
+  output field: string
+  output branch: string
+  output element: string
+  output key: string
   operator read_field {
     input in: Row?
-    output out: text
+    output out: string
     on in {
       out = data is Row ? data.id : "none"
     }
   }
   operator read_branch {
     input in: Row | Cat
-    output out: text
+    output out: string
     on in {
       out = data is Row ? data.id : "cat"
     }
   }
   operator read_element {
     input in: Tags?
-    output out: text
+    output out: string
     on in {
       out = data is Tags ? data[0] : "none"
     }
   }
   operator read_key {
     input in: Dict?
-    output out: text
+    output out: string
     on in {
       out = data is Dict ? data["a"] : "none"
     }

@@ -23,13 +23,13 @@
 //   its `exit` does not reach `pair.exit`. The scenario still fails: the warning is
 //   the fix, the program is wrong.
 
-type Ask = struct { id: text }
-type Item = struct { name: text }
-type Seen = struct { name: text, status: int }
+type Ask = struct { id: string }
+type Item = struct { name: string }
+type Seen = struct { name: string, status: int }
 graph app : App {
   input ask: Ask
   output seen: Seen
-  output failed: text
+  output failed: string
   operator send {
     input in: Ask
     output out: variant
@@ -58,7 +58,7 @@ graph app : App {
   }
   operator other {
     input in: HttpClientExit
-    output out: text
+    output out: string
     on in { out = "not completed" }
   }
   ask -> send -> catalog

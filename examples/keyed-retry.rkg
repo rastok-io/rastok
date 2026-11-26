@@ -2,13 +2,13 @@
 // Instances isolate tenants. Retry owns attempt ordinals; DATA does not.
 
 type Request = struct {
-  tenant: text
-  prompt: text
+  tenant: string
+  prompt: string
 }
 
 type Answer = struct {
-  tenant: text
-  prompt: text
+  tenant: string
+  prompt: string
 }
 
 graph agent_retry : App {
@@ -25,7 +25,7 @@ graph agent_retry : App {
 
     operator observe {
       input in: Request
-      output out: text
+      output out: string
 
       on in { out = data.tenant }
     }

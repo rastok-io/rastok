@@ -102,7 +102,7 @@ implementation; this is not the execution-wide `OutboundDrivers` routing table.
 
 ```rkg
 graph read_one : App {
-  input in: text
+  input in: string
   output out: bytes
   connector file : File {
     mode = read

@@ -89,7 +89,7 @@ fn required_text(
     match static_value(spec, name)? {
         Some(Value::Text(value)) => Ok(value),
         _ => Err(super::DriverFactoryError::new(format!(
-            "the hosted HttpServer requires a resolved text `{name}` setting"
+            "the hosted HttpServer requires a resolved string `{name}` setting"
         ))),
     }
 }

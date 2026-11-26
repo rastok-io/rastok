@@ -33,8 +33,8 @@ Calls on one instance are serialized; [queue time counts toward `timeout`](../ex
 
 | Mode | Port | Direction | Type rule |
 |---|---|---|---|
-| all | `in` | input | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = text` → `text` |
-| all | `out` | output | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = text` → `text`; explicit JSON response type admitted |
+| all | `in` | input | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = text` → `string` |
+| all | `out` | output | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = text` → `string`; explicit JSON response type admitted |
 | all | `exit` | output | HttpClientExit, below |
 
 | Mode | Output cardinality |
@@ -65,21 +65,21 @@ unencodable request ends the Call with `DecodeFailed` before it is sent.
 
 | Mode | Setting | Domain | Presence / default | Latest phase |
 |---|---|---|---|---|
-| all | `auth_bearer` | `text` | optional | invocation |
+| all | `auth_bearer` | `string` | optional | invocation |
 | all | `behavior` | `deterministic \| probabilistic` | required | plan |
 | all | `codec` | `bytes \| json \| text` | required | plan |
 | all | `json_profile` | `projected` | optional | plan |
 | all | `idempotent` | `bool` | `false` | plan |
 | all | `headers` | `HTTP headers` | optional | invocation |
-| all | `custom_headers` | `map<text,array<text>>` | optional | invocation |
-| all | `idempotency_key` | `text` | optional | invocation |
+| all | `custom_headers` | `map<string,array<string>>` | optional | invocation |
+| all | `idempotency_key` | `string` | optional | invocation |
 | all | `max_body` | `ByteSize` | `"8MiB"` | plan |
-| all | `method` | `text` | `"GET"` | invocation |
+| all | `method` | `string` | `"GET"` | invocation |
 | all | `timeout` | `duration` | required | instance |
 | all | `tls_ca` | `bytes` | optional | instance |
 | all | `tls_certificate` | `bytes` | optional | instance |
 | all | `tls_private_key` | `bytes` | optional | instance |
-| all | `url` | `text` | required | invocation |
+| all | `url` | `string` | required | invocation |
 | all | `versions` | `array<http/1.1 \| http/2 \| http/3>` | `["http/3", "http/2", "http/1.1"]` | plan |
 | all | `zero_rtt` | `disabled` | `disabled` | plan |
 

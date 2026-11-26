@@ -19,15 +19,15 @@
 //   Unchanged, and no warning: the Operator is keyed by the Call and the join is
 //   bounded. The lone frame of the failed Call leaves through `expired`.
 
-type Ask = struct { id: text }
-type Item = struct { name: text }
-type Seen = struct { name: text, status: int }
+type Ask = struct { id: string }
+type Item = struct { name: string }
+type Seen = struct { name: string, status: int }
 type JoinExpiry = union { JoinExpired {} }
 graph app : App {
   input ask: Ask
   output seen: Seen
-  output failed: text
-  output lost: text
+  output failed: string
+  output lost: string
   operator send {
     input in: Ask
     output out: variant
@@ -50,7 +50,7 @@ graph app : App {
     input exit: HttpClientExit
     output out: Seen
     output expired: JoinExpiry
-    instance = { key = meta.sys.parent_id as text }
+    instance = { key = meta.sys.parent_id as string }
     on (body, exit) within duration("30s") match {
       exit.data is Completed => out = { name = body.data.name; status = exit.data.status }
       _ => out = { name = body.data.name; status = 0 }
@@ -58,12 +58,12 @@ graph app : App {
   }
   operator gone {
     input in: JoinExpiry
-    output out: text
+    output out: string
     on in { out = "expired" }
   }
   operator other {
     input in: HttpClientExit
-    output out: text
+    output out: string
     on in { out = "not completed" }
   }
   ask -> send -> catalog

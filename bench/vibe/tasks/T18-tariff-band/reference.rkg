@@ -1,10 +1,10 @@
 graph tariffs : App {
   input in: struct { price: int }
-  output out: struct { band: text }
+  output out: struct { band: string }
 
   operator band {
     input in: struct { price: int }
-    output out: struct { band: text }
+    output out: struct { band: string }
     on in {
       out = {band = data.price < 50 ? "low" : (data.price > 150 ? "high" : "mid")}
     }

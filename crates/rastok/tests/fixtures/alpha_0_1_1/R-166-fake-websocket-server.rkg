@@ -21,8 +21,8 @@
 //   Same named refusal as for the client.
 
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   connector peer : WebSocketServer {
     listen = "127.0.0.1:18772"
     handshake_timeout = duration("5s")

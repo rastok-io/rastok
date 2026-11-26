@@ -30,7 +30,7 @@
 //   Both commands succeed, in the Operator and in the Lab expectation: this is the
 //   array example of grammar.md.
 
-type Row = struct { name: text, age: int }
+type Row = struct { name: string, age: int }
 type Rows = struct { rows: array<Row> }
 graph app : App {
   input in: bool

@@ -18,10 +18,10 @@
 
 type Status = enum { Pending, Done }
 graph app : App {
-  input in: text
+  input in: string
   output many: array<Status>
   operator o {
-    input in: text
+    input in: string
     output many: array<Status>
     on in {
       many = [Pending, Done]

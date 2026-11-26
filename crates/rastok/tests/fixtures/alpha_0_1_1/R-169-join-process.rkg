@@ -23,7 +23,7 @@
 
 type Run = struct { size: int, code: int }
 graph app : App {
-  input in: text
+  input in: string
   output out: Run
   connector tool : Process {
     command = "printf"
@@ -32,7 +32,7 @@ graph app : App {
     timeout = duration("5s")
   }
   operator feed {
-    input in: text
+    input in: string
     output out: bytes
     on in match {
       data == "empty" => out = base64! { }

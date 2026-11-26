@@ -456,7 +456,7 @@ pub(super) fn tokens(
                 .is_some_and(|value| value["kind"] == "identifier")
                 && matches!(
                     name.as_str(),
-                    "text"
+                    "string"
                         | "long"
                         | "double"
                         | "number"
@@ -505,13 +505,13 @@ mod tests {
 
     #[test]
     fn syntax_projection_distinguishes_comments_annotations_and_string_contents() {
-        let program = "graph echo : App { input in: text; output out: text; operator relay { on in { out = data } } in -> relay -> out }";
+        let program = "graph echo : App { input in: string; output out: string; operator relay { on in { out = data } } in -> relay -> out }";
         let compilation = crate::compiler::compile(
             &[program],
             &crate::connector::contract::ContractCatalog::try_m0().unwrap(),
         )
         .unwrap();
-        let code = "// écho\ntext @secret \"https://example.test/path\" /* block\nend */\n";
+        let code = "// écho\nstring @secret \"https://example.test/path\" /* block\nend */\n";
         let frame = json!({"sources": [{"index": 0, "text": code}]});
         let result = tokens(&frame, &compilation.plan, &[]);
         let tokens = result.as_array().unwrap();
@@ -531,7 +531,7 @@ mod tests {
         assert!(
             tokens
                 .iter()
-                .any(|token| token["kind"] == "type" && token["name"] == "text")
+                .any(|token| token["kind"] == "type" && token["name"] == "string")
         );
         assert!(tokens.iter().any(|token| token["kind"] == "string"
             && token["name"].as_str().unwrap().contains("https://")));
@@ -555,7 +555,7 @@ mod tests {
 
     #[test]
     fn inline_definitions_keep_identifier_scope_exact() {
-        let source = "graph echo : App { input in: text; output out: text; operator a { input in: text; output out: text; on in { out = data } } in -> a -> out }";
+        let source = "graph echo : App { input in: string; output out: string; operator a { input in: string; output out: string; on in { out = data } } in -> a -> out }";
         let compilation = crate::compiler::compile(
             &[source],
             &crate::connector::contract::ContractCatalog::try_m0().unwrap(),

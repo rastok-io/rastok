@@ -13,13 +13,13 @@
 //   deadline does not keep the command alive; with input held open, it prints `closed after go`.
 
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   operator later {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     lifetime = { kind = fixed; after = duration("2s") }
-    var last: text = ""
+    var last: string = ""
     on in { last = data }
     on stop { out = "closed after " + last }
   }

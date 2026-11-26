@@ -263,7 +263,7 @@ This keeps protocol layers separate :
 
 ```text
 transport = stdio | http | websocket | tcp | file | memory
-codec     = jsonl | json | sse | text | bytes | multipart
+codec     = jsonl | json | sse | string | bytes | multipart
 protocol  = jsonrpc | teams_activity | mcp | log | raw
 ```
 
@@ -315,7 +315,7 @@ custom_headers = { "X-Trace-Id": ["one"] }
 ```
 
 The first struct is width-subtyped by the sheet; the second is the open
-`map<text,array<text>>` namespace. Driver-owned and typed header names cannot
+`map<string,array<string>>` namespace. Driver-owned and typed header names cannot
 be restated through `custom_headers`.
 
 ### Cardinality belongs to the Node definition
@@ -1035,7 +1035,7 @@ Extension context lives in the journal. Ids are BLAKE3-derived 128-bit values.)
 read-only), `app` (application, read-write, inferred from the deployed
 graph's writes), and `ext` (external-boundary context, read-write,
 sheet-declared). Each zone is a flat struct whose leaves use the closed
-`scalar | array<scalar> | map<text,array<scalar>>` metadata carrier; the map
+`scalar | array<scalar> | map<string,array<scalar>>` metadata carrier; the map
 form serves lossless protocol fields such as `http_headers`, while other
 nested composites belong in `data`. There is no bare
 form: `meta.customer_id` is invalid. Types unify across all writers of an
@@ -1053,7 +1053,7 @@ wire an absent key is omitted, never serialized as `key: null`.
 
 An envelope's data is a single **typed value** from the value-type tree
 ([WHITEPAPER §2.1](../../WHITEPAPER.md)) : `variant` (dynamic, the JSON
-model), a `scalar` (`text`, `bytes`, the numeric `int`/`long`/`float`/
+model), a `scalar` (`string`, `bytes`, the numeric `int`/`long`/`float`/
 `double`/`number`, `bool`, plus logical `media_type`/`date`/`timestamp`/`uuid`/
 `decimal`/`duration`), or a `composite` (`struct`, `map`, `array`). In
 the DSL an explicit data literal uses the tagged-block / list pattern :
@@ -1061,10 +1061,10 @@ the DSL an explicit data literal uses the tagged-block / list pattern :
 | Type      | Literal form                                  | Notes                                                          |
 |-----------|-----------------------------------------------|----------------------------------------------------------------|
 | `struct`  | `{ k = v, … }` ; `{}` empty                   | typed record — `=` decides (D-2026-08-10-6) ; schema inferred, or annotated `: <Schema>` |
-| `map`     | `{ "k": v, … }` ; `{:}` empty                 | text keys — `:` decides ; mixing `=` and `:` refuses           |
+| `map`     | `{ "k": v, … }` ; `{:}` empty                 | string keys — `:` decides ; mixing `=` and `:` refuses           |
 | `array`   | `[ v, v, … ]`                                  | ordered sequence ; `array<struct>` is the relational `table` view |
 | `enum`    | `Symbol`                                       | bare symbol ; typed by the expected type of its position       |
-| `text`    | `"…"` ; `text! { … }`                         | Rastok string, or the verbatim frontend — first newline excluded, margin set by the closing delimiter, no interpolation |
+| `string`    | `"…"` ; `text! { … }`                         | Rastok string, or the verbatim frontend — first newline excluded, margin set by the closing delimiter, no interpolation |
 | `bytes`   | `base64! { … }` ; `asset("path")`             | RFC 4648 standard, mandatory padding, ASCII whitespace ignored ; or build-time repo bytes (D-2026-08-10-5). `hex` and `bytes …` forms are DEAD |
 | `variant` | `json! <json-value>`                           | the complete JSON value grammar (object, array, string, exact number, boolean, null); always `variant`; duplicate keys refuse |
 | `media_type` | `media_type("application/json")` | open canonical concrete Internet media type; wildcards/ranges refuse |
@@ -1073,15 +1073,15 @@ the DSL an explicit data literal uses the tagged-block / list pattern :
 An empty `[]` or `{:}` has no element to infer from. Where its position
 expects a type, it takes its element, key and value types from that type.
 Where nothing is expected, as in `val members = []`, its elements are
-`variant`: `[]` is `array<variant>` and `{:}` is `map<text,variant>`, as
+`variant`: `[]` is `array<variant>` and `{:}` is `map<string,variant>`, as
 a literal whose elements disagree already is. Check refuses such a value
 at the first position that requires a more precise type, and the message
 asks for an annotation on the binding, for example
-`val members: array<text> = []`. A nonempty collection infers its type
+`val members: array<string> = []`. A nonempty collection infers its type
 from its elements. The type belongs on the declaration, not before the
 value: `array<T> []` is not a value form.
 Where a type is expected, a nonempty list literal is checked against it
-element by element, as a map literal is: `[null, data]` fits `array<text?>`.
+element by element, as a map literal is: `[null, data]` fits `array<string?>`.
 `{}` is always the empty struct; in a position that expects a map,
 check refuses it and names `{:}`.
 
@@ -1102,7 +1102,7 @@ Examples :
 ]
 
 // Rows with an explicit element schema
-val rows: array<struct { name: text, age: int, city: text }> = [
+val rows: array<struct { name: string, age: int, city: string }> = [
   { name = "Alice", age = 30, city = "Paris" },
   { name = "Bob",   age = 42, city = "Rome"  }
 ]
@@ -1367,7 +1367,7 @@ Required Rust extensions for the parser to land :
 | Instance | One logical execution context of a Node owner. Its address is the owner path plus the outer-to-inner stack of keyed instance segments. A singleton owner has no local key segment. See [instances.md](instances.md). |
 | Lifetime | The policy that says when an instance closes. It is independent from key selection: keyed and singleton owners may both be persistent or finite-lived. |
 | State read-modify-write | **Imperative within a transaction.** `x` (bare in DSL, or `$x` inside `jq! { … }`) starts at the value the previous transaction committed (or the default); assignments mutate it in place, so later reads see the new value (RHS = Rastok expression; no `++`-style shortcuts). The transaction commits atomically at its end. The Lustre `pre` is *inter-transaction*, not intra. |
-| Value types | The data's type tree : `variant` (dynamic, JSON model), scalars (`text`/`media_type`/`bytes`/numeric + logical `date`/`timestamp`/`uuid`/`decimal`/`duration`), composites (`struct`/`map`/`array`), `enum` (closed symbols), `union` (sum type). `table` is the relational view of `array<struct>`, not a type. See [Data](#data--typed-values-and-literals). |
+| Value types | The data's type tree : `variant` (dynamic, JSON model), scalars (`string`/`media_type`/`bytes`/numeric + logical `date`/`timestamp`/`uuid`/`decimal`/`duration`), composites (`struct`/`map`/`array`), `enum` (closed symbols), `union` (sum type). `table` is the relational view of `array<struct>`, not a type. See [Data](#data--typed-values-and-literals). |
 | Envelope | `meta + data`. `meta` is three zones of typed scalars (`meta.sys` read-only/runtime, `meta.app` application-owned, `meta.ext` external context — D-2026-08-10-1) ; `data` is the typed payload. See [WHITEPAPER.md §2.1](../../WHITEPAPER.md). |
 | Edge config | The `{ ... }` block after an arrow, configuring `capacity / backpressure / close / trace`. |
 | Tagged frontend | `name! <region>` — source owned by a registered reader/compiler. |
@@ -1458,7 +1458,7 @@ DECL_KW    = { "graph", "operator", "connector",
 TYPE_KW    = { "variant",                                             // the value-type tree (types.md)
                "struct", "map", "array", "table", "enum", "union",   // composites (+ table view)
                "bool", "int", "long", "uint", "float", "double", "number", // friendly scalar aliases
-               "bytes", "text", "media_type", "null",
+               "bytes", "string", "media_type", "null",
                "decimal", "date", "timestamp", "timestamp_ntz",      // scalar logical
                "time", "interval", "uuid", "duration" }
 // Frontend names are deliberately NOT a keyword set. IDENT BANG selects
@@ -1519,8 +1519,8 @@ claimed `DECL_KW` unmaskable):
   (`graph`, `operator`, `val`, …) are NOT reserved: declaration
   positions are structural, so a binding named `graph` shadows
   nothing — the position's own grammar decides.
-- **Type positions**: `TYPE_KW` words mean their type (`text` names
-  the text type there); a user `type` declaration may not SPELL a
+- **Type positions**: `TYPE_KW` words mean their type (`string` names
+  the string type there); a user `type` declaration may not SPELL a
   builtin type — the builtin resolves first and the declaration
   would be silently dead (`E-NAME-RESERVED`, review round 3).
   The standard names listed in [stdlib.md §1.2](stdlib.md#12-standard-types-in-source)
@@ -1682,7 +1682,7 @@ base_type         ::= scalar_type
                     | "union" "{" tagged_case ( ","? tagged_case )* "}" // tagged union; case names are semantic discriminants
                     | IDENT                                           // named type / Schema / declared enum|union
 scalar_type       ::= "bool" | signed_type | unsigned_type | float_type | "number"
-                    | "bytes" ( "(" INT ")" )? | "text" | "media_type" | "null"
+                    | "bytes" ( "(" INT ")" )? | "string" | "media_type" | "null"
                     | "decimal" "(" INT "," SIGNED_INT ")"
                     | "date" ( "(" date_unit ")" )?
                     | "time" ( "(" time_unit ")" )?
@@ -1703,8 +1703,8 @@ SIGNED_INT        ::= "-"? INT
 field_decl        ::= field_name ":" type_ref
                     | ".."                                            // open record (row polymorphism)
 tagged_case       ::= IDENT data_annotation* ( "{" ( field_decl ( ","? field_decl )* )? "}" )?
-field_name        ::= IDENT | TYPE_KW                                 // field NAMES may reuse type words (`text: text`,
-                                                                      //   `kind: text`) — position disambiguates
+field_name        ::= IDENT | TYPE_KW                                 // field NAMES may reuse type words (`string: string`,
+                                                                      //   `kind: string`) — position disambiguates
 data_annotation   ::= "@" IDENT annotation_arguments?                // M1.8 closed family; A4 admits attested personal data, executable raw @secret sites defer at check
 annotation_arguments ::= "(" named_annotation_argument ( "," named_annotation_argument )* ")"
 named_annotation_argument ::= IDENT "=" annotation_constant
@@ -1862,7 +1862,7 @@ struct_entries    ::= struct_entry ( ","? struct_entry )*             // newline
 struct_entry      ::= lvalue "=" value                                // dotted keys nest (a.b = 1) ; reserved-root classification
                     | IDENT "{" struct_body "}"                       //   applies in envelope positions only
 map_entries       ::= map_entry ( ","? map_entry )*
-map_entry         ::= STRING ":" value                                // text keys in this milestone ; a NON-EMPTY
+map_entry         ::= STRING ":" value                                // string keys in this milestone ; a NON-EMPTY
                                                                       //   struct as the value is inexpressible in v1
                                                                       //   (deferred by name — D-2026-08-10-6 as amended) ;
                                                                       //   `json! { … }` covers dynamic nesting but is

@@ -218,14 +218,14 @@ mod tests {
     fn route_type_fields_and_messages_name_structs_and_tagged_cases() {
         for (a, b, detail) in [
             (
-                "struct { article: text, hash: text }",
-                "struct { article: text, reviewer: text }",
+                "struct { article: string, hash: string }",
+                "struct { article: string, reviewer: string }",
                 "`B` has no field `hash`, and `A` has no field `reviewer`",
             ),
             (
-                "union { Good { value: text }, Failed {} }",
+                "union { Good { value: string }, Failed {} }",
                 "union { Good { value: int }, Failed {} }",
-                "case `Good`: field `value` is `text` in `A`, but `int` in `B`",
+                "case `Good`: field `value` is `string` in `A`, but `int` in `B`",
             ),
             (
                 "union { Good {}, Failed {} }",

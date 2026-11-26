@@ -13,13 +13,13 @@
 //   Open decision. Proposed: each stdin line is read as JSON when the App input is
 //   not `text`, and the command prints `A`. Otherwise the refusal names the limit.
 
-type Order = struct { id: text, amount: int }
+type Order = struct { id: string, amount: int }
 graph app : App {
   input in: Order
-  output out: text
+  output out: string
   operator see {
     input in: Order
-    output out: text
+    output out: string
     on in { out = data.id }
   }
   in -> see -> out

@@ -2,10 +2,10 @@
 // The Lab supplies the reader's lines; no file or process is opened in simulation.
 // This counts nonempty physical lines, not CSV records with quoted newlines.
 
-type RowCount = struct { lines: int, last_row: text }
+type RowCount = struct { lines: int, last_row: string }
 
 graph csv_count : App {
-  input in: text
+  input in: string
   output out: RowCount
 
   connector read_csv : Process {
@@ -19,13 +19,13 @@ graph csv_count : App {
   }
 
   operator skip_header {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     on in where data != "product,quantity" && data != "" { out = data }
   }
 
   operator count {
-    input in: text
+    input in: string
     output out: RowCount
     var lines: int = 0
     on in {

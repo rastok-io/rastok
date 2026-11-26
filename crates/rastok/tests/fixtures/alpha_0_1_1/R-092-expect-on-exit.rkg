@@ -19,7 +19,7 @@
 //   keeps passing. The Reference and the guide say it.
 
 graph app : App {
-  input in: text
+  input in: string
   output code: int
   connector job : Process + Retry {
     command = "true"

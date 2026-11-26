@@ -1,11 +1,11 @@
 graph dedupe : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
 
   operator changes_only {
-    input in: text
-    output out: text
-    var previous : text = ""
+    input in: string
+    output out: string
+    var previous : string = ""
     on in where data != previous {
       previous = data
       out = data

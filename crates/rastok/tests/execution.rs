@@ -94,7 +94,7 @@ idempotent = true; behavior = deterministic
   }
 
   operator shout {
-input in: struct { text: text }
+input in: struct { text: string }
 var count : int = 0
 on in where data.text != "" {
   count = count + 1
@@ -237,7 +237,7 @@ impl OutboundCall for ClosingWorld {
 
 const CLOSING_PROCESS: &str = r#"
 graph bounded_closing : App {
-  input in: text
+  input in: string
   output exit
   lifetime = { kind = fixed ; after = duration("1s") }
   closing = { drain_for = duration("1s") ; settle_for = duration("1s") }
@@ -323,7 +323,7 @@ graph app : App {
   output exit: ProcessExit
   operator delay : Loop {
     input in: int
-    output out: text
+    output out: string
     output err: union { LoopExpired { last_state: int } }
     Loop.fuel = 2
     Loop.delay = { kind = fixed; after = duration("5s") }
@@ -492,8 +492,8 @@ fn inspection_is_a_detached_read_only_snapshot() {
 fn an_unobserved_execution_delivers_without_retaining_envelope_views() {
     let compilation = compile(
         &[r#"graph forwarding : App {
-          input in: text
-          output out: text
+          input in: string
+          output out: string
           operator left { on in { out = . } }
           operator right { on in { out = . } }
           in -> left -> right -> out
@@ -700,11 +700,11 @@ fn run_probe() -> (MemJournal, Vec<rastok::runtime::execution::BoundaryOutput>) 
 fn invocation_settings_are_values_before_the_file_driver_prepares() {
     let source = r#"
 graph file_path : App {
-  input in: text
+  input in: string
 
   connector file : File {
     mode = read
-    path = data as text
+    path = data as string
   }
 
   in -> file
@@ -886,13 +886,13 @@ graph rooted : App {
 fn nested_graph_and_node_keys_form_one_state_address() {
     let source = r#"
 graph nested : App {
-  input in: struct { tenant: text, user: int }
+  input in: struct { tenant: string, user: int }
   output out: int
   instance = { key = data.tenant }
 
   operator counter {
     instance = { key = data.user }
-    input in: struct { tenant: text, user: int }
+    input in: struct { tenant: string, user: int }
     output out: int
     var count: int = 0
     on in {
@@ -935,18 +935,18 @@ graph nested : App {
 fn nested_graph_source_routes_through_its_owner_before_the_child_node() {
     let source = r#"
 graph nested : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   val prefix = "hello "
 
   graph sessions {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     instance = { key = data }
 
     operator greet {
-      input in: text
-      output out: text
+      input in: string
+      output out: string
       on in { out = prefix + data }
     }
     in -> greet -> out
@@ -1662,8 +1662,8 @@ graph lazy_join : App {{
 fn a_graph_instance_value_binds_process_before_the_first_effect() {
     let source = r#"
 graph dynamic_binding : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
 
   connector shell : Process {
     mode = job
@@ -2139,8 +2139,8 @@ graph lifecycle : App {
 fn idle_instance_stop_waits_for_each_connector_invocation_exit() {
     let source = r#"
 graph nested_lifetimes : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   output exit
 
   connector shell : Process {
@@ -2247,8 +2247,8 @@ graph nested_lifetimes : App {
 fn a_graph_close_drains_a_previously_admitted_call_through_an_existing_descendant() {
     let source = r#"
 graph draining : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   lifetime = { kind = fixed ; after = duration("1s") }
   closing = { drain_for = duration("1s") ; settle_for = duration("1s") }
 
@@ -2718,7 +2718,7 @@ fn external_arrival_waits_for_the_clean_successor_generation() {
 fn drain_residuals_are_sealed_by_stop_and_cancels_are_call_ref_ordered() {
     let source = r#"
 graph two_calls : App {
-  input in: text
+  input in: string
   lifetime = { kind = fixed ; after = duration("1s") }
   closing = { drain_for = duration("1s") ; settle_for = duration("1s") }
 
@@ -3770,12 +3770,12 @@ impl OutboundDrivers for SessionWorld {
 // Contract, independently of Process service mode.
 const KEYED_SESSION_LIFECYCLE: &str = r#"
 graph app : App {
-  input in: text
-  input close: text
+  input in: string
+  input close: string
   output exit: variant
   graph conversation {
-    input in: text
-    input close: text
+    input in: string
+    input close: string
     output exit: variant
     instance = { key = data }
     connector socket : WebSocketClient {
@@ -3785,8 +3785,8 @@ graph app : App {
       closing = { drain_for = duration("1s"); settle_for = duration("1s") }
     }
     operator close_request {
-      input in: text
-      output out: text
+      input in: string
+      output out: string
       on in { out = data }
     }
     in -> socket
@@ -4046,7 +4046,7 @@ fn a_protocol_quit_is_data_until_an_observed_exit_or_bounded_instance_close() {
     use rastok::runtime::execution::inspection::InstancePhaseInspection;
 
     let source = r#"
-type Message = struct { tenant: text, text: text }
+type Message = struct { tenant: string, text: string }
 graph app : App {
   input in: Message
   input close: Message
@@ -4054,12 +4054,12 @@ graph app : App {
   instance = { key = data.tenant }
   operator encode {
     input in: Message
-    output out: text
+    output out: string
     on in { out = data.text }
   }
   operator close_request {
     input in: Message
-    output out: text
+    output out: string
     on in { out = data.text }
   }
   connector socket : WebSocketClient {
@@ -4399,8 +4399,8 @@ fn session_release_waits_for_the_committed_terminal_even_after_a_storage_failure
 fn session_abort_does_not_wait_for_a_full_terminal_route() {
     let source = r#"
 graph app : App {
-  input in: text
-  input close: text
+  input in: string
+  input close: string
   input seed: variant
   connector socket : WebSocketClient {
     url = "ws://example.test/socket"
@@ -4409,8 +4409,8 @@ graph app : App {
     closing = { drain_for = duration("1s"); settle_for = duration("1s") }
   }
   operator close_request {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     on in { out = data }
   }
   operator hold {
@@ -4488,8 +4488,8 @@ graph app : App {
 fn session_recovery_restores_open_write_settlement_and_terminal_without_repeating_io() {
     let source = r#"
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   output exit: variant
   connector socket : WebSocketClient {
     url = "ws://example.test/socket"
@@ -4576,7 +4576,7 @@ graph app : App {
 fn session_recovery_keeps_the_original_handshake_deadline_and_rejects_crossed_facts() {
     let source = r#"
 graph app : App {
-  input in: text
+  input in: string
   output exit: variant
   connector socket : WebSocketClient {
     url = "ws://example.test/socket"; handshake_timeout = duration("5s")
@@ -4688,7 +4688,7 @@ fn local_session_contracts_refuse_peer_roots_before_journaling() {
         let source = format!(
             r#"
 graph app : App {{
-  input in: text
+  input in: string
   connector socket : {contract} {{
     {settings}
     behavior = deterministic
@@ -4739,8 +4739,8 @@ fn a_refused_ingress_commit_installs_no_exchange_and_keeps_the_same_identity() {
         let source = format!(
             r#"
 graph app : App {{
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   connector socket : {contract} {{
     listen = "127.0.0.1:0"; {settings}
   }}
@@ -4798,7 +4798,7 @@ graph app : App {{
 fn a_session_opening_requires_its_journal_identity_before_commit() {
     let source = r#"
 graph app : App {
-  input in: text
+  input in: string
   connector socket : WebSocketServer {
     listen = "127.0.0.1:0"; codec = text; handshake_timeout = duration("5s")
   }
@@ -4833,7 +4833,7 @@ graph app : App {
 fn server_orphan_writes_cannot_open_or_guess_a_session_after_recovery() {
     let source = r#"
 graph app : App {
-  input in: text
+  input in: string
   connector socket : WebSocketServer {
     listen = "127.0.0.1:0"; handshake_timeout = duration("5s"); codec = text
   }
@@ -4894,8 +4894,8 @@ graph app : App {
 fn inbound_sessions_recover_peer_messages_without_crossing_two_openings() {
     let source = r#"
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   output exit: variant
   connector socket : WebSocketServer {
     listen = "127.0.0.1:0"; path = "/socket"
@@ -4954,7 +4954,7 @@ graph app : App {
 fn a_websocket_client_session_opens_writes_and_exits_once() {
     let source = r#"
 graph websocket : App {
-  input in: text
+  input in: string
   connector socket : WebSocketClient {
     url = "ws://example.test/socket"
     handshake_timeout = duration("5s")
@@ -5027,7 +5027,7 @@ graph websocket : App {
 fn a_slow_session_write_cannot_escape_the_worker_mailbox_bound() {
     let source = r#"
 graph websocket : App {
-  input in: text
+  input in: string
   connector socket : WebSocketClient {
     url = "ws://example.test/socket"
     handshake_timeout = duration("5s")
@@ -5092,7 +5092,7 @@ graph websocket : App {
 fn a_pending_websocket_handshake_times_out_without_spinning_or_replaying() {
     let source = r#"
 graph websocket : App {
-  input in: text
+  input in: string
   connector socket : WebSocketClient {
     url = "ws://example.test/socket"
     handshake_timeout = duration("5s")
@@ -5143,7 +5143,7 @@ graph websocket : App {
 fn concurrent_inbound_websocket_sessions_never_cross_messages_or_exits() {
     let source = r#"
 graph websocket : App {
-  input in: text
+  input in: string
   connector socket : WebSocketServer {
     listen = "127.0.0.1:0"
     path = "/socket"
@@ -5251,7 +5251,7 @@ graph g : App {
   input in: variant
   operator pick {
 on in {
-  out = data as text
+  out = data as string
 }
   }
   in -> pick -> out
@@ -5498,10 +5498,10 @@ fn single_pass_recovery_retains_a_close_request_after_a_committed_start() {
     let compilation = compile(
         &[r#"
 graph app : App {
-  input in: text
+  input in: string
   output out: int
   operator count {
-    input in: text
+    input in: string
     output out: int
     lifetime = { kind = single_pass }
     var count: int = 0
@@ -5565,12 +5565,12 @@ fn recovery_binds_loop_context_to_the_consumed_delivery_not_just_its_owner() {
     let compilation = compile(
         &[r#"
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   operator work : Loop {
-    input in: text
-    output err: union { LoopExpired { last_state: text } }
-    output out: text
+    input in: string
+    output err: union { LoopExpired { last_state: string } }
+    output out: string
     Loop.fuel = 1
     on in { out = data }
   }
@@ -5682,18 +5682,18 @@ graph app : App {
 
 const GRAPH_MANAGER_PROBE: &str = r#"
 graph app : App {
-  input in: text
-  output expired: union { LoopExpired { last_state: text } }
+  input in: string
+  output expired: union { LoopExpired { last_state: string } }
   graph cycle : Loop {
-    input in: text
-    output err: union { LoopExpired { last_state: text } }
+    input in: string
+    output err: union { LoopExpired { last_state: string } }
     Loop.fuel = 2
     operator worker {
-      input in: text
-      output out: text
+      input in: string
+      output out: string
       on in { out = data }
     }
-    operator z_audit { input in: text; on in { nothing } }
+    operator z_audit { input in: string; on in { nothing } }
     in -> { worker; z_audit }
     worker.out -> Loop.again
   }
@@ -5704,19 +5704,19 @@ graph app : App {
 
 const GRAPH_CALL_PROBE: &str = r#"
 graph app : App {
-  input in: text
-  output expired: union { LoopExpired { last_state: text } }
+  input in: string
+  output expired: union { LoopExpired { last_state: string } }
   graph cycle : Loop {
-    input in: text
-    output err: union { LoopExpired { last_state: text } }
+    input in: string
+    output err: union { LoopExpired { last_state: string } }
     Loop.fuel = 2
-    operator decide { input in: text; output out: text; on in { out = data } }
+    operator decide { input in: string; output out: string; on in { out = data } }
     connector worker : Process {
       command = "cat"; codec = lines
       idempotent = true; behavior = deterministic
       timeout = duration("5s")
     }
-    operator audit { input in: text; on in { nothing } }
+    operator audit { input in: string; on in { nothing } }
     in -> { decide; worker }
     decide.out -> Loop.again
     worker.out -> audit
@@ -5978,9 +5978,9 @@ fn retry_storage_refusals_preserve_batches_and_never_repeat_a_started_effect() {
 
     let source = r#"
 graph app : App {
-  input in: text
-  output out: text
-  output errors: text
+  input in: string
+  output out: string
+  output errors: string
   output exit: variant
   connector call : Process + Retry {
     command = "cat"; codec = lines; behavior = deterministic; idempotent = true
@@ -6173,8 +6173,8 @@ fn a_partly_committed_response_batch_survives_the_next_closure_refusal() {
     let compilation = compile(
         &[r#"
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   connector first : Process { command = "cat"; codec = lines; behavior = deterministic }
   connector second : Process { command = "cat"; codec = lines; behavior = deterministic }
   in -> { first; second }
@@ -6292,7 +6292,7 @@ fn call_recovery_requires_run_admission_and_the_retained_terminal_verdict() {
     let compilation = compile(
         &[r#"
 graph app : App {
-  input in: text
+  input in: string
   connector call : Process + Loop {
     command = "cat"; codec = lines
     idempotent = true; behavior = deterministic
@@ -6403,7 +6403,7 @@ fn recovery_rejects_missing_deadlines_and_changed_call_facts_atomically() {
     let compilation = compile(
         &[r#"
 graph app : App {
-  input in: text
+  input in: string
   connector call : Process {
     command = "cat"; codec = lines
     idempotent = true; behavior = deterministic
@@ -6516,7 +6516,7 @@ timeout = duration("5s")
   }
 
   operator shout {
-input in: struct { text: text }
+input in: struct { text: string }
 var count : int = 0
 on in where data.text != "" {
   count = count + 1
@@ -6958,7 +6958,7 @@ timeout = duration("100ms")
   }
 
   operator shout {
-input in: struct { text: text }
+input in: struct { text: string }
 on in { out = data.text }
   }
 
@@ -7748,12 +7748,12 @@ fn loop_delay_starts_only_after_the_call_timeout_exit_decides_next() {
     let compilation = compile(
         &[r#"
 graph retry : App + Loop {
-  output err: union { LoopExpired { last_state: text } }
+  output err: union { LoopExpired { last_state: string } }
 
   Loop.terminal = [done, err]
 
-  input in: text
-  output done: text
+  input in: string
+  output done: string
   Loop.fuel = 2
   Loop.delay = { kind = fixed ; after = duration("2s") }
 
@@ -7775,7 +7775,7 @@ graph retry : App + Loop {
     _ -> finish
   }
   operator finish {
-    output out: text
+    output out: string
     on in { out = "completed" }
   }
   finish.out -> done
@@ -7869,12 +7869,12 @@ fn spatial_loop_recovery_preserves_the_retained_call_and_delay() {
     let compilation = compile(
         &[r#"
 graph retry : App + Loop {
-  output err: union { LoopExpired { last_state: text } }
+  output err: union { LoopExpired { last_state: string } }
 
   Loop.terminal = [done, err]
 
-  input in: text
-  output done: text
+  input in: string
+  output done: string
   Loop.fuel = 2
   Loop.delay = { kind = fixed ; after = duration("2s") }
 
@@ -7896,7 +7896,7 @@ graph retry : App + Loop {
     _ -> finish
   }
   operator finish {
-    output out: text
+    output out: string
     on in { out = "completed" }
   }
   finish.out -> done

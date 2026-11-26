@@ -36,9 +36,9 @@ In `job` mode, Calls on one instance are serialized and [queue time counts towar
 
 | Mode | Port | Direction | Type rule |
 |---|---|---|---|
-| job, service | `in` | input | `codec = lines` → `text`; `codec = jsonl` → `variant`; `codec = bytes` → `bytes` |
-| job, service | `out` | output | `codec = lines` → `text`; `codec = jsonl` → `variant`; `codec = bytes` → `bytes` |
-| job, service | `err` | output | `err_codec = lines` → `text`; `err_codec = bytes` → `bytes` |
+| job, service | `in` | input | `codec = lines` → `string`; `codec = jsonl` → `variant`; `codec = bytes` → `bytes` |
+| job, service | `out` | output | `codec = lines` → `string`; `codec = jsonl` → `variant`; `codec = bytes` → `bytes` |
+| job, service | `err` | output | `err_codec = lines` → `string`; `err_codec = bytes` → `bytes` |
 | job, service | `exit` | output | ProcessExit, below |
 
 | Mode | Output cardinality |
@@ -51,11 +51,11 @@ In `job` mode, Calls on one instance are serialized and [queue time counts towar
 | Case | Payload | Call visibility |
 |---|---|---|
 | `CaptureFailed` | Empty | outcome_unknown |
-| `DecodeFailed` | `{ line: text?, message: text }` | outcome_unknown |
+| `DecodeFailed` | `{ line: string?, message: string }` | outcome_unknown |
 | `Exited` | `{ exit_code: int32, signal: int32? }` | after_effect |
 | `OutcomeUnknown` | Empty | outcome_unknown |
 | `OutputOverflow` | `{ limit: uint64, reason: enum { budget, capacity } }` | outcome_unknown |
-| `SpawnFailed` | `{ message: text }` | before_effect |
+| `SpawnFailed` | `{ message: string }` | before_effect |
 | `TimeoutExpired` | Empty | outcome_unknown |
 
 ## Settings
@@ -68,13 +68,13 @@ In `service` mode, an unencodable request closes the Session.
 
 | Mode | Setting | Domain | Presence / default | Latest phase |
 |---|---|---|---|---|
-| job, service | `args` | `array<text>` | `[]` | instance |
+| job, service | `args` | `array<string>` | `[]` | instance |
 | job, service | `behavior` | `deterministic \| probabilistic` | required | plan |
 | job, service | `codec` | `bytes \| jsonl \| lines` | required | plan |
 | job, service | `err_codec` | `bytes \| lines` | `lines` | plan |
-| job, service | `command` | `text` | required | instance |
-| job, service | `cwd` | `text` | optional | instance |
-| job, service | `env` | `map<text,text>` | optional | instance |
+| job, service | `command` | `string` | required | instance |
+| job, service | `cwd` | `string` | optional | instance |
+| job, service | `env` | `map<string,string>` | optional | instance |
 | job | `idempotent` | `bool` | `false` | plan |
 | job | `timeout` | `duration` | optional | instance |
 | job | `max_output` | `ByteSize` | `"8MiB"` | plan |

@@ -167,7 +167,7 @@ fn incompatible_business_profiles_refuse_instead_of_dropping_arguments() {
     for (ty, arguments, detail) in [
         ("int", "id = carrots", "unit"),
         (
-            "text",
+            "string",
             "id = carrots, unit = \"item\"",
             "integer or exact decimal",
         ),
@@ -289,7 +289,7 @@ type Weight = decimal(38,3) @measure(id = carrots, unit = "kg")
 graph app : App {
   connector weighing : Process { command = "cat"; codec = lines; behavior = deterministic; timeout = duration("1s") }
   operator decode {
-    input in: text
+    input in: string
     output out: Weight
     on in { out = decimal(data) as Weight }
   }

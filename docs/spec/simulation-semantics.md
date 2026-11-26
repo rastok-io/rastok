@@ -181,7 +181,7 @@ compare them to the bridge-generated scenario's.
 ### 2.1 Executable source model — HttpServer ack
 
 `listener.out = value` supplies a **decoded** request, type-checked against
-the resolved `out` pin (`text`, `bytes` or `variant` for JSON). It scripts a
+the resolved `out` pin (`string`, `bytes` or `variant` for JSON). It scripts a
 successful fixed ACK, not a physical socket write. No `mock listener` is
 needed. The fixture may supply `meta.ext` explicitly; absent HTTP metadata is
 not invented. `meta.app` and `meta.sys` remain forbidden fixture writes.

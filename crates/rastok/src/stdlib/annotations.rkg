@@ -14,6 +14,6 @@ type personal = @struct {
 }
 
 type measure = @struct {
-  id: text
-  unit: text
+  id: string
+  unit: string
 }

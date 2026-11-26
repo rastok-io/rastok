@@ -1089,7 +1089,7 @@ graph my_app : App {
 operator pricing {
   instance = { key = meta.app.tenant_id }
   val TIERS = { "free": 0, "pro": 99, "enterprise": 999 }   // Operator-level constant (a map: `:` keys)
-  var subscribed_tier: text = "free"                   // private Node-instance state
+  var subscribed_tier: string = "free"                   // private Node-instance state
 
   on upgrade {
     val tier = data.new_tier                           // handler-local binding (val = DRY, used twice)
@@ -1353,7 +1353,7 @@ journaled:
   ```rastok
   operator refine : Loop {
     input in: struct { remaining: int }
-    output out: text
+    output out: string
     Loop.measure = Loop.state.data.remaining
 
     on in match {

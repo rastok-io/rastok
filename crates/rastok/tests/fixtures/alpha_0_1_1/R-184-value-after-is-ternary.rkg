@@ -21,16 +21,16 @@
 // Expected after the fix:
 //   Both commands succeed: "none", then "A".
 
-type Note = struct { id: text }
+type Note = struct { id: string }
 graph app : App {
   input in: Note
-  output out: text
+  output out: string
   operator o {
     input in: Note
-    output out: text
-    var id: text? = null
+    output out: string
+    var id: string? = null
     on in {
-      val seen = id is text ? id : "none"
+      val seen = id is string ? id : "none"
       id = data.id
       out = seen
     }

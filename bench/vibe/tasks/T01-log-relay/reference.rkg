@@ -1,6 +1,6 @@
 graph relay : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
 
   connector logger : Process {
     mode = job ; command = "cat"
@@ -9,8 +9,8 @@ graph relay : App {
   }
 
   operator screen {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     on in where data != "" {
       out = data
     }

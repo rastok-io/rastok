@@ -262,7 +262,7 @@ fn a_state_write_restores_the_declared_type_during_independent_validation() {
     let signature = Signature::new()
         .with("prev", optional.clone())
         .with_type("OptionalText", optional);
-    let predicate = tree("prev is text", &signature);
+    let predicate = tree("prev is string", &signature);
     let narrowed = signature.narrowed_by(&predicate.root);
     let mut dispatch = open(
         predicate,

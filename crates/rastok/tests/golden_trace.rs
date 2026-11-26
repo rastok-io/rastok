@@ -44,7 +44,7 @@ graph m0_probe : App {
   }
 
   operator shout {
-    input in: struct { text: text }
+    input in: struct { text: string }
     var count : int = 0
     on in where data.text != "" {
       count = count + 1
@@ -450,7 +450,10 @@ fn the_readable_diff_labels_expected_actual_and_the_causal_trigger() {
 
 #[test]
 fn readable_golden_values_do_not_bypass_classified_data_policy() {
-    let source = M0_PROBE.replace("text: text", "text: text @sensitive(level = confidential)");
+    let source = M0_PROBE.replace(
+        "text: string",
+        "text: string @sensitive(level = confidential)",
+    );
     let plan = compile(&[&source], &ContractCatalog::try_m0().unwrap())
         .unwrap()
         .plan;

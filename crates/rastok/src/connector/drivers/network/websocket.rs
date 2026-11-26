@@ -3253,7 +3253,7 @@ mod tests {
         let source = format!(
             r#"
 graph websocket : App {{
-  input in: text
+  input in: string
   connector socket : WebSocketServer {{
     listen = "127.0.0.1:0"
     path = "/socket"
@@ -3279,7 +3279,7 @@ graph websocket : App {{
         let source = format!(
             r#"
 graph websocket : App {{
-  input in: text
+  input in: string
   connector socket : WebSocketClient {{
     url = "{url}"
     handshake_timeout = duration("5s")
@@ -3863,7 +3863,7 @@ graph websocket : App {{
         ));
         let source = r#"
 graph websocket : App {
-  input in: text
+  input in: string
   connector socket : WebSocketClient {
     url = "wss://localhost:443/socket"
     handshake_timeout = duration("5s")
@@ -4024,7 +4024,7 @@ graph websocket : App {
     fn sealed_websocket_descriptors_round_trip_without_reconstruction() {
         let source = r#"
 graph websocket : App {
-  input in: text
+  input in: string
   connector socket : WebSocketClient {
     url = "ws://example.test/socket"
     handshake_timeout = duration("5s")

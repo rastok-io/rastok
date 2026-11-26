@@ -111,8 +111,8 @@ fn named_call_plan() -> crate::compiler::Compilation {
     compile(
         &[r#"
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   instance = { key = data }
   connector first : Process { command = "unused"; codec = lines; behavior = deterministic }
   connector second : Process { command = "unused"; codec = lines; behavior = deterministic }
@@ -759,8 +759,8 @@ fn named_session_factory(
 fn named_session_plan() -> crate::compiler::Compilation {
     compile(&[r#"
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   instance = { key = data }
   connector first : WebSocketClient { url = "ws://example.test/first"; codec = text; handshake_timeout = duration("1s"); behavior = deterministic }
   connector second : WebSocketClient { url = "ws://example.test/second"; codec = text; handshake_timeout = duration("1s"); behavior = deterministic }

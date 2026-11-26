@@ -5,15 +5,15 @@ use rastok::{compiler::compile, connector::contract::ContractCatalog, plan};
 
 const GRAPH: &str = r#"
 graph constants : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   graph nested {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     val prefix = "reply: "
     operator prepare {
-      input in: text
-      output out: text
+      input in: string
+      output out: string
       var received: int = 0
       on in {
         val content = data
@@ -59,8 +59,8 @@ lab constants {
 fn unit_vals_reach_graphs_attributes_mocks_and_scenarios_without_identity_changes() {
     let catalogue = ContractCatalog::try_m0().unwrap();
     let globals = r#"
-val greeting: text = "hello"
-val prefix: text = "reply: "
+val greeting: string = "hello"
+val prefix: string = "reply: "
 val request = prefix + greeting
 val response = "accepted"
 val command = "cat"
@@ -119,16 +119,16 @@ fn lab_only_constants_do_not_enter_the_production_package() {
 #[test]
 fn global_constants_keep_structured_values_and_typed_paths() {
     let source = r#"
-type Message = struct { text: text, n: int }
+type Message = struct { text: string, n: int }
 val message: Message = { text = "hello"; n = 2 }
 val names = ["alice", "bob"]
 val labels = { "greeting": "hello" }
 graph constants : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   operator echo {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     on in { out = message.text + names[1] + labels.greeting }
   }
   in -> echo -> out
@@ -187,8 +187,8 @@ fn global_constants_reject_duplicates_shadowing_and_nonconstant_values() {
 fn global_constants_cannot_erase_data_policy() {
     let catalogue = ContractCatalog::try_m0().unwrap();
     for declaration in [
-        "val value: text @sensitive(level = restricted) = \"private\"",
-        "type Private = text @personal\nval value: Private = \"private\"",
+        "val value: string @sensitive(level = restricted) = \"private\"",
+        "type Private = string @personal\nval value: Private = \"private\"",
     ] {
         let source = format!("{declaration}\ngraph g : App {{}}\n");
         let bag = compile(&[&source], &catalogue).expect_err("policy cannot be inlined away");
@@ -212,9 +212,12 @@ fn graph_and_handler_vals_remain_local() {
             .iter()
             .any(|d| d.code().as_str() == "E-EXPR")
     );
-    for body in ["val greeting = \"other\"", "var greeting: text = \"other\""] {
+    for body in [
+        "val greeting = \"other\"",
+        "var greeting: string = \"other\"",
+    ] {
         let source = format!(
-            "val greeting = \"hello\"\ngraph g : App {{ operator o {{ input in: text; {body}\non in {{ nothing }} }}\nin -> o }}"
+            "val greeting = \"hello\"\ngraph g : App {{ operator o {{ input in: string; {body}\non in {{ nothing }} }}\nin -> o }}"
         );
         let bag = compile(&[&source], &catalogue).expect_err("no implicit shadowing");
         assert!(
@@ -232,10 +235,10 @@ fn constant_map_reads_remain_lazy_and_refuse_a_missing_key_when_evaluated() {
 val labels = { "present": "yes" }
 graph constants : App {
   input in: bool
-  output out: text
+  output out: string
   operator echo {
     input in: bool
-    output out: text
+    output out: string
     on in { out = data ? labels.missing : labels.present }
   }
   in -> echo -> out
@@ -288,12 +291,12 @@ fn join_aliases_cannot_capture_a_global_binding() {
     let source = r#"
 val left = "constant"
 graph joined : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   operator pair {
-    input left: text
-    input right: text
-    output out: text
+    input left: string
+    input right: string
+    output out: string
     on (left, right) { out = left.data + right.data }
   }
   in -> { pair.left; pair.right }
@@ -313,16 +316,16 @@ graph joined : App {
 #[test]
 fn typed_constants_preserve_tagged_and_decimal_values() {
     let source = r#"
-type Reply = union { Ok { message: text } Failed { reason: text } }
+type Reply = union { Ok { message: string } Failed { reason: string } }
 type Price = decimal(10,2)
 val answer: Reply = Ok { message = "done" }
 val price: Price = decimal("1.20") as Price
 graph typed : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   operator reply {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     on in match {
       answer is Ok => out = answer.message
       answer is Failed => out = answer.reason

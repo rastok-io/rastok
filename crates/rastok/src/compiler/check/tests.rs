@@ -157,7 +157,7 @@ idempotent = true; behavior = deterministic
   }
 
   operator shout {
-input in: struct { text: text }
+input in: struct { text: string }
 var count : int = 0
 on in where data.text != "" {
   count = count + 1
@@ -227,11 +227,11 @@ fn the_m0_probe_checks_into_hir() {
 fn structural_node_type_annotations_have_named_migrations() {
     let implicit = r#"
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   operator relay {
-input in: text
-output out: text
+input in: string
+output out: string
 on in { out = . }
   }
   in -> relay -> out
@@ -248,11 +248,11 @@ on in { out = . }
 
     let implicit_graph = r#"
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   graph child {
-input in: text
-output out: text
+input in: string
+output out: string
 operator relay { on in { out = . } }
 in -> relay -> out
   }
@@ -273,9 +273,9 @@ fn loop_graph_resolves_its_existing_interface_before_lowering() {
     let source = r#"
 graph app : App {
   graph retry : Loop {
-input in: text
-output err: union { LoopExpired { last_state: text } }
-output out: text
+input in: string
+output err: union { LoopExpired { last_state: string } }
+output out: string
 Loop.fuel = 3
 operator relay { on in { out = . } }
 in -> relay -> out
@@ -319,9 +319,9 @@ fn loop_source_contract_reduces_every_plan_constant() {
     let source = r#"
 graph app : App {
   graph retry : Loop {
-input in: text
-output err: union { LoopExpired { last_state: text } }
-output out: text
+input in: string
+output err: union { LoopExpired { last_state: string } }
+output out: string
 val attempts = 4
 Loop.fuel = attempts
 Loop.delay = {
@@ -377,11 +377,11 @@ fn removed_or_misplaced_loop_attributes_have_one_owner() {
             "requires the Graph's `+ Loop` Extension",
         ),
         (
-            "graph retry : Loop { input in: text; Loop.fuel = 0 }",
+            "graph retry : Loop { input in: string; Loop.fuel = 0 }",
             "must be a positive integer",
         ),
         (
-            "graph retry : Loop { input in: text; Loop.fuel = 3; Loop.delay = { kind = exponential; first = duration(\"2s\"); ceiling = duration(\"1s\") } }",
+            "graph retry : Loop { input in: string; Loop.fuel = 3; Loop.delay = { kind = exponential; first = duration(\"2s\"); ceiling = duration(\"1s\") } }",
             "ceiling` must be no smaller",
         ),
     ];
@@ -483,7 +483,7 @@ fn case_routes_are_canonical_and_cross_the_plan() {
     let source = r#"
 type Outcome = union {
   Good { value: int }
-  Bad { reason: text }
+  Bad { reason: string }
 }
 graph g : App {
   input in: Outcome
@@ -922,9 +922,9 @@ fn where_desugaring_counts_towards_the_dispatch_depth_budget() {
 #[test]
 fn case_routing_preserves_the_union_and_exposes_its_narrowed_type() {
     let source = r#"
-type Outcome = union { Good { value: int } Bad { reason: text } }
+type Outcome = union { Good { value: int } Bad { reason: string } }
 type GoodOnly = union { Good { value: int } }
-type BadOnly = union { Bad { reason: text } }
+type BadOnly = union { Bad { reason: string } }
 graph g : App {
   input in: Outcome
   operator source {
@@ -991,7 +991,7 @@ fn a_tagged_constructor_and_its_optional_field_are_wrapped_at_check() {
     let source = r#"
 type ChildStatus = union {
   Exited { exit_code: int, signal: int? },
-  SpawnFailed { message: text }
+  SpawnFailed { message: string }
 }
 graph g : App {
   operator o {
@@ -1035,7 +1035,7 @@ fn a_structural_union_is_selected_once_in_the_checked_tree() {
 graph g : App {
   operator o {
 input in: int
-output out: int | text
+output out: int | string
 on in { out = 5 }
   }
   o.out -> nothing
@@ -1056,8 +1056,8 @@ on in { out = 5 }
 #[test]
 fn different_structural_unions_require_an_explicit_as() {
     let implicit = r#"
-type Small = int | text
-type Wide = int | text | bool
+type Small = int | string
+type Wide = int | string | bool
 graph g : App {
   operator o {
 input in: Small
@@ -1088,7 +1088,7 @@ on in { out = data }
 #[test]
 fn err_is_an_ordinary_inferred_output_port() {
     let source = r#"
-type Failure = union { Broken { message: text } }
+type Failure = union { Broken { message: string } }
 graph g : App {
   operator o {
 on in { err = Broken { message = "no" } }
@@ -1707,7 +1707,7 @@ fn loop_next_is_typed_by_the_resolved_entry_not_a_conventional_name() {
 graph g : App {
   input in: int
   operator retry : Loop {
-input in: text
+input in: string
 output err: union { LoopExpired { last_state: int } }
 input request: int
 Loop.entry = request
@@ -1909,7 +1909,7 @@ fn connector_loop_routes_refuse_unbounded_verdicts() {
     let source = format!(
         r#"
 graph g : App {{
-  input in: text
+  input in: string
   connector call : Process + Loop {{
     mode = job
     command = "cat"
@@ -2218,7 +2218,7 @@ fn a_duplicated_edge_refuses_whatever_its_spelling() {
 
 #[test]
 fn duplicate_mocks_refuse_at_both_levels() {
-    let base = "graph g : App {\n  connector shell : Process {\n    mode = job ; command = \"cat\"\n    codec = lines\n    idempotent = true; behavior = deterministic\n  }\n  operator o {\n    input in: struct { text: text }\n    on in { out = data.text }\n  }\n  in -> o -> shell -> out\n}\n\nlab g {\n  simulation s {\nBODY  }\n}\n";
+    let base = "graph g : App {\n  connector shell : Process {\n    mode = job ; command = \"cat\"\n    codec = lines\n    idempotent = true; behavior = deterministic\n  }\n  operator o {\n    input in: struct { text: string }\n    on in { out = data.text }\n  }\n  in -> o -> shell -> out\n}\n\nlab g {\n  simulation s {\nBODY  }\n}\n";
     let simulation_level = base.replace(
         "BODY",
         "    mock shell { on in { out = . } }\n    mock shell { on in { out = . } }\n",
@@ -2259,7 +2259,7 @@ fn no_top_level_declaration_is_silently_ignored() {
 
 #[test]
 fn recognized_data_annotations_reach_the_annotated_port_schema() {
-    let source = "type Prompt = text @sensitive(level = confidential)\ngraph g : App {\n  operator o {\n    input in: Prompt\n    on in { out = . }\n  }\n  in -> o -> out\n}\n";
+    let source = "type Prompt = string @sensitive(level = confidential)\ngraph g : App {\n  operator o {\n    input in: Prompt\n    on in { out = . }\n  }\n  in -> o -> out\n}\n";
     let (hir, bag) = check_source(source);
     assert!(!bag.has_errors(), "v15 carries valid policy metadata");
     let hir = hir.expect("the annotation reaches checked HIR");
@@ -2338,7 +2338,7 @@ on in { out = . }
 #[test]
 fn annotated_aliases_keep_the_canonical_structural_union_branch() {
     let source = r#"
-type Classified = text @sensitive(level = confidential)
+type Classified = string @sensitive(level = confidential)
 type Choice = Classified | int
 graph g : App {
   operator o {
@@ -2384,11 +2384,11 @@ on in { out = . }
 fn measure_secret_and_personal_contracts_reach_hir_without_changing_types() {
     let source = r#"
 type ScalarCost = decimal(38,18) @measure(id = amount, unit = "EUR")
-type Money = struct { amount: ScalarCost, currency: text }
-type Credential = text @sensitive(level = restricted) @secret
-type PersonalFact = text @personal
-type SubjectId = text @personal(identifier = true)
-type HealthFact = text @personal(special = true, criminal = false)
+type Money = struct { amount: ScalarCost, currency: string }
+type Credential = string @sensitive(level = restricted) @secret
+type PersonalFact = string @personal
+type SubjectId = string @personal(identifier = true)
+type HealthFact = string @personal(special = true, criminal = false)
 graph g : App {}
 "#;
     let (hir, bag) = check_source(source);
@@ -2590,9 +2590,9 @@ behavior = deterministic
 fn explicit_binding_types_retain_their_annotation_tables_in_hir() {
     let source = r#"
 graph g : App {
-  val label: text @sensitive(level = internal) = "demo"
+  val label: string @sensitive(level = internal) = "demo"
   operator o {
-var credential: text @sensitive(level = restricted) = "placeholder"
+var credential: string @sensitive(level = restricted) = "placeholder"
 on in {
   val tokens: int @measure(id = output_tokens, unit = "token") = 1
   out = .
@@ -2615,11 +2615,11 @@ on in {
 #[test]
 fn executable_secret_schemas_refuse_until_fields_can_be_externalized() {
     let cases = [
-        "type Secret = text @secret\ngraph g : App { input in: Secret }\n",
-        "type Secret = text @secret\ngraph g : App { operator o { input in: Secret } }\n",
-        "type Secret = text @secret\ngraph g : App { val token: Secret = \"x\" }\n",
-        "type Secret = text @secret\ngraph g : App { operator o { var token: Secret = \"x\" } }\n",
-        "type Secret = text @secret\ngraph g : App { operator o { on in { val token: Secret = \"x\"; out = . } } in -> o -> out }\n",
+        "type Secret = string @secret\ngraph g : App { input in: Secret }\n",
+        "type Secret = string @secret\ngraph g : App { operator o { input in: Secret } }\n",
+        "type Secret = string @secret\ngraph g : App { val token: Secret = \"x\" }\n",
+        "type Secret = string @secret\ngraph g : App { operator o { var token: Secret = \"x\" } }\n",
+        "type Secret = string @secret\ngraph g : App { operator o { on in { val token: Secret = \"x\"; out = . } } in -> o -> out }\n",
     ];
     for source in cases {
         let (_, bag) = check_source(source);
@@ -2666,13 +2666,13 @@ fn boot_reference_functions_name_their_restricted_positions() {
 fn invalid_data_annotations_refuse_by_annotation_and_exact_path() {
     let cases = [
         (
-            "type X = struct { field: text @unknown }\ngraph g : App {}\n",
+            "type X = struct { field: string @unknown }\ngraph g : App {}\n",
             "unknown",
             "$.field(\"field\")",
             "unknown data annotation",
         ),
         (
-            "type X = array<text @secret @secret>\ngraph g : App {}\n",
+            "type X = array<string @secret @secret>\ngraph g : App {}\n",
             "secret",
             "$.array_element",
             "appears twice",
@@ -2690,7 +2690,7 @@ fn invalid_data_annotations_refuse_by_annotation_and_exact_path() {
             "symbolic plan constant",
         ),
         (
-            "type X = struct { prompt: text @measure(id = tokens, unit = \"token\") }\ngraph g : App {}\n",
+            "type X = struct { prompt: string @measure(id = tokens, unit = \"token\") }\ngraph g : App {}\n",
             "measure",
             "$.field(\"prompt\")",
             "requires an integer or exact decimal",
@@ -2702,19 +2702,19 @@ fn invalid_data_annotations_refuse_by_annotation_and_exact_path() {
             "integer or exact decimal",
         ),
         (
-            "type X = text @sensitive(level = internal, level = restricted)\ngraph g : App {}\n",
+            "type X = string @sensitive(level = internal, level = restricted)\ngraph g : App {}\n",
             "sensitive",
             "$",
             "argument `level` appears twice",
         ),
         (
-            "type X = text @sensitive\ngraph g : App {}\n",
+            "type X = string @sensitive\ngraph g : App {}\n",
             "sensitive",
             "$",
             "missing required argument `level`",
         ),
         (
-            "type X = text @secret(level = restricted)\ngraph g : App {}\n",
+            "type X = string @secret(level = restricted)\ngraph g : App {}\n",
             "secret",
             "$",
             "unexpected argument `level`",
@@ -2732,19 +2732,19 @@ fn invalid_data_annotations_refuse_by_annotation_and_exact_path() {
             "id and unit",
         ),
         (
-            "type X = struct { amount: decimal(38,18), currency: text } @measure(id = amount, currency = EUR, basis = provider_reported)\ngraph g : App {}\n",
+            "type X = struct { amount: decimal(38,18), currency: string } @measure(id = amount, currency = EUR, basis = provider_reported)\ngraph g : App {}\n",
             "measure",
             "$",
             "id and unit",
         ),
         (
-            "type X = text @personal(identifier = maybe)\ngraph g : App {}\n",
+            "type X = string @personal(identifier = maybe)\ngraph g : App {}\n",
             "personal",
             "$",
             "must be `true` or `false`",
         ),
         (
-            "type X = text @personal(purpose = support)\ngraph g : App {}\n",
+            "type X = string @personal(purpose = support)\ngraph g : App {}\n",
             "personal",
             "$",
             "unexpected argument `purpose`",
@@ -2775,7 +2775,7 @@ fn invalid_data_annotations_refuse_by_annotation_and_exact_path() {
 #[test]
 fn one_faulty_alias_annotation_speaks_once_across_all_uses() {
     let source = r#"
-type Bad = text @unknown
+type Bad = string @unknown
 graph g : App {
   operator o {
 input left: Bad
@@ -3003,7 +3003,7 @@ fn key_and_lifetime_are_orthogonal_in_all_four_combinations() {
     ];
     for (attributes, keyed, lifetime) in policies {
         let source = format!(
-            "graph g : App {{\n  input in: text\n  output out: text\n  operator relay {{\n    input in: text\n    output out: text\n    {attributes}\n    on in {{ out = . }}\n  }}\n  in -> relay -> out\n}}\n"
+            "graph g : App {{\n  input in: string\n  output out: string\n  operator relay {{\n    input in: string\n    output out: string\n    {attributes}\n    on in {{ out = . }}\n  }}\n  in -> relay -> out\n}}\n"
         );
         let hir = check_clean(&source);
         let policy = &hir.app.nodes[0].instance;
@@ -3044,8 +3044,8 @@ fn omitted_and_explicit_persistent_lifetimes_share_one_identity() {
 fn every_executor_kind_uses_the_same_instance_sheet() {
     let source = r#"
 graph g : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   instance = { key = data }
 
   connector shell : Process {
@@ -3097,7 +3097,7 @@ fn every_r4_lifetime_reaches_hir_with_its_duration() {
     ];
     for (attribute, expected) in cases {
         let source = format!(
-            "graph g : App {{\n  input in: text\n  output out: text\n  operator relay {{\n    {attribute}\n    on in {{ out = . }}\n  }}\n  in -> relay -> out\n}}\n"
+            "graph g : App {{\n  input in: string\n  output out: string\n  operator relay {{\n    {attribute}\n    on in {{ out = . }}\n  }}\n  in -> relay -> out\n}}\n"
         );
         let hir = check_clean(&source);
         let lifetime = &hir.app.nodes[0]
@@ -3174,13 +3174,13 @@ on in { out = . ; stop }
 fn one_key_projection_may_cross_different_input_records() {
     let source = r#"
 graph g : App {
-  input alpha: struct { tenant: text, amount: int }
-  input beta: struct { tenant: text, note: text }
-  output out: text
+  input alpha: struct { tenant: string, amount: int }
+  input beta: struct { tenant: string, note: string }
+  output out: string
   operator relay {
-input a: struct { tenant: text, amount: int }
-input b: struct { tenant: text, note: text }
-output out: text
+input a: struct { tenant: string, amount: int }
+input b: struct { tenant: string, note: string }
+output out: string
 instance = { key = data.tenant }
 on a { out = data.tenant }
 on b { out = data.tenant }
@@ -3203,11 +3203,11 @@ on b { out = data.tenant }
 fn composite_and_sys_keys_use_the_positive_surface() {
     let source = r#"
 graph g : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   operator relay {
-input in: text
-output out: text
+input in: string
+output out: string
 instance = { key = { request = meta.sys.id ; tenant = data } }
 on in { out = . }
   }

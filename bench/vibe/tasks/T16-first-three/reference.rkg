@@ -1,10 +1,10 @@
 graph window : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
 
   operator first_three {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     var passed : int = 0
     on in where passed < 3 {
       passed = passed + 1

@@ -100,7 +100,7 @@ fn invalid_amount_annotations_refuse_by_path_without_disclosing_values() {
             "constant",
         ),
         (
-            "struct { amount: decimal(38,18), currency: text }",
+            "struct { amount: decimal(38,18), currency: string }",
             "id = amount, unit = \"USD\"",
             "integer or exact decimal",
         ),
@@ -170,7 +170,7 @@ type Receipt = struct {
   billed: Decimal @measure(id = invoice, unit = "EUR")
   returned: Decimal @measure(id = refund, unit = "EUR")
   foreign: Decimal @measure(id = invoice_usd, unit = "USD")
-  money: struct { amount: Decimal @measure(id = refund, unit = "EUR"), currency: text }
+  money: struct { amount: Decimal @measure(id = refund, unit = "EUR"), currency: string }
 }
 graph app : App {
   operator account {
@@ -290,7 +290,7 @@ fn signed_refunds_remain_distinct_original_samples() {
 
     for money_shaped in [false, true] {
         let ty = if money_shaped {
-            "struct { amount: DecimalAmount @measure(id = amount, unit = \"EUR\"), currency: text }"
+            "struct { amount: DecimalAmount @measure(id = amount, unit = \"EUR\"), currency: string }"
         } else {
             "DecimalAmount @measure(id = amount, unit = \"EUR\")"
         };

@@ -23,16 +23,16 @@ The webhook example names the shape it needs. This declaration is from
 
 ```rkg
 type Webhook = struct {
-  event_id: text
-  email: text @personal(identifier = true)
+  event_id: string
+  email: string @personal(identifier = true)
   amount: int
 }
 ```
 
-A `struct` names fields and their types. This one requires text for the
+A `struct` names fields and their types. This one requires string for the
 event identifier and email, and an integer for the amount. `int` is a
 signed 32-bit type, not a machine-dependent integer. The annotation on
-`email` adds personal-data policy metadata; it does not change `text` into
+`email` adds personal-data policy metadata; it does not change `string` into
 a second payload type. Running for real returns to that policy later.
 
 Named type declarations are structural aliases: their checked shape matters,
@@ -81,7 +81,7 @@ object with a negative amount is not the same problem as malformed JSON
 that the boundary could not decode. The next chapter follows that distinction
 through the Connector.
 
-Optional state needs the same test. With `type Open = struct { title: text }`
+Optional state needs the same test. With `type Open = struct { title: string }`
 and `var dossier: Open? = null`, an unchecked `dossier.title` is refused.
 A match can use `dossier is Open => out = dossier.title` and the absence
 branch `_ => out = "No dossier is open"`.

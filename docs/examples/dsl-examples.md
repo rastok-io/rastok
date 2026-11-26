@@ -189,7 +189,7 @@ graph turn_stream {
   operator turn_aggregator {
     instance = { key = data.params.turn_id }
     lifetime = { kind = idle; after = duration("5m") }
-    var buffer: text = ""
+    var buffer: string = ""
 
     on delta {
       buffer = jq! { $buffer + (.data.params.delta // "") }
@@ -564,7 +564,7 @@ graph quota_control : App {
         enterprise = 100000
       }
 
-      var plan: text = DEFAULT_PLAN
+      var plan: string = DEFAULT_PLAN
       var monthly_limit: int = FALLBACK_LIMIT
 
 
@@ -656,7 +656,7 @@ read falls back to `FALLBACK_LIMIT` via `.?` + `.orValue()`.
 | Operator port | **Inferred from use** : `on <name>` ⇒ input, `<name> = …` ⇒ output. Declare `input`/`output <name>[: T]` only to pin a type/schema or document. `in`/`out`/`err` are conventional spellings; unused ones do not exist, and `err: E` is an explicit domain result rather than a machine-fault trap. |
 | Public graph port | single-in/out → defaults `in`/`out` ; a multi-port graph declares its interface by name (`input admin`, …), optionally typed |
 | Connector port | never redeclared — the Connector contract + attributes resolve its complete typed port table (`in`/`out`/`err`/`exit` for Process) |
-| Type | `variant`, scalar (`text`/`int`/`bytes`/…), `struct { … }`, `map<text, V>`, `array<T>`, `enum`, `union`, `T?` |
+| Type | `variant`, scalar (`string`/`int`/`bytes`/…), `struct { … }`, `map<string, V>`, `array<T>`, `enum`, `union`, `T?` |
 | State field | `var <name>: <type> [= <default>]`; private to its declaring Node and serialized by that Node's logical instance mailbox |
 | Connector attribute | `<name> = <value>` |
 | Composite attribute | `<name> = { ... }` (`restart = { ... }`, `Loop.delay = { kind = exponential, ... }`) |

@@ -1,8 +1,8 @@
 // Executable whitepaper example. Two App inputs stand for independent ingress
 // channels; the Lab scripts the outbound accounting service, without network I/O.
-type Request = struct { request_id: text, amount: int }
-type Decision = struct { request_id: text, approved: bool, reason: text }
-type Rejection = struct { request_id: text, reason: text }
+type Request = struct { request_id: string, amount: int }
+type Decision = struct { request_id: string, approved: bool, reason: string }
+type Rejection = struct { request_id: string, reason: string }
 type JoinExpiry = union { JoinExpired {} }
 
 graph expense_approval : App {

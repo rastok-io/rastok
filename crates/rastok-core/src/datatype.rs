@@ -2185,7 +2185,7 @@ impl fmt::Display for DataType {
                 write!(f, "decimal({},{})", decimal.precision(), decimal.scale())
             }
             Self::Number => f.write_str("number"),
-            Self::Text => f.write_str("text"),
+            Self::Text => f.write_str("string"),
             Self::MediaType => f.write_str("media_type"),
             Self::Bytes(BinaryType::Variable) => f.write_str("bytes"),
             Self::Bytes(BinaryType::Fixed(length)) => write!(f, "bytes({})", length.get()),
@@ -2443,15 +2443,15 @@ mod tests {
             (DataType::TIMESTAMP, "timestamp"),
             (
                 DataType::array(DataType::Text.optional().unwrap()),
-                "array<text?>",
+                "array<string?>",
             ),
             (
                 DataType::text_map(DataType::INT.optional().unwrap()),
-                "map<text,int?>",
+                "map<string,int?>",
             ),
             (
                 DataType::structural_union(alloc::vec![DataType::Text, DataType::Bool]).unwrap(),
-                "bool | text",
+                "bool | string",
             ),
             (
                 DataType::Temporal(TemporalType::Date(DateUnit::Millisecond)),
@@ -2584,7 +2584,7 @@ mod tests {
         assert_eq!(violation.found, ValueKind::Text);
         assert_eq!(
             violation.to_string(),
-            "`payload[*][1]` is declared int; a text cannot enter it"
+            "`payload[*][1]` is declared int; a string cannot enter it"
         );
     }
 
@@ -2602,7 +2602,7 @@ mod tests {
             .to_string();
         assert_eq!(
             rendered,
-            "`payload[*]` is declared int; a text cannot enter it"
+            "`payload[*]` is declared int; a string cannot enter it"
         );
         assert!(!rendered.contains(&sentinel));
 

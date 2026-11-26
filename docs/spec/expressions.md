@@ -4,7 +4,7 @@
 > executable module is `expr` and consumes core `DataType`/`Value`. Its
 > `is`/`as`, closed-struct and tagged-constructor trees execute, are
 > type-checked, and travel in the plan with their resolved targets, alongside
-> the open `media_type(text)` constructor. The
+> the open `media_type(string)` constructor. The
 > `IDENT!` frontend surface and full JSON-value reader described below are
 > executable. M1.7's temporal prerequisite adds the transaction-context
 > function `now()` without changing the expression transport. A `variant` must be
@@ -80,7 +80,7 @@ dynamic by spelling.
 
 The differential harness pins dev-only `cel-interpreter = 0.10.0` with
 default features disabled. It compares independent parse/evaluation results
-for literals, integer/unsigned/double arithmetic, text concatenation,
+for literals, integer/unsigned/double arithmetic, string concatenation,
 comparisons, short-circuit boolean logic, ternaries, list/map indexing and
 `size`. Rastok's ordinary unit and conformance tests remain the authority;
 the oracle detects accidental drift only in this named common subset.
@@ -112,11 +112,11 @@ differential capability. The crate is exact-pinned and MIT licensed; the
 exit strategy is this versioned source corpus plus a replacement oracle
 adapter, with no production API or package-format consequence.
 
-`media_type(text)` parses one concrete Internet media type and returns the
+`media_type(string)` parses one concrete Internet media type and returns the
 canonical open `media_type` scalar. It rejects malformed syntax, duplicate
 parameters and wildcard media ranges. A source literal written directly in a
 position already typed `media_type` is the only implicit convenience; a
-dynamic `text` or `variant` must call the constructor or use an explicit
+dynamic `string` or `variant` must call the constructor or use an explicit
 `as media_type`. This keeps a failed protocol parse visible instead of hiding
 it in assignment.
 
@@ -148,7 +148,7 @@ civil schedules use `Calendar`.
 ### 1.3 Member presence
 
 `has(object.member)` tests a member without reading its value. The object must
-already be a text-keyed map or closed struct. Missing is false; present null
+already be a string-keyed map or closed struct. Missing is false; present null
 is true. A value's type still requires `is`; presence is not a cast or proof
 that usage is numeric. Receiver evaluation errors remain errors, so nested
 optional members need explicit guards on their parents. Only dotted selectors
@@ -212,7 +212,7 @@ The common syntax does not erase semantic distinctions:
 | Frontend | Kind | Logical result |
 |---|---|---|
 | `json!` | data reader | `variant` |
-| `text!` | verbatim reader | `text` |
+| `text!` | verbatim reader | `string` |
 | `base64!` | binary reader | `bytes` |
 | `jq!` | pure guest compiler | normally `variant -> variant` |
 | `sql!` | pure guest compiler | relational view over `array<struct>` |
@@ -247,7 +247,7 @@ literal keeps its static type:
 
 ```rastok
 42             // int
-"Ada"          // text
+"Ada"          // string
 json! 42       // variant containing a JSON number
 json! "Ada"    // variant containing a JSON string
 ```

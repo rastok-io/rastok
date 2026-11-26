@@ -15,11 +15,11 @@
 // Expected after the fix:
 //   Still refused, E-PORT-TYPE. The message shows both types and the fields that differ: `turn` and `note`.
 
-type Frame = struct { article: text, turn: int }
-type Other = struct { article: text, note: text }
+type Frame = struct { article: string, turn: int }
+type Other = struct { article: string, note: string }
 graph app : App {
   input in: Other
-  output out: text
+  output out: string
   operator a {
     input in: Other
     output out
@@ -27,7 +27,7 @@ graph app : App {
   }
   operator o {
     input in: Frame
-    output out: text
+    output out: string
     on in { out = data.article }
   }
   in -> a -> o

@@ -1,10 +1,10 @@
 graph batches : App {
   input in: struct { readings: array<variant>, peak: int }
-  output out: struct { count: int, status: text }
+  output out: struct { count: int, status: string }
 
   operator summarize {
     input in: struct { readings: array<variant>, peak: int }
-    output out: struct { count: int, status: text }
+    output out: struct { count: int, status: string }
     on in where size(data.readings) > 0 {
       out = {count = size(data.readings), status = data.peak > 100 ? "alarm" : "normal"}
     }

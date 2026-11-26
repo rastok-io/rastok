@@ -15,12 +15,12 @@
 //   size: 5
 
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   output size: int
   operator see {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     output size: int
     on in {
       out = data

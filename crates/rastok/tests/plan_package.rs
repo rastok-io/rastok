@@ -42,13 +42,13 @@ fn packaged_loop() -> (
 ) {
     let source = r#"
 graph countdown : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
 
   operator relay : Loop {
-    input in: text
-    output err: union { LoopExpired { last_state: text } }
-    output out: text
+    input in: string
+    output err: union { LoopExpired { last_state: string } }
+    output out: string
     Loop.fuel = 3
     on in { out = Loop.state.data }
   }
@@ -364,7 +364,7 @@ fn a_partial_foreign_or_false_loop_spec_never_enters_a_v16_plan() {
 fn v16_round_trips_tagged_structural_and_narrowing_expressions() {
     let sources = [
         r#"
-type Failure = union { Broken { message: text } }
+type Failure = union { Broken { message: string } }
 graph g : App {
   input in: variant
   operator o {
@@ -387,10 +387,10 @@ graph g : App {
         r#"
 graph g : App {
   input in: int
-  output out: int | text
+  output out: int | string
   operator o {
     input in: int
-    output out: int | text
+    output out: int | string
     on in { out = 5 }
   }
   in -> o -> out
@@ -414,13 +414,13 @@ graph g : App {
 fn v16_round_trips_the_categorical_instance_contract() {
     let source = r#"
 graph g : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   operator relay {
     instance = { key = data }
     lifetime = { kind = idle ; after = duration("30s") }
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     var visits: int = 0
     on start { visits = visits + 1 }
     on in { out = . }
@@ -462,18 +462,18 @@ graph g : App {
 fn a_nested_keyed_graph_crosses_the_whole_public_compiler_path() {
     let source = r#"
 graph g : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   val prefix = "hello "
 
   graph sessions {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     instance = { key = data }
 
     operator greet {
-      input in: text
-      output out: text
+      input in: string
+      output out: string
       on in { out = prefix + data }
     }
 
@@ -736,10 +736,10 @@ graph state : App {
 fn serialized_handler_order_cannot_be_normalized_by_containment() {
     let source = r#"
 graph order : App {
-  input in: text
+  input in: string
   operator relay {
-    input a: text
-    input b: text
+    input a: string
+    input b: string
     on a { out = data }
     on b { out = data }
   }
@@ -986,7 +986,7 @@ fn the_boundary_value_matrix_executes_identically_across_the_trip() {
         "0 - 9223372036854775807",
     ] {
         let source = format!(
-            "graph probe : App {{\n  input in: text\n  output out: variant\n  operator o {{\n    on in {{ out = {literal} }}\n  }}\n\n  in -> o -> out\n}}\n"
+            "graph probe : App {{\n  input in: string\n  output out: variant\n  operator o {{\n    on in {{ out = {literal} }}\n  }}\n\n  in -> o -> out\n}}\n"
         );
         let compilation = compile(
             &[source.as_str()],
@@ -1191,7 +1191,7 @@ fn array_length_hints_cannot_hide_the_first_invalid_child_or_exhaust_the_reader(
 fn nested_additions(count: usize) -> String {
     let additions = "+ 1 ".repeat(count);
     format!(
-        "graph deep : App {{\n  input in: text\n  operator o {{\n    var seen : int = 0\n\n    on in {{\n      \
+        "graph deep : App {{\n  input in: string\n  operator o {{\n    var seen : int = 0\n\n    on in {{\n      \
          seen = 1 {additions}\n      out = data\n    }}\n  }}\n\n  in -> o -> out\n}}\n"
     )
 }
@@ -1229,7 +1229,7 @@ fn a_nan_plan_equals_itself_across_the_trip() {
     // is canonical-bits equality, so the round trip preserves the
     // claim the header test makes — "structural equality across the
     // trip" — instead of a plan that stops equalling itself.
-    let source = "graph g : App {\n  input in: text\n  operator o {\n    var seen : double = 0.0 / 0.0\n\n    on in {\n      out = data\n    }\n  }\n\n  in -> o -> out\n}\n";
+    let source = "graph g : App {\n  input in: string\n  operator o {\n    var seen : double = 0.0 / 0.0\n\n    on in {\n      out = data\n    }\n  }\n\n  in -> o -> out\n}\n";
     let compilation = compile(
         &[source],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
@@ -1247,7 +1247,7 @@ fn the_zero_signs_are_two_plans() {
     // packages differ, so equality may not say otherwise.
     let with_zero = |zero: &str| {
         let source = format!(
-            "graph g : App {{\n  input in: text\n  operator o {{\n    var seen : double = {zero}\n\n    on in {{\n      out = data\n    }}\n  }}\n\n  in -> o -> out\n}}\n"
+            "graph g : App {{\n  input in: string\n  operator o {{\n    var seen : double = {zero}\n\n    on in {{\n      out = data\n    }}\n  }}\n\n  in -> o -> out\n}}\n"
         );
         compile(
             &[source.as_str()],
@@ -1293,7 +1293,7 @@ fn a_hostile_depth_source_refuses_and_the_process_survives() {
         // A parenthesis tower: pure parser recursion, zero AST depth
         // — the parser's own guard must refuse it.
         let tower = format!(
-            "graph g : App {{\n  input in: text\n  operator o {{\n    var seen : int = 0\n\n    on in {{\n      \
+            "graph g : App {{\n  input in: string\n  operator o {{\n    var seen : int = 0\n\n    on in {{\n      \
              seen = {}1{}\n      out = data\n    }}\n  }}\n\n  in -> o -> out\n}}\n",
             "(".repeat(5_000),
             ")".repeat(5_000),
@@ -1353,7 +1353,7 @@ fn the_depth_boundaries_are_exact() {
     // at CHECK with the structured `depth` payload.
     let parens = |n: usize| {
         format!(
-            "graph g : App {{\n  input in: text\n  operator o {{\n    var seen : int = 0\n\n    on in {{\n      \
+            "graph g : App {{\n  input in: string\n  operator o {{\n    var seen : int = 0\n\n    on in {{\n      \
              seen = {}1{}\n      out = data\n    }}\n  }}\n\n  in -> o -> out\n}}\n",
             "(".repeat(n),
             ")".repeat(n),
@@ -1427,7 +1427,7 @@ fn bounded_source_expressions_still_reach_the_plan_depth_guard() {
         .spawn(|| {
             let source = |lists: usize| {
                 format!(
-                    "graph g : App {{\n  input in: text\n  operator o {{\n\
+                    "graph g : App {{\n  input in: string\n  operator o {{\n\
                      var seen: int = 0\n  on in {{\n\
                      seen = size({}1{}) + 1 + 1\n  out = data\n\
                      }}\n  }}\n  in -> o -> out\n}}\n",

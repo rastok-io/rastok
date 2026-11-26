@@ -13,7 +13,7 @@ use std::path::Path;
 
 const PROCESS_ONLY: &str = r#"
 graph process_only : App {
-  input in: text
+  input in: string
 
   connector shell : Process {
     mode = job
@@ -47,8 +47,8 @@ graph file_only : App {
 
 const MIXED_GRAPH: &str = r#"
 graph mixed : App {
-  input in: struct { text: text }
-  output process_out: text
+  input in: struct { text: string }
+  output process_out: string
   output file_out: bytes
 
   connector shell : Process {
@@ -65,7 +65,7 @@ graph mixed : App {
   }
 
   operator process_request {
-    input in: struct { text: text }
+    input in: struct { text: string }
     on in { out = data.text }
   }
 
@@ -235,7 +235,7 @@ fn a_file_mock_cannot_bypass_its_typed_output_contract() {
 fn a_reduced_image_refuses_an_omitted_network_family_before_execution_creation() {
     let source = r#"
 graph websocket_only : App {
-  input in: text
+  input in: string
   connector socket : WebSocketClient {
     url = "ws://example.test/socket"
     codec = text

@@ -7,38 +7,38 @@
 //
 // Today (rastok 0.1.0-alpha):
 //   $ rastok check R-009-typed-empty-list.rkg
-//   error[E-PORT-TYPE]: `members` requires array<text>; this value is array<variant>: the value is not assignable to the declared type
+//   error[E-PORT-TYPE]: `members` requires array<string>; this value is array<variant>: the value is not assignable to the declared type
 //     --> R-009-typed-empty-list.rkg:40:5
 //      |
-//   40 |     var members: array<text> = []
+//   40 |     var members: array<string> = []
 //      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 //     = port: members
-//     = expected: array<text>
+//     = expected: array<string>
 //     = found: array<variant>
 //
-//   error[E-PORT-TYPE]: `counts` requires map<text,int32>; this value is map<text,variant>: the value is not assignable to the declared type
+//   error[E-PORT-TYPE]: `counts` requires map<string,int32>; this value is map<string,variant>: the value is not assignable to the declared type
 //     --> R-009-typed-empty-list.rkg:41:5
 //      |
-//   41 |     var counts: map<text, int> = {:}
+//   41 |     var counts: map<string, int> = {:}
 //      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 //     = port: counts
-//     = expected: map<text,int32>
-//     = found: map<text,variant>
+//     = expected: map<string,int32>
+//     = found: map<string,variant>
 //   … (52 more lines in today/R-009-typed-empty-list.txt)
 //
 // Expected after the fix:
 //   Both commands succeed: `[]` and `{:}` take the type of their position.
 //   `{}` is another case, see R-009-empty-struct-in-a-map-place.rkg.
 
-type Bag = struct { members: array<text>, counts: map<text, int> }
+type Bag = struct { members: array<string>, counts: map<string, int> }
 graph app : App {
-  input in: text
+  input in: string
   output out: Bag
   operator collect {
-    input in: text
+    input in: string
     output out: Bag
-    var members: array<text> = []
-    var counts: map<text, int> = {:}
+    var members: array<string> = []
+    var counts: map<string, int> = {:}
     on in {
       out = { members = members; counts = counts }
     }

@@ -299,8 +299,8 @@ fn routing_factory(
 fn two_family_plan_with_first_roles(first_roles: ConnectorDirection) -> ValidatedExecutionPlan {
     let source = r#"
 graph mixed : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   connector first : Process {
 mode = job ; command = "cat" ; codec = lines
 idempotent = true; behavior = deterministic
@@ -364,13 +364,13 @@ fn session_family_plan() -> ValidatedExecutionPlan {
 fn inbound_event_plan() -> ValidatedExecutionPlan {
     let source = r#"
 graph inbound : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   connector source : Process {
 mode = job ; command = "cat" ; codec = lines
 idempotent = true; behavior = deterministic
   }
-  operator relay { input in: text ; on in { out = data } }
+  operator relay { input in: string ; on in { out = data } }
   in -> nothing
   source.out -> relay -> out ; source.err -> nothing
   source.exit -> nothing
@@ -1187,7 +1187,7 @@ listen = "127.0.0.1:8080"
 codec = text
 instance = { key = data }
   }
-  operator relay { input in: text ; on in { out = "response" } }
+  operator relay { input in: string ; on in { out = "response" } }
   server -> relay -> out
   server.exit -> nothing
 }
@@ -1250,7 +1250,7 @@ graph api : App {
 listen = "127.0.0.1:8080"
 codec = text
   }
-  operator relay { input in: text ; on in { out = data } }
+  operator relay { input in: string ; on in { out = data } }
   server -> relay -> out
   server.exit -> nothing
 }

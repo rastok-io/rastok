@@ -31,15 +31,15 @@
 //   enum, in the Operator, in the injection and in the expectation.
 
 type Status = enum { Pending, Cancelled }
-type Order = struct { id: text, status: Status }
+type Order = struct { id: string, status: Status }
 graph app : App {
   input in: Order
   output out: Order
-  output label: text
+  output label: string
   operator cancel {
     input in: Order
     output out: Order
-    output label: text
+    output label: string
     on in match data.status {
       Pending => out = { id = data.id; status = Cancelled }
       Cancelled => label = "already cancelled"

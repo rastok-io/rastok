@@ -21,7 +21,7 @@ fn checked(declarations: &str, ty: &str) -> Result<Compilation, Bag> {
 #[test]
 fn standard_measure_is_exactly_two_required_text_fields() {
     let standard = checked("", "measure").expect("standard definition as data");
-    let plain = checked("", "struct { id: text, unit: text }").expect("ordinary flat data");
+    let plain = checked("", "struct { id: string, unit: string }").expect("ordinary flat data");
     assert_eq!(standard.plan, plain.plan);
     assert_eq!(standard.hash, plain.hash);
 }
@@ -100,7 +100,7 @@ fn the_old_protected_definition_cannot_claim_the_new_schema() {
 #[test]
 fn a_measure_describes_the_numeric_field_not_a_money_shaped_container() {
     let error = checked(
-        "type Money = struct { amount: decimal(18,6), currency: text }",
+        "type Money = struct { amount: decimal(18,6), currency: string }",
         "Money @measure(id = amount, unit = \"USD\")",
     )
     .expect_err("the generic interpretation requires a numerical field");

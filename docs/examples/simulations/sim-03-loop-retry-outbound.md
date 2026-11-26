@@ -32,7 +32,7 @@ graph sim03 : App {
   connector ledger : Memory { }
 
   graph pay : Loop {
-    input in: struct { order_id: text; payment_id: text; amount: number; attempt: int }
+    input in: struct { order_id: string; payment_id: string; amount: number; attempt: int }
     output out: variant
     instance = { key = data.order_id }
     lifetime = { kind = idle; after = duration("30m") }

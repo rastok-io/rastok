@@ -197,7 +197,7 @@ custom_headers = {
 
 `headers` is a sparse typed struct. Its current field is
 `content_type: media_type`; future well-known fields join only with their own
-logical type. `custom_headers` is `map<text,array<text>>`, preserving an
+logical type. `custom_headers` is `map<string,array<string>>`, preserving an
 author's conventional HTTP casing at the source boundary and explicit field
 line order. Before an external open, names normalize to lowercase and values
 become the lossless byte-header descriptor. Case-insensitive collisions and
@@ -219,10 +219,10 @@ There is no parallel `mime_type` spelling.
 | Role / Direction | HTTP endpoint; **inbound** Driver role |
 | Exchange | call — one admitted request, at most one protocol response, one typed request-lifecycle `exit` |
 | Ports | `out: T` decoded request; `in: T` graph response in `respond`; `exit: HttpServerExit`; no implicit `err` |
-| Payload type | required `codec`: `json → variant`, `text → text`, `bytes → bytes`; one complete body is one value |
+| Payload type | required `codec`: `json → variant`, `text → string`, `bytes → bytes`; one complete body is one value |
 | Populates | canonical `meta.ext.content_type: media_type`, lossless `http_headers`, `http_method`, `http_uri`, `http_version`; a response carries `http_status` when applicable |
 | behavior | `deterministic` (pre-declared); no repetition guarantee for this inbound/event profile |
-| Attributes | common: `listen: text` required (instance), `path: text = "/"` (plan), required `codec` (plan), `max_body: ByteSize = "8MiB"` (plan), optional typed `headers` and open `custom_headers` plus `auth_bearer: text` (instance), optional paired `tls_certificate`/`tls_private_key: bytes` (instance), ordered `versions = ["http/3", "http/2", "http/1.1"]` (plan), `zero_rtt = disabled` (plan); `mode = ack` default, while `respond` adds optional invocation `correlate` and required positive instance `timeout` |
+| Attributes | common: `listen: string` required (instance), `path: string = "/"` (plan), required `codec` (plan), `max_body: ByteSize = "8MiB"` (plan), optional typed `headers` and open `custom_headers` plus `auth_bearer: string` (instance), optional paired `tls_certificate`/`tls_private_key: bytes` (instance), ordered `versions = ["http/3", "http/2", "http/1.1"]` (plan), `zero_rtt = disabled` (plan); `mode = ack` default, while `respond` adds optional invocation `correlate` and required positive instance `timeout` |
 | Correlator | mode `respond`: **default = lineage** (`origin_id == R.id`) — valid on join-free return paths ONLY. **A return path crossing a root-mixing join ⇒ explicit `correlate` required (compile error otherwise)**: the join output inherits the TRIGGER's origin, creating a race. The author carries the token (`meta.app.request_id = meta.sys.id`) and attributes it through joins with the explicit-attribution rule; matching = correlate-value == the open request's root id. An orphan response (no open request — it already expired, the 504 went out) is **discarded-and-journaled** (the call-closed rule's cousin). |
 | Outcome cases | `Completed { status: int }`, `RequestExpired`, `Overloaded`, `PeerDisconnected`, `OutcomeUnknown` |
 | Application profile | inbound Call, therefore not a Loop host; each admitted request produces exactly one decoded `out`, accepts zero or one response `in` according to mode, and produces exactly one terminal `exit`; a pre-admission refusal produces none of these |
@@ -278,10 +278,10 @@ request.
 | Role / Direction | HTTP calls; **outbound caller** |
 | Exchange | call — one request, response outputs, one typed call `exit` |
 | Ports | `in: T` request body, `out: T` every usable response body including non-2xx, `exit: HttpClientExit`; no implicit `err` |
-| Payload type | required `codec`: `json → variant`, `text → text`, `bytes → bytes`; no line delimiter is added |
+| Payload type | required `codec`: `json → variant`, `text → string`, `bytes → bytes`; no line delimiter is added |
 | Populates | response canonical `meta.ext.content_type: media_type` when valid, lossless `http_headers`, `http_status: int`, and `http_version` |
 | idempotent / behavior | `idempotent: bool = false`; `behavior` required; both plan-evaluated |
-| Attributes | required invocation `url: text` (M1.8 A4 additionally admits the exact boot reference `env("NAME")`); invocation `method: text = "GET"`, optional typed `headers`, open `custom_headers`, `auth_bearer` (A4 admits only `secret("logical/path")` at boot), `idempotency_key`; required plan `codec`; plan `max_body: ByteSize = "8MiB"` bounds request and response bodies; required positive instance `timeout`; optional instance `tls_ca`, plus paired `tls_certificate`/`tls_private_key`; ordered plan `versions = ["http/3", "http/2", "http/1.1"]`; `zero_rtt = disabled` |
+| Attributes | required invocation `url: string` (M1.8 A4 additionally admits the exact boot reference `env("NAME")`); invocation `method: string = "GET"`, optional typed `headers`, open `custom_headers`, `auth_bearer` (A4 admits only `secret("logical/path")` at boot), `idempotency_key`; required plan `codec`; plan `max_body: ByteSize = "8MiB"` bounds request and response bodies; required positive instance `timeout`; optional instance `tls_ca`, plus paired `tls_certificate`/`tls_private_key`; ordered plan `versions = ["http/3", "http/2", "http/1.1"]`; `zero_rtt = disabled` |
 | Correlator | protocol-native: HTTP request ↔ response |
 | Outcome cases | `Completed { status: int }`, `ServerError { status: int }`, `DnsFailed`, `ConnectFailed`, `TlsFailed`, `ProtocolFailed`, `TimeoutExpired`, `BodyTooLarge { limit: uint }`, `DecodeFailed`, `OutcomeUnknown` |
 | Application profile | outbound finite Call and Loop-admissible; exactly one request `in`, exactly one `out` iff the exit is `Completed` or `ServerError`, then exactly one terminal `exit`; terminal visibility is the conservative [C1 table](../architecture/retry-c1-algebra.md) |
@@ -344,15 +344,15 @@ R2 step, never a Driver fallback.
 
 | Attribute | Mode | Domain | Latest evaluation site | Presence |
 |---|---|---|---|---|
-| `command` | common | Rastok expression → `text` | instance | **Required** |
-| `args` | common | Rastok expression → `array<text>` | instance | Defaulted(`[]`) — omission ≡ `[]`; `null` refuses (no domain is implicitly nullable) |
-| `cwd` | common | Rastok expression → `text` | instance | Optional |
+| `command` | common | Rastok expression → `string` | instance | **Required** |
+| `args` | common | Rastok expression → `array<string>` | instance | Defaulted(`[]`) — omission ≡ `[]`; `null` refuses (no domain is implicitly nullable) |
+| `cwd` | common | Rastok expression → `string` | instance | Optional |
 | `codec` | common | choice `lines \| jsonl \| bytes` for `in` and `out` | plan | **Required** — request/reply framing is never chosen silently (D-2026-08-11-1) |
 | `err_codec` | common | choice `lines \| bytes` for stderr only | plan | Defaulted(`lines`) — diagnostics never inherit `jsonl` from `codec`; omission ≡ `lines` |
 | `idempotent` | job only | bool | plan | `false`, no guarantee |
 | `behavior` | common | choice, typed | plan | **Required** |
 | `timeout` | job | Rastok expression → `duration` | instance | Optional — a true optional: no budget declared, no budget; refused on service |
-| `env` | common | `map<text,text>` | instance | Optional; canonical spelling `env = { "K": v }`; written entries override inherited host entries and unspecified entries remain inherited |
+| `env` | common | `map<string,string>` | instance | Optional; canonical spelling `env = { "K": v }`; written entries override inherited host entries and unspecified entries remain inherited |
 | `max_output` | job | byte size: `<digits><unit>`, unit ∈ `B \| KiB \| MiB \| GiB` (explicit, required), ASCII whitespace tolerated around and between, ≤ 4 GiB (syntax bound; the Driver binding additionally proves the budget is REPRESENTABLE on this host — at most `isize::MAX` — while actual allocation is judged chunk by chunk at intake via `try_reserve`, surfacing as the typed overflow, never an abort) — one parser (`contract::byte_size`) judges at check AND enforces at run | plan | Defaulted(`"8MiB"`) |
 | `on_timeout` | job | choice `kill` (one word — "fixed to `kill`") | plan | Defaulted(`kill`) |
 | `max_frame` | service | positive byte size, same parser and host-representability check as `max_output`; bytes excluding newline, per stdin/stdout/stderr frame | plan | Defaulted(`"1MiB"`) |
@@ -372,9 +372,9 @@ the name directly rather than redeclaring it:
 ```rastok
 type ProcessExit = union {
   Exited         { exit_code: int32, signal: int32? }
-  SpawnFailed    { message: text }
+  SpawnFailed    { message: string }
   TimeoutExpired
-  DecodeFailed   { message: text, line: text? }
+  DecodeFailed   { message: string, line: string? }
   CaptureFailed
   OutcomeUnknown
   OutputOverflow { limit: uint64, reason: enum { budget, capacity } }
@@ -401,7 +401,7 @@ answer after abandonment is a discarded observation and cannot create a
 second exit.
 
 Framing and publication are orthogonal. `codec` frames stdin/stdout;
-`err_codec` frames stderr independently. `lines` yields one `text` value per
+`err_codec` frames stderr independently. `lines` yields one `string` value per
 line, `jsonl` yields one `variant` per JSON value, and `bytes` yields one
 bounded byte value for the captured channel. The M1.3 job implementation
 keeps bounded on-exit publication: all ordered frame values and the one
@@ -425,9 +425,9 @@ no partial frame is emitted.
 **`mode = job` (default — the Unix one-shot; systemd `Type=oneshot`, k8s Job
 lineage)**: one envelope = one spawn. stdin = the request (codec-framed);
 when stdout decodes successfully the completion carries zero or more `out`
-frames: `codec = lines` → one `text` per line; `codec = jsonl` → one
+frames: `codec = lines` → one `string` per line; `codec = jsonl` → one
 `variant` per decoded line; `codec = bytes` → one bounded `bytes` value
-when non-empty. Independently, `err_codec = lines` yields one `text` per
+when non-empty. Independently, `err_codec = lines` yields one `string` per
 stderr line and `err_codec = bytes` yields one bounded `bytes` value when
 non-empty. The completion always carries one `exit`. The CAPTURE is
 bounded: **`max_output = 8MiB` (default)** is the AGGREGATE budget
@@ -622,7 +622,7 @@ run can inject selected values as new roots.
 | Role / Direction | outbound one-file operation; `mode = read \| replace` is required; `watch` is a known deferred spelling whose inbound role requires a later contract-version decision |
 | Ports | read: `in: variant`, one `out: bytes` on success, then `exit: FileExit`; replace: `in: bytes`, no success `out`, then `exit: FileExit` |
 | idempotent / behavior | `true` / `deterministic` (pre-declared by the File Contract) |
-| Common attributes | `path: text` Required, latest site **invocation**; `timeout: duration` Optional, latest site instance |
+| Common attributes | `path: string` Required, latest site **invocation**; `timeout: duration` Optional, latest site instance |
 | Read attributes | `max_read: ByteSize = "8MiB"` (plan; portable maximum 4 GiB) |
 | Outcome cases | `Completed`; `NotFound`; `NotAFile`; `PermissionDenied`; `InvalidPath`; `ReadLimitExceeded { limit: uint }`; `AtomicReplaceUnavailable`; `IoFailed`; scheduler `TimeoutExpired`; bounded-Closing `OutcomeUnknown` |
 | Application profile | outbound finite Call and Loop-admissible: both modes consume exactly one `in` and produce exactly one terminal `exit`; `read` produces exactly one `out` iff Completed, while `replace` can never produce `out`; terminal visibility is the conservative `@2` table in [R1](../architecture/rework-r1-host-contracts.md#71-contracts-for-loop-admissible-connectors) |
@@ -670,12 +670,12 @@ deletion, overflow, resynchronization and acknowledgement semantics.
 | Role / Direction | both roles over one shared bound listener/session table; accepts remote sessions, receives messages and writes graph replies |
 | Exchange | session — many messages in either direction, exactly one terminal `WebSocketExit` per accepted session |
 | Ports | `out: T` receives complete peer messages; `in: T` sends complete messages; `exit: WebSocketExit` terminates a session; no implicit `err` |
-| Payload type | `codec = json` → `variant`; `text` → `text`; `bytes` → `bytes`; text/binary mismatch is a protocol refusal, never coercion |
-| Populates | `meta.ext.session_id: text` on every `out` and `exit`, plus `http_headers`, `http_uri`, `http_version`, `websocket_origin`, and selected `websocket_subprotocol` from the admitted handshake |
+| Payload type | `codec = json` → `variant`; `text` → `string`; `bytes` → `bytes`; text/binary mismatch is a protocol refusal, never coercion |
+| Populates | `meta.ext.session_id: string` on every `out` and `exit`, plus `http_headers`, `http_uri`, `http_version`, `websocket_origin`, and selected `websocket_subprotocol` from the admitted handshake |
 | behavior | `deterministic` for admission; graph-to-peer effects remain journaled Session writes. No idempotence attribute |
-| Attributes | required instance `listen: text` and positive `handshake_timeout: duration`; plan `path: text = "/"`, required `codec`, `max_message: ByteSize = "8MiB"`, ordered `versions = ["http/3", "http/2", "http/1.1"]`, `zero_rtt = disabled`; optional instance typed `headers`, open `custom_headers`, `auth_bearer`, `allowed_origins: array<text>`, `subprotocols: array<text>`, paired certificate/key bytes; optional invocation `correlate: text` |
+| Attributes | required instance `listen: string` and positive `handshake_timeout: duration`; plan `path: string = "/"`, required `codec`, `max_message: ByteSize = "8MiB"`, ordered `versions = ["http/3", "http/2", "http/1.1"]`, `zero_rtt = disabled`; optional instance typed `headers`, open `custom_headers`, `auth_bearer`, `allowed_origins: array<string>`, `subprotocols: array<string>`, paired certificate/key bytes; optional invocation `correlate: string` |
 | Correlator | direct descendants reply by session lineage; root-mixing, stored or spontaneous paths use explicit `correlate`, normally `meta.ext.session_id` |
-| Outcome cases | `WebSocketExit`: `Closed { code: int, reason: text }`, `DnsFailed`, `ConnectFailed`, `TlsFailed`, `HandshakeRejected { status: int }`, `ProtocolFailed`, `TransportLost`, `TimeoutExpired`, `MessageTooLarge { limit: uint }`, `DecodeFailed`, `OutcomeUnknown` |
+| Outcome cases | `WebSocketExit`: `Closed { code: int, reason: string }`, `DnsFailed`, `ConnectFailed`, `TlsFailed`, `HandshakeRejected { status: int }`, `ProtocolFailed`, `TransportLost`, `TimeoutExpired`, `MessageTooLarge { limit: uint }`, `DecodeFailed`, `OutcomeUnknown` |
 | Application profile | accepted Session, therefore not a Loop host; zero or more ordered peer `out` messages, zero or more graph-to-peer `in` writes, then exactly one terminal `exit`; a pre-admission refusal creates no Session or exit |
 | Instances | one listener per Node instance may own many sessions; each session has one placement-neutral logical `SessionId` |
 | Journal / sim | session open commits before upgrade success; each message remains bounded/pending until runtime acceptance; graph writes are sealed before bytes; Lab scripts the same open/messages/exit protocol |
@@ -710,9 +710,9 @@ orphan write, discarded-and-journaled without misrouting or a second exit.
 | Role / Direction | both roles over one shared connection state; opens a remote session, writes graph messages and receives peer messages |
 | Exchange | session — many messages in either direction, exactly one terminal `WebSocketExit` per opened session |
 | Ports | `in: T`, `out: T`, `exit: WebSocketExit`; types follow the same required codec table as WebSocketServer; no implicit `err` |
-| Populates | `meta.ext.session_id: text`, `http_headers`, `http_uri`, `http_version`, and selected `websocket_subprotocol` |
+| Populates | `meta.ext.session_id: string`, `http_headers`, `http_uri`, `http_version`, and selected `websocket_subprotocol` |
 | behavior | required on each node, plan-evaluated; no Session idempotence attribute |
-| Attributes | required instance `url: text` and positive `handshake_timeout: duration`; required plan `codec`; plan `max_message: ByteSize = "8MiB"`, ordered `versions = ["http/3", "http/2", "http/1.1"]`, `zero_rtt = disabled`; optional instance typed `headers`, open `custom_headers`, `auth_bearer`, `subprotocols: array<text>`, `tls_ca`, and paired certificate/key bytes |
+| Attributes | required instance `url: string` and positive `handshake_timeout: duration`; required plan `codec`; plan `max_message: ByteSize = "8MiB"`, ordered `versions = ["http/3", "http/2", "http/1.1"]`, `zero_rtt = disabled`; optional instance typed `headers`, open `custom_headers`, `auth_bearer`, `subprotocols: array<string>`, `tls_ca`, and paired certificate/key bytes |
 | Correlator | v1 permits at most one live remote session per logical Node instance; no message-level request/reply correlation is invented |
 | Outcome cases | the same closed `WebSocketExit` authority as the server; an opening failure is the sole terminal of the attempted session |
 | Application profile | outbound-opened Session, therefore not a Loop host; zero or more ordered peer `out` messages, zero or more graph-to-peer `in` writes, then exactly one terminal `exit` |

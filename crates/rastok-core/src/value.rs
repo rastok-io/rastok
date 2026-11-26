@@ -57,7 +57,7 @@ pub enum Value {
     /// `variant` array may contain different value kinds.
     Array(Vec<Value>),
     /// Text-keyed values. This is the canonical representation of
-    /// `map<text, V>`, including JSON and Avro objects. The resolved map type,
+    /// `map<string, V>`, including JSON and Avro objects. The resolved map type,
     /// when present, enforces one value type. The decoder also uses this
     /// carrier for every empty map: without keys, there is no key witness.
     Map(BTreeMap<String, Value>),
@@ -480,7 +480,7 @@ impl fmt::Display for ValueKind {
             Self::Bool => "bool",
             Self::Number => "number",
             Self::Double => "double",
-            Self::Text => "text",
+            Self::Text => "string",
             Self::Bytes => "bytes",
             Self::Duration => "duration",
             Self::Timestamp => "timestamp",

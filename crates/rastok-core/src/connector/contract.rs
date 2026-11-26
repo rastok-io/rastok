@@ -444,7 +444,7 @@ pub enum ValueDomain {
     /// [`byte_size`], the ONE parser the contract and the Driver
     /// share: what validates is what executes.
     ByteSize,
-    /// A text-keyed map whose values are all text.
+    /// A string-keyed map whose values are all text.
     TextMap,
     /// Known request fields as a typed, width-subtyped struct. V1 owns
     /// `content_type: media_type`; absent fields remain absent.

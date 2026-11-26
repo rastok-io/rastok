@@ -103,7 +103,7 @@ graph teams_inbound : App {
 
   // The fixed allow-list is graph config. A Memory snapshot is readable, but
   // using an asynchronous store for immutable boot configuration adds no value.
-  val user_map : map<text, text> = { "abc-123": "user@example.test" }
+  val user_map : map<string, string> = { "abc-123": "user@example.test" }
 
   operator auth {
     // outputs : `out` (authorized) and `rejected`
@@ -168,7 +168,7 @@ graph teams_inbound : App {
     }
     lifetime = { kind = idle; after = duration("30s") }
 
-    var buffer: text = ""
+    var buffer: string = ""
 
 
     on delta {
