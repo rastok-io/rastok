@@ -23,7 +23,7 @@ graph lab_reference : App {
   connector partner : HttpClient {
     url = "https://partner.example.test/messages"
     method = "POST"
-    codec = text
+    codec = string
     behavior = deterministic
     timeout = duration("5s")
   }

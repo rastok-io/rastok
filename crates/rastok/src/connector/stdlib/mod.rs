@@ -160,7 +160,7 @@ mod tests {
                 }
             }
 
-            for codec in ["bytes", "json", "text"] {
+            for codec in ["bytes", "json", "string"] {
                 let mut words = std::collections::BTreeMap::from([(
                     String::from("codec"),
                     String::from(codec),

@@ -110,7 +110,7 @@ pub const HTTP_SERVER: ConnectorContract = ConnectorContract {
         AttributeSpec {
             name: "codec",
             presence: Presence::Required,
-            domain: ValueDomain::Choice(&["bytes", "json", "text"]),
+            domain: ValueDomain::Choice(&["bytes", "json", "string"]),
             latest_site: EvaluationSite::Plan,
         },
         AttributeSpec {

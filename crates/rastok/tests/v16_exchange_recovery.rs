@@ -63,7 +63,7 @@ graph app : App {{
   output out: string
   output exit: variant
   connector server : HttpServer {{
-    listen = "127.0.0.1:0"; codec = text
+    listen = "127.0.0.1:0"; codec = string
     mode = {}
     {}
   }}

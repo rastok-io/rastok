@@ -16,7 +16,7 @@ graph app : App + Loop {
   Loop.fuel = 2
   connector request : HttpClient {
     url = "https://example.invalid"
-    codec = text
+    codec = string
     idempotent = true
     behavior = probabilistic
     timeout = duration("1s")
@@ -128,7 +128,7 @@ fn a_streamed_graph_response_cannot_decide_once_per_frame() {
     let source = HTTP_GRAPH
         .replace("HttpClient", "Process")
         .replace("url = \"https://example.invalid\"", "command = \"cat\"")
-        .replace("codec = text", "codec = lines")
+        .replace("codec = string", "codec = lines")
         .replace("Completed | ServerError -> nothing", "Exited -> nothing")
         .replace(
             "request.out -> judge",
@@ -215,7 +215,7 @@ fn a_graph_call_needs_a_bounded_application() {
     let source = HTTP_GRAPH
         .replace("HttpClient", "Process")
         .replace("url = \"https://example.invalid\"", "command = \"cat\"")
-        .replace("codec = text", "codec = lines")
+        .replace("codec = string", "codec = lines")
         .replace("Completed | ServerError -> nothing", "Exited -> nothing")
         .replace(
             "request.out -> judge",

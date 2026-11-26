@@ -1916,11 +1916,7 @@ graph api : App {{
   server.exit -> nothing
 }}
 "#,
-            input_type = match codec {
-                "json" => "variant",
-                "text" => "string",
-                other => other,
-            },
+            input_type = if codec == "json" { "variant" } else { codec },
         );
         compile(
             &[source.as_str()],
@@ -1931,7 +1927,7 @@ graph api : App {{
     }
 
     fn server_plan() -> crate::plan::ValidatedExecutionPlan {
-        server_plan_with("text", "")
+        server_plan_with("string", "")
     }
 
     fn respond_plan() -> crate::plan::ValidatedExecutionPlan {
@@ -1941,7 +1937,7 @@ graph api : App {
     mode = respond
     listen = "127.0.0.1:0"
     path = "/hook"
-    codec = text
+    codec = string
     timeout = duration("1s")
     versions = ["http/2", "http/1.1"]
   }
@@ -2632,7 +2628,7 @@ graph api : App {
 
     #[test]
     fn bounded_accept_pressure_waits_in_the_protocol_instead_of_a_side_queue() {
-        let plan = server_plan_with("text", "max_body = \"4B\"");
+        let plan = server_plan_with("string", "max_body = \"4B\"");
         let node = crate::node::Path::new(["server"]).expect("the server path is canonical");
         let config = HttpServerConfig::new(1, MIN_HTTP1_BUFFER_BYTES, MIN_HTTP1_BUFFER_BYTES + 4)
             .expect("one request exactly fits the physical byte bound");

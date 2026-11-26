@@ -2252,7 +2252,7 @@ graph passive_server : App {
   connector server : HttpServer {
     listen = "127.0.0.1:8080"
     mode = respond
-    codec = text
+    codec = string
     timeout = duration("1s")
   }
   server -> out

@@ -160,7 +160,7 @@ fn serve(mut stream: TcpStream) {
 }
 
 fn probe(name: &str, url: &str, codec: &str, timeout: &str, max_body: &str) -> String {
-    let route = if codec == "text" {
+    let route = if codec == "string" {
         r#"
   operator body {
     input in: struct { text: string }
@@ -195,12 +195,12 @@ fn pair_probe(server: &LoopbackServer) -> String {
 graph pair : App {{
   connector left : HttpClient {{
     url = "{}" ; timeout = duration("1s")
-    codec = text ; versions = ["http/1.1"]
+    codec = string ; versions = ["http/1.1"]
     idempotent = true; behavior = deterministic
   }}
   connector right : HttpClient {{
     url = "{}" ; timeout = duration("1s")
-    codec = text ; versions = ["http/1.1"]
+    codec = string ; versions = ["http/1.1"]
     idempotent = true; behavior = deterministic
   }}
   operator a {{
@@ -298,7 +298,7 @@ graph authenticated : App {
     auth_bearer = secret("providers/http/token")
     method = "POST"
     timeout = duration("1s")
-    codec = text
+    codec = string
     versions = ["http/1.1"]
     idempotent = true; behavior = deterministic
   }
@@ -384,7 +384,7 @@ fn http_client_passes_the_connector_neutral_call_battery() {
     let unreachable = unused_address();
     let fixture = DriverTestFixture {
         contract: &HTTP_CLIENT,
-        source: probe("happy", &server.url("/happy"), "text", "1s", "1KiB"),
+        source: probe("happy", &server.url("/happy"), "string", "1s", "1KiB"),
         input: "request",
         happy_exit_case: "Completed",
         provocations: vec![
@@ -393,7 +393,7 @@ fn http_client_passes_the_connector_neutral_call_battery() {
                 source: probe(
                     "server_error",
                     &server.url("/server-error"),
-                    "text",
+                    "string",
                     "1s",
                     "1KiB",
                 ),
@@ -428,7 +428,7 @@ fn http_client_passes_the_connector_neutral_call_battery() {
             },
             ExitCaseTest {
                 exit_case: "BodyTooLarge",
-                source: probe("large", &server.url("/large"), "text", "1s", "4B"),
+                source: probe("large", &server.url("/large"), "string", "1s", "4B"),
                 input: "x",
             },
             ExitCaseTest {
@@ -438,7 +438,13 @@ fn http_client_passes_the_connector_neutral_call_battery() {
             },
         ],
         untestable: rastok::connector::drivers::conformance::HTTP_CLIENT_UNTESTABLE.to_vec(),
-        mute_source: Some(probe("mute", &server.url("/mute"), "text", "50ms", "1KiB")),
+        mute_source: Some(probe(
+            "mute",
+            &server.url("/mute"),
+            "string",
+            "50ms",
+            "1KiB",
+        )),
         interleave: Some(InterleaveProbe {
             source: pair_probe(&server),
             a: "first-request",

@@ -2179,7 +2179,7 @@ graph inspected : App {
 type Protected = struct { name: string @sensitive(level = restricted) }
 graph webhook : App {
   output out: Protected
-  connector listener : HttpServer { listen = "127.0.0.1:8080"; codec = text }
+  connector listener : HttpServer { listen = "127.0.0.1:8080"; codec = string }
   operator classify {
     input in: string
     output out: Protected

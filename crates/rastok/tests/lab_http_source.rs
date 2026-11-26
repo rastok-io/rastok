@@ -172,8 +172,8 @@ fn source_injections_reject_wrong_ports_types_and_unmodeled_profiles_at_check() 
             "",
         ),
         (
-            "codec = text",
-            "codec = text ; mode = respond ; timeout = duration(\"1s\")",
+            "codec = string",
+            "codec = string ; mode = respond ; timeout = duration(\"1s\")",
             "E-CHECK-DEFERRED",
             "respond",
         ),
@@ -195,7 +195,7 @@ fn source_injections_reject_wrong_ports_types_and_unmodeled_profiles_at_check() 
 fn a_discarded_source_is_still_observed_once_from_its_inbound_fact() {
     let source = r#"
 graph discard : App {
-  connector listener : HttpServer { listen = "127.0.0.1:8080" ; codec = text }
+  connector listener : HttpServer { listen = "127.0.0.1:8080" ; codec = string }
   listener -> nothing
   listener.exit -> nothing
 }
@@ -224,7 +224,7 @@ graph nested : App {
   output out: string
   graph ingress {
     output out: string
-    connector listener : HttpServer { listen = "127.0.0.1:8080" ; codec = text }
+    connector listener : HttpServer { listen = "127.0.0.1:8080" ; codec = string }
     listener -> out
     listener.exit -> nothing
   }
@@ -256,7 +256,7 @@ lab nested {
 fn decoded_text_bytes_and_json_requests_use_their_resolved_pins() {
     let catalogue = ContractCatalog::try_m0().unwrap();
     for (codec, ty, value) in [
-        ("text", "string", "\"hello\""),
+        ("string", "string", "\"hello\""),
         ("bytes", "bytes", "base64! { aGVsbG8= }"),
         ("json", "variant", "json! { \"ok\": true }"),
     ] {
@@ -293,7 +293,7 @@ fn a_sequential_scenario_cannot_skip_an_unadmitted_source_request_and_pass() {
 graph blocked : App {
   input partner: string
   output out: string
-  connector listener : HttpServer { listen = "127.0.0.1:8080" ; codec = text }
+  connector listener : HttpServer { listen = "127.0.0.1:8080" ; codec = string }
   operator pair {
     input a: string
     input b: string

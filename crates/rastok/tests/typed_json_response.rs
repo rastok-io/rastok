@@ -70,7 +70,7 @@ fn typed_output_refinement_never_adds_ports_or_changes_non_json_contracts() {
         ("json", "input in: ModelResponse", "input"),
         ("json", "output extra: ModelResponse", "extra"),
         ("json", "output exit: ModelResponse", "exit"),
-        ("text", "output out: ModelResponse", "codec"),
+        ("string", "output out: ModelResponse", "codec"),
         ("bytes", "output out: ModelResponse", "codec"),
         ("json", "output out", "type"),
         (
@@ -145,7 +145,7 @@ fn projected_json_requires_the_http_json_struct_profile() {
         ("json", "output out: variant", "projected"),
         ("json", "output out: array<int>", "projected"),
         ("json", "output out: int", "projected"),
-        ("text", "", "projected"),
+        ("string", "", "projected"),
         ("bytes", "", "projected"),
         ("json", "output out: ModelResponse", "lenient"),
     ] {
@@ -170,7 +170,7 @@ fn the_independent_validator_rechecks_projected_json_restrictions() {
     use rastok::plan::{AttrSetting, NodeKind, ValidatedExecutionPlan};
     for (codec, ports, profile) in [
         ("json", "", "projected"),
-        ("text", "", "projected"),
+        ("string", "", "projected"),
         ("bytes", "", "projected"),
         ("json", "output out: ModelResponse", "lenient"),
     ] {
@@ -239,7 +239,7 @@ fn the_independent_validator_rejects_forged_codec_capabilities() {
         .iter_mut()
         .find(|(name, _)| name == "codec")
         .expect("codec")
-        .1 = AttrSetting::Word(String::from("text"));
+        .1 = AttrSetting::Word(String::from("string"));
     assert!(
         ValidatedExecutionPlan::try_new(forged).is_err(),
         "text has no JSON deserialization capability"

@@ -20,7 +20,7 @@ fn http_mock(dispatch: &str) -> String {
   input in: string
   connector request : HttpClient {{
     url = "https://example.test/"
-    codec = text
+    codec = string
     timeout = duration("1s")
     behavior = deterministic
   }}
@@ -216,7 +216,7 @@ fn websocket_contracts_check_but_scripted_session_mocks_are_named_deferrals() {
   output out: string
   connector socket : {contract} {{
     {setting}
-    codec = text
+    codec = string
     handshake_timeout = duration("5s")
     behavior = deterministic
   }}
@@ -504,7 +504,7 @@ fn tagged_completion_and_envelope_equality_use_the_observed_port_type() {
     let source = r#"
 graph demo : App {
   output out: string
-  connector listener : HttpServer { listen = "127.0.0.1:8080"; codec = text }
+  connector listener : HttpServer { listen = "127.0.0.1:8080"; codec = string }
   listener -> out
   listener.exit -> nothing
 }

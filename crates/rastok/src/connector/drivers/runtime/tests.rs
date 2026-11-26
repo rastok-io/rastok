@@ -1184,7 +1184,7 @@ fn inbound_call_response_plan() -> ValidatedExecutionPlan {
 graph api : App {
   connector server : HttpServer {
 listen = "127.0.0.1:8080"
-codec = text
+codec = string
 instance = { key = data }
   }
   operator relay { input in: string ; on in { out = "response" } }
@@ -1248,7 +1248,7 @@ fn an_inbound_call_is_accepted_before_its_single_typed_exit_commits() {
 graph api : App {
   connector server : HttpServer {
 listen = "127.0.0.1:8080"
-codec = text
+codec = string
   }
   operator relay { input in: string ; on in { out = data } }
   server -> relay -> out

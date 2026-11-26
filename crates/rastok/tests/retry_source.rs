@@ -27,7 +27,7 @@ fn graph(contract: &str, attributes: &str) -> String {
         settings.push_str("\ncodec = lines");
     }
     if contract == "HttpClient" {
-        settings.push_str("\nurl = \"https://example.invalid\"\ncodec = text");
+        settings.push_str("\nurl = \"https://example.invalid\"\ncodec = string");
     }
     if contract == "File" {
         settings.push_str("\npath = \"input.txt\"");

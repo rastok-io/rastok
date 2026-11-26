@@ -34,7 +34,7 @@ See [inbound admission and backpressure](../execution.md#instances-own-state-not
 
 | Mode | Port | Direction | Type rule |
 |---|---|---|---|
-| ack, respond | `in` | input | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = text` → `string` |
+| ack, respond | `in` | input | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = string` → `string` |
 | ack, respond | `out` | output | Same as `in` |
 | ack, respond | `exit` | output | HttpServerExit, below |
 
@@ -66,7 +66,7 @@ its value cannot be encoded, the Driver sends HTTP 500 and reports
 |---|---|---|---|---|
 | ack, respond | `auth_bearer` | `string` | optional | instance |
 | ack, respond | `behavior` | `deterministic` | `deterministic` | plan |
-| ack, respond | `codec` | `bytes \| json \| text` | required | plan |
+| ack, respond | `codec` | `bytes \| json \| string` | required | plan |
 | ack, respond | `headers` | `HTTP headers` | optional | instance |
 | ack, respond | `custom_headers` | `map<string,array<string>>` | optional | instance |
 | ack, respond | `listen` | `string` | required | instance |

@@ -23,6 +23,7 @@ carry their own number. Every changelog entry states them.
 |---|---|---|
 | `text` | `string` | The Unicode string type. Type declarations, casts and type tests use the same spelling. The type tag and semantic hash are unchanged. |
 | `text! { … }` | `string! { … }` | The verbatim reader produces the same literal, including its line endings and indentation. |
+| `codec = text` | `codec = string` | HttpClient, HttpServer, WebSocketClient and WebSocketServer keep their `@1` identities. The selected word enters the semantic hash; HTTP and WebSocket framing do not change. |
 
 There is no builtin alias. Authors may declare `type text = string` in their own unit.
 

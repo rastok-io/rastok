@@ -2455,7 +2455,7 @@ graph app : App {
   output out: string
   output exit: variant
   connector call : HttpClient + Retry {
-    url = "https://partner.invalid/echo"; method = "POST"; codec = text
+    url = "https://partner.invalid/echo"; method = "POST"; codec = string
     behavior = probabilistic; idempotent = true; timeout = duration("1s")
     Retry.attempts = 2; Retry.on = [ServerError]
     Retry.delay = { kind = fixed; after = duration("100ms") }

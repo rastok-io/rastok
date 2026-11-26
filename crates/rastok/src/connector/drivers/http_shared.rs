@@ -34,7 +34,7 @@ impl HttpVersion {
 pub(crate) fn decode_body(codec: &str, body: Vec<u8>) -> Option<Data> {
     match codec {
         "bytes" => Some(Data::materialized(Value::Bytes(body))),
-        "text" => String::from_utf8(body)
+        "string" => String::from_utf8(body)
             .ok()
             .map(Value::Text)
             .map(Data::materialized),

@@ -127,7 +127,7 @@ graph sessions {
   connector codex_logs : File {
     // Prospective append/log profile; not executable File(read|replace).
     path = "/var/codex/" + session_key + "/codex.stderr.log"
-    codec = text
+    codec = string
   }
 
   in         -> codex.in   { capacity = 1024, backpressure = block }
