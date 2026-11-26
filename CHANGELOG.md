@@ -29,6 +29,8 @@ carry their own number. Every changelog entry states them.
 
 There is no builtin alias. Authors may declare `type text = string` in their own unit.
 
+`rastok connectors --json` now reports `string`, `string_list` and `string_map` in `domain.kind` instead of `text`, `text_list` and `text_map`, respectively.
+
 Rust hosts that inspect individual port deliveries call
 `Execution::enable_envelope_views()` before driving execution. By default,
 the core delivers the same App outputs and commits the same journal records
