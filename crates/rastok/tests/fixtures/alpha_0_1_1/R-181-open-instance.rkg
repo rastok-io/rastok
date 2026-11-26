@@ -24,7 +24,7 @@
 // Expected after the fix:
 //   This file is the published pattern, instrumented with `on stop`. It keeps
 //   failing: the fix is one line in docs/examples/expense-approval.rkg and in the
-//   white paper excerpt, `lifetime = { kind = idle; after = duration("48h") }`.
+//   white paper excerpt, `lifetime = { kind = idle; max = duration("48h") }`.
 
 type Request = struct { request_id: string, amount: int }
 type Decision = struct { request_id: string, approved: bool, reason: string }

@@ -431,7 +431,7 @@ Virtual time starts at zero. A scenario may declare its immutable civil
 `origin` as a constant `timestamp`; omission means the Unix epoch. The
 declaration configures the run, is not an authored action, and never enters
 the production program's semantic hash. Duplicate, nonconstant or wrongly
-typed declarations refuse. `now()` uses this origin; tumbling boxes remain
+typed declarations refuse. `now()` uses this origin; slots remain
 epoch-aligned, with the origin converting their bounds to logical instants.
 
 `Calendar` (cron) will also need this absolute anchor:

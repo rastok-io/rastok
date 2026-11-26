@@ -45,7 +45,7 @@ graph webhook_to_partner : App {
     output out: Webhook
     output duplicate: string
     instance = { key = data.event_id }
-    lifetime = { kind = idle; after = duration("5m") }
+    lifetime = { kind = idle; max = duration("5m") }
     var seen: bool = false
     on in match {
       seen => duplicate = data.event_id

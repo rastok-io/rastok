@@ -189,7 +189,7 @@ fn tumbling_boxes_are_epoch_aligned_and_recovery_keeps_their_civil_identity() {
 graph app : App {
   input in: int
   output out: int
-  lifetime = { kind = tumbling; every = duration("2s") }
+  lifetime = { kind = slot; max = duration("2s") }
   operator counter {
     input in: int
     output out: int
@@ -280,7 +280,7 @@ fn an_unrepresentable_tumbling_start_refuses_before_admission() {
         r#"graph app : App {
             input in: int
             output out: int
-            lifetime = { kind = tumbling; every = duration("7ns") }
+            lifetime = { kind = slot; max = duration("7ns") }
             operator forward {
                 input in: int
                 output out: int

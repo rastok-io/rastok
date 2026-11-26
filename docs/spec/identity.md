@@ -188,7 +188,7 @@ boot input, not a fourth record kind or a static plan field. The first logical
 instant is zero; all deadline and closure instants are signed nanoseconds
 relative to that zero. Recovery reuses the header, never a new wall-clock
 origin. Observing `now()` seals `origin + logical instant` at key 39; a
-tumbling address seals its epoch-aligned civil start. An otherwise
+slot address seals its epoch-aligned civil start. An otherwise
 unobserved origin does not affect the causal seal.
 
 The complete record codec and the canonical causal projection are different

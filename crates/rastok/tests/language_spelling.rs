@@ -6,6 +6,154 @@ use rastok::compiler::compile;
 use rastok::connector::contract::ContractCatalog;
 
 #[test]
+fn lifetime_names_and_one_max_preserve_the_five_numeric_kinds() {
+    let source = r#"graph app : App {
+  input in: string
+  output aged: string
+  output boxed: string
+  output quiet: string
+  output single: int
+  operator by_age {
+    input in: string
+    output out: string
+    lifetime = { kind = age; max = duration("5m") }
+    on in { out = nothing }
+    on stop { out = "age closed" }
+  }
+  operator by_slot {
+    input in: string
+    output out: string
+    lifetime = { kind = slot; max = duration("5m") }
+    on in { out = nothing }
+    on stop { out = "slot closed" }
+  }
+  operator by_idle {
+    input in: string
+    output out: string
+    lifetime = { kind = idle; max = duration("5m") }
+    on in { out = nothing }
+    on stop { out = "idle closed" }
+  }
+  operator by_once {
+    input in: string
+    output out: int
+    lifetime = { kind = once }
+    var seen: int = 0
+    on in {
+      seen = seen + 1
+      out = seen
+    }
+  }
+  in -> by_age
+  in -> by_slot
+  in -> by_idle
+  in -> by_once
+  by_age.out -> aged
+  by_slot.out -> boxed
+  by_idle.out -> quiet
+  by_once.out -> single
+}
+lab L {
+  scenario the_same_five_minutes_end_at_three_different_times {
+    advance duration("2m")
+    app.in = "a"
+    expect app.single == 1
+    advance duration("2m59s")
+    expect app.boxed == nothing
+    advance duration("2s")
+    expect app.boxed == "slot closed"
+    expect app.aged == nothing
+    app.in = "b"
+    expect app.single == 1
+    advance duration("2m")
+    expect app.aged == "age closed"
+    expect app.quiet == nothing
+    advance duration("3m1s")
+    expect app.quiet == "idle closed"
+  }
+}
+"#;
+    let catalog = ContractCatalog::try_m0().unwrap();
+    let compilation = compile(&[source], &catalog).unwrap();
+    assert_eq!(
+        compilation.hash.to_string(),
+        "74a24f9a72863deb60b009b164e177eb5cf77dd8e59d495f3c3db0eb290ab5fb"
+    );
+    let bytes = rastok::plan::encode(&compilation.plan, &compilation.hash);
+    let (decoded, hash) = rastok::plan::decode(&bytes).unwrap();
+    assert_eq!(*decoded, *compilation.plan);
+    assert_eq!(hash, compilation.hash);
+    let runs = rastok::lab::run_program(
+        &decoded,
+        hash,
+        rastok::plan::GraphVersion(1),
+        &compilation.labs[0],
+        None,
+    );
+    assert_eq!(runs.len(), 1);
+    assert!(runs[0].report.passed(), "{:?}", runs[0].report);
+}
+
+#[test]
+fn lifetime_refuses_old_kinds_and_fields_without_changing_other_sheets() {
+    let catalog = ContractCatalog::try_m0().unwrap();
+    let program = |sheet: &str| {
+        format!(
+            "graph app : App {{ operator o {{ lifetime = {{ {sheet} }}\n on in {{ out = . }} }}\n in -> o -> out }}"
+        )
+    };
+    for kind in ["fixed", "tumbling", "single_pass"] {
+        let source = program(&format!("kind = {kind}"));
+        let bag = compile(&[&source], &catalog).unwrap_err();
+        let d = bag
+            .diagnostics()
+            .iter()
+            .find(|d| d.code().as_str() == "E-INSTANCE")
+            .unwrap();
+        assert_eq!(
+            d.message(),
+            format!(
+                "unknown lifetime kind `{kind}`; expected persistent, idle, age, slot, or once"
+            )
+        );
+        assert_eq!(&source[d.spans()[0].range()], kind);
+    }
+    for (sheet, text, at) in [
+        (
+            "kind = idle; after = duration(\"1s\")",
+            "has no `after` field",
+            "after",
+        ),
+        (
+            "kind = slot; every = duration(\"1s\")",
+            "has no `every` field",
+            "every",
+        ),
+        (
+            "kind = once; max = duration(\"1s\")",
+            "has no `max` field",
+            "max",
+        ),
+        (
+            "kind = persistent; max = duration(\"1s\")",
+            "has no `max` field",
+            "max",
+        ),
+        ("kind = age; max = duration(\"0s\")", "positive", "max"),
+        ("kind = idle", "requires `max`", "lifetime"),
+    ] {
+        let source = program(sheet);
+        let bag = compile(&[&source], &catalog).unwrap_err();
+        let d = bag
+            .diagnostics()
+            .iter()
+            .find(|d| d.code().as_str() == "E-INSTANCE" && d.message().contains(text))
+            .expect(sheet);
+        assert!(source[d.spans()[0].range()].starts_with(at), "{d:?}");
+    }
+}
+
+#[test]
 fn the_string_reader_builds_a_literal_and_its_old_name_is_unknown() {
     let catalog = ContractCatalog::try_m0().unwrap();
     let program = |value: &str| {

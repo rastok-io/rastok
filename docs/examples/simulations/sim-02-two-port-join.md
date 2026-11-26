@@ -37,7 +37,7 @@ graph sim02 : App {
 
   operator settle {
     instance = { key = meta.ext.order_id }
-    lifetime = { kind = idle; after = duration("30m") }
+    lifetime = { kind = idle; max = duration("30m") }
 
     input order   : struct { total: decimal(10,2) }
     input payment : struct { amount: decimal(10,2) }

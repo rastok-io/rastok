@@ -760,7 +760,7 @@ type JoinExpiry = union { JoinExpired {} }
 
 operator decide {
   instance = { key = meta.app.request_id }
-  lifetime = { kind = idle ; after = duration("48h") }
+  lifetime = { kind = idle ; max = duration("48h") }
   output expired: JoinExpiry
 
   on (expense, decision) within duration("48h") {

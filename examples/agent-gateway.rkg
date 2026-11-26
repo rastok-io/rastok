@@ -31,7 +31,7 @@ graph agent_gateway : App {
     output out: variant
     output exit: ProcessExit
     instance = { key = meta.ext.session_id }
-    lifetime = { kind = idle; after = duration("5m") }
+    lifetime = { kind = idle; max = duration("5m") }
     closing = { drain_for = duration("1s"); settle_for = duration("1s") }
 
     connector model : Process {

@@ -389,7 +389,7 @@ operator decide {
   output rejection: Rejection
   output expired: JoinExpiry
   instance = { key = data.request_id }
-  lifetime = { kind = idle; after = duration("48h") }
+  lifetime = { kind = idle; max = duration("48h") }
 
   on (request, decision) within duration("48h") match {
     decision.data.approved => approval = request.data
@@ -774,7 +774,7 @@ operator classify : Loop {
   var seen: int = 0
 
   instance = { key = data.tenant }
-  lifetime = { kind = idle ; after = duration("2h") }
+  lifetime = { kind = idle ; max = duration("2h") }
   Loop.fuel = 3
 
   on in match {
@@ -1316,7 +1316,7 @@ graph conversation {
   input in: Request
   output out: Answer
   instance = { key = meta.app.session_id }
-  lifetime = { kind = idle ; after = duration("2h") }
+  lifetime = { kind = idle ; max = duration("2h") }
   in -> classify -> answer -> out
 }
 
@@ -1625,7 +1625,7 @@ operator cart {
 
   lifetime = {
     kind = idle
-    after = duration("30m")
+    max = duration("30m")
   }
 
   var total: decimal(18, 2) = 0
@@ -1652,7 +1652,7 @@ simulating one with a fake constant key:
 
 ```rastok
 operator global_metrics {
-  lifetime = { kind = tumbling ; every = duration("5m") }
+  lifetime = { kind = slot ; max = duration("5m") }
   var total: long = 0
   ...
 }
@@ -1757,17 +1757,17 @@ Lifetime uses the ordinary composite-attribute form:
 
 ```rastok
 lifetime = { kind = persistent }
-lifetime = { kind = idle       ; after = duration("2h") }
-lifetime = { kind = fixed      ; after = duration("30s") }
-lifetime = { kind = single_pass }
-lifetime = { kind = tumbling   ; every = duration("5m") }
+lifetime = { kind = idle       ; max = duration("2h") }
+lifetime = { kind = age        ; max = duration("30s") }
+lifetime = { kind = once }
+lifetime = { kind = slot       ; max = duration("5m") }
 ```
 
 - **persistent** creates no deadline;
 - **idle** closes after mailbox-admission silence;
-- **fixed** closes at a fixed age from the creating admission;
-- **single_pass** admits one root and closes after its bounded work settles;
-- **tumbling** selects the epoch-aligned processing-time box open at admission,
+- **age** closes at a fixed age from the creating admission;
+- **once** admits one root and closes after its bounded work settles;
+- **slot** selects the epoch-aligned processing-time box open at admission,
   independently of when the run started.
 
 Sliding windows and event-time/watermark semantics remain deferred because
@@ -2128,9 +2128,9 @@ explicit `Timer` wiring:
 
 | Pattern | Mechanism (no clock wire needed) |
 |---|---|
-| Cleanup of an idle Node instance | `lifetime = { kind = idle; after = duration("2h") }` |
-| Tumbling window aggregation *(sliding windows are deferred)* | `lifetime = { kind = tumbling; every = duration("5m") }` |
-| Rate limit "max N per minute" | keyed or singleton tumbling instance + a private counter |
+| Cleanup of an idle Node instance | `lifetime = { kind = idle; max = duration("2h") }` |
+| Tumbling window aggregation *(sliding windows are deferred)* | `lifetime = { kind = slot; max = duration("5m") }` |
+| Rate limit "max N per minute" | keyed or singleton slot instance + a private counter |
 | Deadline / timeout for a saga | the distinct future `Saga.timeout` Extension attribute |
 
 Explicit `Timer` is reserved for patterns where an
@@ -2692,7 +2692,7 @@ of any product built on it.
 | Any component may compute or perform hidden I/O; the network does not tell them apart. | Strict separation: an Operator is pure and deterministic by grammar; only a Connector reaches the outside, under a typed Contract whose `mode`, `behavior` and `idempotent` attributes are plan facts (§2.7). |
 | Loops are back-edges in the network; termination and deadlock are the author's problem. | The spatial graph is a DAG, checked at parse time. Recurrence is temporal: `Loop` requires `Loop.fuel` or an integer `Loop.measure` and expires visibly; `Retry` is finite and may replay an uncertain outcome only under `idempotent = true` (§2.6). |
 | Components run as independent asynchronous processes; the interleaving differs from one run to the next. | Journal-driven deterministic execution: the same inputs and the same logical time produce the same trace, byte for byte (§5, §6). |
-| State is local to a component; partitioning it by customer, session or order is left to the author. | Instances addressed by `instance.key`, five `lifetime` kinds (persistent, idle, fixed, single_pass, tumbling), a bounded `closing`, and joins bounded by `last` or `within` that produce `JoinExpired` instead of waiting forever (§3). |
+| State is local to a component; partitioning it by customer, session or order is left to the author. | Instances addressed by `instance.key`, five `lifetime` kinds (persistent, idle, age, once, slot), a bounded `closing`, and joins bounded by `last` or `within` that produce `JoinExpired` instead of waiting forever (§3). |
 | No model of the outside world: testing a network means wiring the real systems or writing stubs by hand. | The Lab lives in the same artefact: `mock`, `scenario`, `advance` on the virtual clock, `golden` traces (§6). |
 
 In one sentence: Rastok keeps the compositional clarity of flow-based

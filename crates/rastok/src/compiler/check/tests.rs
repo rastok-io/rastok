@@ -2991,12 +2991,12 @@ fn key_and_lifetime_are_orthogonal_in_all_four_combinations() {
         ("", false, "persistent"),
         ("instance = { key = data }", true, "persistent"),
         (
-            "lifetime = { kind = idle ; after = duration(\"30s\") }",
+            "lifetime = { kind = idle ; max = duration(\"30s\") }",
             false,
             "idle",
         ),
         (
-            "instance = { key = data }\n    lifetime = { kind = idle ; after = duration(\"30s\") }",
+            "instance = { key = data }\n    lifetime = { kind = idle ; max = duration(\"30s\") }",
             true,
             "idle",
         ),
@@ -3050,7 +3050,7 @@ graph g : App {
 
   connector shell : Process {
 instance = { key = data }
-lifetime = { kind = idle ; after = duration("5m") }
+lifetime = { kind = idle ; max = duration("5m") }
 command = "cat"
 codec = lines
 idempotent = true
@@ -3083,15 +3083,12 @@ fn every_r4_lifetime_reaches_hir_with_its_duration() {
 
     let cases = [
         (
-            "lifetime = { kind = fixed ; after = duration(\"30s\") }",
+            "lifetime = { kind = age ; max = duration(\"30s\") }",
             ExpectedLifetime::Fixed,
         ),
+        ("lifetime = { kind = once }", ExpectedLifetime::SinglePass),
         (
-            "lifetime = { kind = single_pass }",
-            ExpectedLifetime::SinglePass,
-        ),
-        (
-            "lifetime = { kind = tumbling ; every = duration(\"5m\") }",
+            "lifetime = { kind = slot ; max = duration(\"5m\") }",
             ExpectedLifetime::Tumbling,
         ),
     ];
@@ -3230,7 +3227,7 @@ fn instance_sheets_refuse_malformed_values_before_lowering() {
         ("instance = {}", "requires exactly one `key`"),
         ("instance = { key = 1 ; key = 2 }", "declared twice"),
         (
-            "lifetime = { kind = idle ; after = duration(\"0s\") }",
+            "lifetime = { kind = idle ; max = duration(\"0s\") }",
             "must be positive",
         ),
         ("lifetime = { kind = mystery }", "unknown lifetime kind"),

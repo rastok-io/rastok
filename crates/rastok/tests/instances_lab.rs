@@ -58,7 +58,7 @@ graph instances : App {
   operator idle_scope {
     input in: string
     output stopped: string
-    lifetime = { kind = idle ; after = duration("1s") }
+    lifetime = { kind = idle ; max = duration("1s") }
     on in { }
     on stop { stopped = "idle" }
   }
@@ -66,7 +66,7 @@ graph instances : App {
   operator fixed_scope {
     input in: string
     output stopped: string
-    lifetime = { kind = fixed ; after = duration("1s") }
+    lifetime = { kind = age ; max = duration("1s") }
     on in { }
     on stop { stopped = "fixed" }
   }
@@ -75,7 +75,7 @@ graph instances : App {
     input in: string
     output started: string
     output stopped: string
-    lifetime = { kind = single_pass }
+    lifetime = { kind = once }
     on start { started = "one" }
     on in { }
     on stop { stopped = "one" }
@@ -85,7 +85,7 @@ graph instances : App {
     input in: string
     output started: string
     output stopped: string
-    lifetime = { kind = tumbling ; every = duration("1s") }
+    lifetime = { kind = slot ; max = duration("1s") }
     on start { started = "window" }
     on in { }
     on stop { stopped = "window" }
@@ -94,7 +94,7 @@ graph instances : App {
   graph closing_parent {
     input in: string
     output stopped: string
-    lifetime = { kind = fixed ; after = duration("1s") }
+    lifetime = { kind = age ; max = duration("1s") }
 
     operator child {
       input in: string

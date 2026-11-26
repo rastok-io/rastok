@@ -35,7 +35,7 @@ graph sim03 : App {
     input in: struct { order_id: string; payment_id: string; amount: number; attempt: int }
     output out: variant
     instance = { key = data.order_id }
-    lifetime = { kind = idle; after = duration("30m") }
+    lifetime = { kind = idle; max = duration("30m") }
     Loop.fuel = 3
     Loop.delay = { kind = fixed; after = duration("5s") }
 

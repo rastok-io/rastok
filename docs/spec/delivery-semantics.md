@@ -340,7 +340,7 @@ queue by the same fold that rebuilds state.** Every dated obligation is
 derivable from (journal, state): an open call's REMAINING budget (its
 creation `t` annotation + `timeout`), a buffered join half's `within` deadline
 (its buffering annotation + the window), a live instance's lifetime (last
-admission + `idle`, creator + `fixed`, or epoch-aligned tumbling
+admission + `idle`, creator + `age`, or epoch-aligned slot
 arithmetic), and a Loop's produced/consumed command fold plus pending delayed
 re-entry.
 At restart each obligation is rescheduled for its remainder ; obligations

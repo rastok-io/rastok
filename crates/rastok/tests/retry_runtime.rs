@@ -383,7 +383,7 @@ fn real_timeout_retains_its_original_backoff_and_queue_time() {
 fn closing_in_backoff_does_not_publish_a_held_failure() {
     for lifetime_ms in [50, 100] {
         let (plan, hash) = program(&format!(
-            "lifetime = {{ kind = fixed; after = duration(\"{lifetime_ms}ms\") }} closing = {{ drain_for = duration(\"100ms\"); settle_for = duration(\"100ms\") }}",
+            "lifetime = {{ kind = age; max = duration(\"{lifetime_ms}ms\") }} closing = {{ drain_for = duration(\"100ms\"); settle_for = duration(\"100ms\") }}",
         ));
         let mut execution = Execution::new_program(
             &plan,
@@ -430,7 +430,7 @@ fn closing_in_backoff_does_not_publish_a_held_failure() {
 
 #[test]
 fn closing_drains_an_unopened_request_once_without_creating_a_retry_operation() {
-    for lifetime in ["persistent", "single_pass"] {
+    for lifetime in ["persistent", "once"] {
         let source = format!(
             r#"
 graph app : App {{
@@ -573,7 +573,7 @@ graph app : App {{
 #[test]
 fn single_pass_drain_never_transfers_an_operation_into_the_successor_generation() {
     let (plan, hash) = program(
-        "lifetime = { kind = single_pass } closing = { drain_for = duration(\"2s\"); settle_for = duration(\"1s\") }",
+        "lifetime = { kind = once } closing = { drain_for = duration(\"2s\"); settle_for = duration(\"1s\") }",
     );
     let mut execution = Execution::new_program(
         &plan,
@@ -1547,7 +1547,7 @@ graph app : App {
   operator accumulator {
     input in: string
     output out: string
-    lifetime = { kind = fixed; after = duration("1ms") }
+    lifetime = { kind = age; max = duration("1ms") }
     on in { nothing }
     on stop { out = "closed" }
   }

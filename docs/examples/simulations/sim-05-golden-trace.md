@@ -36,7 +36,7 @@ graph sim05 : App {
 
   operator count {
     instance = { key = meta.ext.user_id }
-    lifetime = { kind = idle; after = duration("2h") }
+    lifetime = { kind = idle; max = duration("2h") }
 
     input in : struct { }
     var n : int = 0

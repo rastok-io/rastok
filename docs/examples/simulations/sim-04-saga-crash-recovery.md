@@ -30,7 +30,7 @@ graph sim04 : App {
 
   graph book_trip : Saga {
     instance = { key = meta.ext.booking_id }
-    lifetime = { kind = idle; after = duration("1h") }
+    lifetime = { kind = idle; max = duration("1h") }
 
     Saga.timeout = duration("10m")
 

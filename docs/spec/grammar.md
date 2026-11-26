@@ -129,7 +129,7 @@ graph teams_gateway : App {          // the DEPLOYMENT ENTRY POINT — exactly o
 
   graph sessions {                   // a graph DECLARES → it IS a composite Node
     instance = { key = meta.app.session_key }
-    lifetime  = { kind = idle ; after = duration("2h") }
+    lifetime  = { kind = idle ; max = duration("2h") }
     closing   = { drain_for = duration("30s") ; settle_for = duration("5s") }
     connector codex : Process { mode = service ; command = "codex" ; args = ["app-server"]
                                 codec = jsonl
@@ -348,7 +348,7 @@ controls system shutdown.
 ```rastok
 graph sessions {
   instance = { key = meta.app.session_key }
-  lifetime  = { kind = idle ; after = duration("2h") }
+  lifetime  = { kind = idle ; max = duration("2h") }
   closing   = { drain_for = duration("30s") ; settle_for = duration("5s") }
 
   // Per-session immutable context derives from the selected local key.
@@ -567,7 +567,7 @@ operator session_counter {
 
   lifetime = {
     kind = idle
-    after = duration("2h")
+    max = duration("2h")
   }
 
   closing = {
@@ -606,13 +606,15 @@ persistent. The admitted lifetime sheet is:
 
 ```rastok
 lifetime = { kind = persistent }
-lifetime = { kind = idle       ; after = duration("2h") }
-lifetime = { kind = fixed      ; after = duration("30s") }
-lifetime = { kind = single_pass }
-lifetime = { kind = tumbling   ; every = duration("5m") }
+lifetime = { kind = idle       ; max = duration("2h") }
+lifetime = { kind = age        ; max = duration("30s") }
+lifetime = { kind = once }
+lifetime = { kind = slot       ; max = duration("5m") }
 ```
 
-Every row above produces a validated executable plan. Sliding and event-time
+`max` is a positive plan-constant duration. It bounds silence for `idle`, age
+for `age`, or the length of the epoch-aligned slot for `slot`; `persistent`
+and `once` take no duration. Every row above produces a validated executable plan. Sliding and event-time
 windowing remain named deferrals rather than partial lifetime spellings.
 
 The Closing sheet is one closed composite:
@@ -631,7 +633,7 @@ sheet; elsewhere it is optional. Bare `stop` in a handler closes that current
 owner generation after the handler transaction commits. A target operand and
 `stop` inside `on stop` both refuse.
 
-`instance`, `lifetime`, `closing`, `kind`, `key`, `after`, `every`,
+`instance`, `lifetime`, `closing`, `kind`, `key`, `max`,
 `drain_for`, and `settle_for` are contract
 attribute/field names, not structural keywords. The parser sees the ordinary
 `attribute = value` production; the checker judges the closed common Node
@@ -1228,7 +1230,7 @@ does not claim implementation or release status.
 | `Sql` | possible future Executor form or Operator engine (SQL guest over `array<struct>`) | planned guest |
 | Reducer pattern | ordinary Operator with `var`, optionally keyed | executable without an annotation |
 | Aggregator pattern | Reducer with `instance.key` | executable without an annotation |
-| Window pattern | stateful owner with a finite `lifetime` | processing-time profiles executable; sliding/event-time deferred |
+| Window pattern | stateful owner with a `slot` or `age` lifetime | processing-time profiles executable; sliding/event-time deferred |
 | Joiner pattern | Operator with an `on (a, b)` join handler | executable without an annotation |
 | Router pattern | closed/open Dispatch emitting to declared output ports | executable; `: Router` refuses |
 | Fanout pattern | atomic multi-emit statement `(a, b, c) = x` | executable; no category |
@@ -2065,7 +2067,7 @@ symbol of lookahead after the IDENT is consumed. The parser never needs to
 - **Separators are Scala-style, scoped by bracket.** Inside a **`{ }` block**
   (node body, composite attribute such as `instance`/`lifetime`, struct), a newline
   terminates each statement / attribute and **`;` is the optional same-line
-  separator** (`{ kind = idle ; after = duration("2h") }`). Inside **`( … )`** (compact
+  separator** (`{ kind = idle ; max = duration("2h") }`). Inside **`( … )`** (compact
   values and argument lists) items are separated by **`,`**
   — never `;`.
 - **The intrinsic expression grammar is Rastok's CEL-compatible core.** Every expression position —
