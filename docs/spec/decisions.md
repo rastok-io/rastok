@@ -38,7 +38,8 @@ and `every` receive the ordinary unknown-kind and unknown-field refusals of
 `E-INSTANCE`. `after` remains a scenario keyword and `every` a Timer
 attribute; only the lifetime sheet changes.
 
-**Rejected:** renaming the attribute itself to `stops` or `ends` (it still describes the owner's lifetime); a field named `duration` (`duration = duration("48h")`
+**Rejected:** renaming the attribute itself to `stops` or `ends` (Yoann keeps
+`lifetime`); a field named `duration` (`duration = duration("48h")`
 stutters); keeping `every` for the slot (one field everywhere); `message`
 for `once`; `window` for `slot`.
 
@@ -49,10 +50,11 @@ character string. Its canonical type tag (7), value representation, ordering
 and admissibility as a map or instance key do not change. Renaming only this
 type in a program preserves its semantic hash.
 
-`string` is reserved in a type declaration, not as a field name. `text`
-is an ordinary identifier in every position: an author can declare a type
-of that name, but the language provides no alias. An undeclared name gets
-the ordinary unknown-type diagnostic.
+`string` replaces `text` in `TYPE_KW`: a user declaration `type string = …`
+receives `E-NAME-RESERVED`, but a field may still be named `string`. A
+binding, port, field or user type may now be named `text`. No users depend
+on the old spelling, so there is no builtin alias or deprecation period.
+An undeclared `text` gets the ordinary unknown-type diagnostic.
 
 The Registry publishes the verbatim reader as `string!`. Its result is the
 same string literal, with the same whitespace rules and identity. `text!`
@@ -60,13 +62,21 @@ gets the ordinary unknown-frontend diagnostic.
 
 The four network Contracts (HttpClient, HttpServer, WebSocketClient and
 WebSocketServer) admit `bytes`, `json` and `string` as their codec words.
-Their identifiers remain at `@1`: this alpha corrects the Contract sheets
-in place. The effective word is part of the plan, so selecting the renamed
-codec changes a program's semantic hash. HTTP media types and WebSocket
-text/binary message framing are protocol vocabulary and do not change.
+Yoann keeps all four identifiers at `@1`, following D-2026-11-03-4: the
+public `@1` sheets carried a naming mistake, no deployed program depends on
+that spelling, and the alpha makes no compatibility promise. The sheets
+change in place; no `@2` is created. The effective word is part of the plan,
+so selecting the renamed codec changes a program's semantic hash. HTTP media
+types and WebSocket text/binary message framing do not change.
 
-**Rejected:** a second builtin spelling, dedicated migration diagnostics,
-and naming the type after its UTF-8 encoding.
+The rename itself leaves the package format at 1. Release 0.2.0-alpha will
+use format 2: its reader will reject a 0.1.x package before reading its
+Contracts, so the old and new `@1` sheets cannot be confused.
+
+**Rejected:** a second builtin spelling or a dedicated migration diagnostic
+when there are no users to protect; renaming the type but not the frontend
+or the codec (authors would still write `text` in two places); naming the
+type `utf8` after its encoding.
 
 ## D-2026-11-14-1: The expression bound is measured on the resolved tree
 
