@@ -114,6 +114,7 @@ graph app : App {
   input in: string
   output out: string
   instance = { key = data }
+  lifetime = { kind = persistent }
   connector first : Process { command = "unused"; codec = lines; behavior = deterministic }
   connector second : Process { command = "unused"; codec = lines; behavior = deterministic }
   in -> first -> out
@@ -762,6 +763,7 @@ graph app : App {
   input in: string
   output out: string
   instance = { key = data }
+  lifetime = { kind = persistent }
   connector first : WebSocketClient { url = "ws://example.test/first"; codec = string; handshake_timeout = duration("1s"); behavior = deterministic }
   connector second : WebSocketClient { url = "ws://example.test/second"; codec = string; handshake_timeout = duration("1s"); behavior = deterministic }
   in -> first -> out

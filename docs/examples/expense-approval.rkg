@@ -21,10 +21,13 @@ graph expense_approval : App {
     lifetime = { kind = idle; max = duration("48h") }
 
     on (request, decision) within duration("48h") match {
-      decision.data.approved => approval = request.data
-      _ => rejection = {
-        request_id = request.data.request_id
-        reason = decision.data.reason
+      decision.data.approved => {
+        approval = request.data
+        stop
+      }
+      _ => {
+        rejection = { request_id = request.data.request_id; reason = decision.data.reason }
+        stop
       }
     }
   }

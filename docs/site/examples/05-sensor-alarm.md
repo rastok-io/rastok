@@ -40,6 +40,11 @@ PASS sensors.virtual_day
 3 scenario(s), 0 failed
 ```
 
+Check also writes two `W-EMPTY-INSTANCE` warnings to stderr. A first
+reading can leave `hysteresis` unchanged, and `watchdog` keeps no state
+after consuming a pair. Both Operators intentionally keep the sensor
+instance for later messages; neither warning changes the trace.
+
 ## Read the program
 
 First follow the readings into the keyed stateful Operator: its two thresholds
@@ -106,10 +111,10 @@ rastok simulate examples/sensor-alarm.rkg --compare examples/traces/sensor-alarm
 
 ```text
 FAIL sensors.hysteresis
-     expect app.alarm where data.sensor == "pump-a" && data.state == "tripped"  (sensor-alarm.rkg:54)
+     expect app.alarm where data.sensor == "pump-a" && data.state == "tripped"  (sensor-alarm.rkg:56)
      nothing observed
      where data.sensor == "pump-a" && data.state == "tripped" is false for 0 of 0 deliveries; count 0, expected 1
-     expect app.alarm where data.state == "normal"  (sensor-alarm.rkg:60)
+     expect app.alarm where data.state == "normal"  (sensor-alarm.rkg:62)
      nothing observed
      where data.state == "normal" is false for 0 of 0 deliveries; count 0, expected 1
      golden divergence: record 3: emissions(23).len; expected 1; got 0; cause: TRANSACTION "hysteresis" · trigger "p:in" · cause_id absent

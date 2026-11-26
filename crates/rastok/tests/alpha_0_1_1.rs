@@ -646,14 +646,46 @@ fn r169_a_join_bound_without_an_instance_key_does_not_prove_pairing() {
     );
 }
 
+#[track_caller]
+fn simulate_join_with_only_birth_warning(file: &str, owner: &str, trigger: &str) -> Output {
+    let checked = cli(&["check", file]);
+    assert_status(&checked, 0);
+    assert!(stdout(&checked).starts_with("ok: "));
+    let warning = stderr(&checked);
+    assert!(
+        warning.starts_with("warning[W-EMPTY-INSTANCE]:"),
+        "{warning}"
+    );
+    assert!(
+        !warning.trim_end().contains("\n\n"),
+        "unexpected additional diagnostic:\n{warning}"
+    );
+    for field in [
+        format!("  = owner: {owner}"),
+        format!("  = trigger: {trigger}"),
+    ] {
+        assert!(warning.lines().any(|line| line == field), "{warning}");
+    }
+    let simulated = cli(&["simulate", file]);
+    assert_eq!(stderr(&simulated), warning);
+    simulated
+}
+
 #[test]
-fn r169_a_keyed_and_bounded_join_remains_accepted_without_a_warning() {
-    assert_scenarios_pass(
+fn r169_a_keyed_and_bounded_join_is_accepted_without_a_pairing_warning() {
+    let output = simulate_join_with_only_birth_warning(
         "R-169-join-keyed-and-bounded.rkg",
-        &[
-            "r169.second_call_inside_the_window",
-            "r169.second_call_after_the_window",
-        ],
+        "pair",
+        "(body, exit)",
+    );
+    assert_status(&output, 0);
+    assert_eq!(
+        stdout(&output),
+        concat!(
+            "PASS r169.second_call_inside_the_window\n",
+            "PASS r169.second_call_after_the_window\n",
+            "2 scenario(s), 0 failed\n",
+        )
     );
 }
 
@@ -912,19 +944,17 @@ fn r081_eof_does_not_wait_for_a_pending_deadline_alone() {
 #[test]
 fn r181_a_join_bound_alone_still_does_not_close_its_instance() {
     let file = "R-181-open-instance.rkg";
-    assert_check_passes(file);
-    let output = cli(&["simulate", file]);
+    let output = simulate_join_with_only_birth_warning(file, "decide", "(request, decision)");
     assert_status(&output, 1);
-    assert!(stderr(&output).is_empty(), "{output:?}");
     assert_eq!(
         stdout(&output),
         concat!(
             "FAIL r181.a_decided_request_leaves_its_instance_open\n",
-            "     expect app.closed == \"closed\"  (R-181-open-instance.rkg:70)\n",
+            "     expect app.closed == \"closed\"  (R-181-open-instance.rkg:71)\n",
             "     nothing observed\n",
             "     expected 1 matching delivery on app.closed, but observed 0\n",
             "FAIL r181.an_expired_request_leaves_its_instance_open\n",
-            "     expect app.closed == \"closed\"  (R-181-open-instance.rkg:77)\n",
+            "     expect app.closed == \"closed\"  (R-181-open-instance.rkg:78)\n",
             "     nothing observed\n",
             "     expected 1 matching delivery on app.closed, but observed 0\n",
             "2 scenario(s), 2 failed\n",

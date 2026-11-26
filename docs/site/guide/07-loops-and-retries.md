@@ -61,7 +61,7 @@ the previous one. See `docs/spec/loop.md` §§7–10.
 
 ## Repeat an operation with Retry
 
-The webhook uses `examples/webhook-to-partner.rkg`, lines 89–93:
+The webhook uses `examples/webhook-to-partner.rkg`, lines 91–95:
 
 ```rkg
 idempotent = true

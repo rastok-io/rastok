@@ -392,10 +392,13 @@ operator decide {
   lifetime = { kind = idle; max = duration("48h") }
 
   on (request, decision) within duration("48h") match {
-    decision.data.approved => approval = request.data
-    _ => rejection = {
-      request_id = request.data.request_id
-      reason = decision.data.reason
+    decision.data.approved => {
+      approval = request.data
+      stop
+    }
+    _ => {
+      rejection = { request_id = request.data.request_id; reason = decision.data.reason }
+      stop
     }
   }
 }
@@ -807,6 +810,7 @@ graph conversation : Loop {
   output out: Answer
   output err: union { LoopExpired { last_state: Request } }
   instance = { key = data.session_id }
+  lifetime = { kind = persistent }
   Loop.fuel = 4
 
   in -> model -> decide
@@ -932,6 +936,7 @@ Timer/Calendar sources are not executable yet; this is the intended shape:
 ```rastok
 operator stats {
   instance = { key = meta.app.session_id }
+  lifetime = { kind = persistent }
   input  tick : timestamp                // a Timer event's payload is the timestamp
   var count: int = 0
 
@@ -954,6 +959,7 @@ the Operator's order-id instance):
 ```rastok
 operator settle {
   instance = { key = meta.app.order_id }
+  lifetime = { kind = persistent }
 
   on (invoice, payment) {
     out = {
@@ -988,6 +994,7 @@ commits atomically — state delta + emissions + audit — at its end.
 ```rastok
 operator counter {
   instance = { key = meta.app.session_id }
+  lifetime = { kind = persistent }
   var count: int = 0
 
   on msg {
@@ -1047,6 +1054,7 @@ in that Operator's handlers and are serialized by its instance mailbox:
 ```rastok
 operator account {
   instance = { key = meta.app.account_id }
+  lifetime = { kind = persistent }
   var balance: long = 0
 
   on debit {
@@ -1088,6 +1096,7 @@ graph my_app : App {
 
 operator pricing {
   instance = { key = meta.app.tenant_id }
+  lifetime = { kind = persistent }
   val TIERS = { "free": 0, "pro": 99, "enterprise": 999 }   // Operator-level constant (a map: `:` keys)
   var subscribed_tier: string = "free"                   // private Node-instance state
 
@@ -2096,6 +2105,7 @@ envelopes — the `stats` Operator of §2.3 is the canonical shape:
 ```rastok
 operator stats {
   instance = { key = meta.app.session_id }
+  lifetime = { kind = persistent }
   input  tick : timestamp        // a timer event is just data on a port
   …                              // on tick { … } — an ordinary handler
 }

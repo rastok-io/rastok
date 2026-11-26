@@ -14,6 +14,7 @@ use rastok::deployment::{
 };
 use rastok::journal::{CallStatus, EgressRecord, Record};
 use rastok::lab;
+use rastok::node::{Lifecycle, Trigger};
 use rastok::plan::GraphVersion;
 use rastok::value::Value;
 
@@ -120,6 +121,41 @@ fn the_six_webhook_scenarios_are_deterministic_and_count_real_outbound_calls() {
             );
         }
     }
+    let duplicate = first
+        .iter()
+        .find(|s| s.report.scenario == "duplicate")
+        .unwrap();
+    let delivery_lifecycle: Vec<_> = duplicate
+        .records
+        .iter()
+        .filter_map(|record| {
+            let Record::Transaction(tx) = record else {
+                return None;
+            };
+            if tx.owner_path.to_string() == "deliver"
+                && let Trigger::Lifecycle(event) = &tx.trigger
+            {
+                Some((*event, &tx.instance))
+            } else {
+                None
+            }
+        })
+        .collect();
+    let [
+        (Lifecycle::Start, original),
+        (Lifecycle::Close, closing),
+        (Lifecycle::Stop, closed),
+        (Lifecycle::Start, successor),
+    ] = delivery_lifecycle.as_slice()
+    else {
+        panic!(
+            "five idle minutes retire deliver before the event id returns: {delivery_lifecycle:?}"
+        );
+    };
+    assert_eq!(original, closing);
+    assert_eq!(original, closed);
+    assert_eq!(original.address(), successor.address());
+    assert_eq!(successor.generation(), original.generation() + 1);
     for index in [1, 2, 5] {
         let calls: Vec<_> = first[index]
             .records

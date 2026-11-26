@@ -37,11 +37,13 @@ graph instances : App {
     input in: struct { tenant: string, user: int }
     output out: int
     instance = { key = data.tenant }
+    lifetime = { kind = persistent }
 
     operator counter {
       input in: struct { tenant: string, user: int }
       output out: int
       instance = { key = data.user }
+      lifetime = { kind = persistent }
       var visits: int = 0
       on in { visits = visits + 1 ; out = visits }
     }
@@ -192,6 +194,7 @@ graph joined : App {
 
   operator pair {
     instance = { key = data }
+    lifetime = { kind = persistent }
     input left: int
     input right: int
     output out: int
@@ -431,6 +434,7 @@ graph invalid : App {{
     input in: struct {{ tenant: string }}
     output out: struct {{ tenant: string }}
     instance = {{ key = {key} }}
+    lifetime = {{ kind = persistent }}
     on in {{ out = . }}
   }}
   in -> relay -> out

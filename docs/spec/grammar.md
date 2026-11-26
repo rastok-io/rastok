@@ -595,14 +595,15 @@ operator user_workspace_quota {
       workspace = meta.app.workspace_id
     }
   }
+  lifetime = { kind = persistent }
 
   var quota: int = 0
   on msg { quota = quota + data.cost }
 }
 ```
 
-No `instance.key` means one singleton Node instance. No `lifetime` means
-persistent. The admitted lifetime sheet is:
+No `instance.key` means one singleton Node instance, persistent if its
+`lifetime` is omitted. A keyed Node must declare one of these lifetimes:
 
 ```rastok
 lifetime = { kind = persistent }

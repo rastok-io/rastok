@@ -199,19 +199,7 @@ fn locate(
         Dispatch::Linear(_) => None,
         Dispatch::ClosedMatch { arms, .. } => {
             for arm in arms {
-                let source = source_arms
-                    .iter()
-                    .find(|source| match &source.selector {
-                        syntax::MatchSelector::Cases(cases) => {
-                            cases.iter().any(|case| arm.cases.contains(&case.text))
-                        }
-                        _ => false,
-                    })
-                    .or_else(|| {
-                        source_arms.iter().find(|source| {
-                            matches!(source.selector, syntax::MatchSelector::Fallback(_))
-                        })
-                    })?;
+                let source = syntax::source_closed_arm(source_arms, &arm.cases)?;
                 if let Some(span) =
                     locate(&arm.dispatch, &source.dispatch, source.span, wanted, cursor)
                 {

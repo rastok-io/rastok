@@ -61,6 +61,8 @@ graph webhook_to_partner : App {
     output done: Delivered
     output failed: Failure
     instance = { key = data.event_id }
+    lifetime = { kind = idle; max = duration("5m") }
+    closing = { drain_for = duration("1s"); settle_for = duration("1s") }
 
     operator request {
       input in: Webhook

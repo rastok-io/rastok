@@ -35,6 +35,7 @@ graph agent_retry : App + Loop {
   output failed: RetryFailure
 
   instance = { key = data.tenant }
+  lifetime = { kind = persistent }
   Loop.fuel = 2
   Loop.terminal = [done, failed]
   Loop.expired = failed

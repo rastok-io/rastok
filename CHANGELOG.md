@@ -29,6 +29,18 @@ carry their own number. Every changelog entry states them.
 
 There is no builtin alias. Authors may declare `type text = string` in their own unit.
 
+A Graph, Operator or Connector with an instance key must now declare its
+lifetime (`E-LIFETIME-REQUIRED`). Writing `lifetime = { kind = persistent }`
+preserves the previous behavior and semantic hash. Without a key, omission
+still means a persistent singleton. Check also reports `W-EMPTY-INSTANCE`
+when a keyed Operator can finish its first reaction without writing state or
+stopping. The warning does not close an instance or change its plan.
+
+Two examples change their plans: expense approval closes a request as soon
+as it is decided, and the webhook releases its delivery instance after five
+idle minutes. Five webhook reference traces change; a rejected payload
+never starts delivery. See the [identity inventory](docs/architecture/language-0.2-identity.md#gate-2-an-authored-lifetime-for-each-keyed-owner).
+
 `rastok connectors --json` now reports `string`, `string_list` and `string_map` in `domain.kind` instead of `text`, `text_list` and `text_map`, respectively.
 
 Rust hosts that inspect individual port deliveries call

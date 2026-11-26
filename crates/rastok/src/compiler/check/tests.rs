@@ -2986,10 +2986,14 @@ fn repeated_attributes_and_port_declarations_are_refused() {
 }
 
 #[test]
-fn key_and_lifetime_are_orthogonal_in_all_four_combinations() {
+fn keyed_and_singleton_owners_can_be_persistent_or_idle() {
     let policies = [
         ("", false, "persistent"),
-        ("instance = { key = data }", true, "persistent"),
+        (
+            "instance = { key = data }\n    lifetime = { kind = persistent }",
+            true,
+            "persistent",
+        ),
         (
             "lifetime = { kind = idle ; max = duration(\"30s\") }",
             false,
@@ -3047,6 +3051,7 @@ graph g : App {
   input in: string
   output out: string
   instance = { key = data }
+  lifetime = { kind = persistent }
 
   connector shell : Process {
 instance = { key = data }
@@ -3179,6 +3184,7 @@ input a: struct { tenant: string, amount: int }
 input b: struct { tenant: string, note: string }
 output out: string
 instance = { key = data.tenant }
+lifetime = { kind = persistent }
 on a { out = data.tenant }
 on b { out = data.tenant }
   }
@@ -3206,6 +3212,7 @@ graph g : App {
 input in: string
 output out: string
 instance = { key = { request = meta.sys.id ; tenant = data } }
+lifetime = { kind = persistent }
 on in { out = . }
   }
   in -> relay -> out
@@ -3244,7 +3251,10 @@ fn instance_sheets_refuse_malformed_values_before_lowering() {
             "closing = { drain_for = duration(\"1s\") ; settle_for = duration(\"1s\") ; magic = 1 }",
             "has no `magic` field",
         ),
-        ("instance = { key = data }", "canonical scalar/enum leaves"),
+        (
+            "instance = { key = data }\n    lifetime = { kind = persistent }",
+            "canonical scalar/enum leaves",
+        ),
     ];
     for (attribute, expected) in cases {
         let source = format!(

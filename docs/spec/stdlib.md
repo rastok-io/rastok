@@ -743,6 +743,7 @@ the removed `node::Type` axis or masquerade as an Extension.
 ```rastok
 operator total {
   instance = { key = meta.app.account_id }
+  lifetime = { kind = persistent }
   var amount: decimal(18, 2) = 0
 
   on in {

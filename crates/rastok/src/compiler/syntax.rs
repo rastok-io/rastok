@@ -458,6 +458,23 @@ pub struct MatchArm {
     pub span: Span,
 }
 
+/// Map a canonical closed arm back to its written cases, or the author's
+/// fallback when checking expanded `_` into the remaining case set.
+pub(super) fn source_closed_arm<'a>(
+    arms: &'a [MatchArm],
+    cases: &[String],
+) -> Option<&'a MatchArm> {
+    arms.iter()
+        .find(|arm| {
+            matches!(&arm.selector, MatchSelector::Cases(names)
+        if names.iter().any(|name| cases.contains(&name.text)))
+        })
+        .or_else(|| {
+            arms.iter()
+                .find(|arm| matches!(arm.selector, MatchSelector::Fallback(_)))
+        })
+}
+
 /// Source selector of one match arm.
 #[derive(Debug, Clone, PartialEq)]
 pub enum MatchSelector {

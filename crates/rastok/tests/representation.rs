@@ -136,6 +136,7 @@ graph g : App {
     input in: string
     output out: int
     instance = { key = data }
+    lifetime = { kind = persistent }
     operator count {
       input in: string
       output out: int

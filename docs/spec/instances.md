@@ -10,7 +10,8 @@
 Rastok separates three concerns:
 
 1. **addressing** — an optional key selects a logical Node instance;
-2. **time** — an optional lifetime determines when that instance closes;
+2. **time** — the lifetime determines when that instance closes; it must be
+   written when there is a key;
 3. **scope** — lexical containment determines which immutable names are in
    scope, while mutable application state remains owned by one Executor.
 
@@ -26,6 +27,7 @@ operator counter {
   instance = {
     key = meta.app.customer_id
   }
+  lifetime = { kind = persistent }
 
   var count: long = 0
 
@@ -62,7 +64,8 @@ graph conversations {
 Their absence has one meaning each:
 
 - no `instance` means one singleton instance in the enclosing scope;
-- no `lifetime` means that instance is persistent;
+- without a key, omitting `lifetime` means the singleton is persistent;
+  an owner with a key must declare its lifetime;
 - no `closing` means no drain/cancel/settlement budget is invented. Every
   finite owner whose subtree contains a `Process` must declare it; an owner
   without such calls may omit it and closes at natural quiescence. A persistent
@@ -229,6 +232,7 @@ it:
 ```rastok
 graph workspace {
   instance = { key = meta.app.workspace_id }
+  lifetime = { kind = persistent }
   val cwd = "/workspace/" + instance.key
   ...
 }
@@ -282,6 +286,7 @@ val WORK_ROOT = env("WORK_ROOT")
 
 graph sessions {
   instance = { key = meta.app.session_id }
+  lifetime = { kind = persistent }
   val workdir = WORK_ROOT + "/" + instance.key
 
   connector worker : Process {
@@ -318,6 +323,7 @@ one of its handlers and its Dispatch:
 ```rastok
 operator account {
   instance = { key = meta.app.account_id }
+  lifetime = { kind = persistent }
   var balance: long = 0
 
   on debit {
@@ -360,9 +366,9 @@ Key and lifetime are orthogonal:
 | `instance.key` | `lifetime` | Meaning |
 |---|---|---|
 | absent | absent | persistent singleton |
-| present | absent | persistent instances by key |
+| present | absent | refused at check: `E-LIFETIME-REQUIRED` |
 | absent | present | temporal singleton/window within the enclosing Graph address |
-| present | present | keyed sessions/windows |
+| present | present | one instance per key, with the declared lifetime |
 
 The lifetime profiles use the common composite-attribute form:
 
@@ -374,8 +380,9 @@ lifetime = { kind = once }
 lifetime = { kind = slot       ; max = duration("5m") }
 ```
 
-Omission is canonically equivalent to `kind = persistent`; lowering removes
-the spelling difference before semantic identity.
+Without a key, omission is canonically equivalent to `kind = persistent`.
+For a keyed owner previously using the implicit persistent policy, declaring
+`lifetime = { kind = persistent }` preserves its semantic hash.
 
 The table is the closed executable R4 vocabulary, not merely a transport
 registry. Graph and Node owners execute all five profiles. Sliding and
@@ -469,6 +476,20 @@ transaction commits. There is no `stop <partition>` form. Stopping a Graph
 is requested by its lifecycle/Extension controller and also requests closure
 of every live descendant instance created in that Graph generation; children
 finish before the parent's `l:stop`.
+
+For a keyed Operator whose lifetime is not `once`, the checker looks for a
+first delivery that leaves the instance open without retaining anything. A `var` has
+its plan-constant initial value at birth, or an unknown value otherwise.
+Guards on those known values, literals and unit constants select an arm;
+guards that read the message, time, key, per-instance bindings or unknown
+state admit either outcome. The same rule applies to a consuming single-port
+`where`: a rejection leaf is reachable only if the filter is not known
+to be true at birth. A join holds its candidates, so only its firing is tested.
+If a reachable leaf neither writes a `var` nor executes `stop`, the first
+such leaf in source order gets `W-EMPTY-INSTANCE`, once per trigger. Even
+writing the original value counts. An `on start` that can write state or
+stop exempts the Operator; `on stop` is never a birth trigger. The warning
+does not close an instance or change admission.
 
 Parent/child lifecycle is not shared memory. Each child `l:start` opens a
 runtime lifecycle obligation toward its parent generation by carrying that

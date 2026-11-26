@@ -18,6 +18,7 @@ graph dialogues : App {
     output invalid: string
     output exit: ProcessExit
     instance = { key = data.tenant }
+    lifetime = { kind = persistent }
 
     operator request {
       input in: Turn
