@@ -48,7 +48,7 @@ for conversion examples and fault behavior.
 |---|---|---|
 | `bool` | No parameter | `true` or `false` |
 | `null` | No parameter | The null value |
-| `text` | No parameter | Unicode text |
+| `string` | No parameter | Unicode text |
 | `bytes` | Variable length | Opaque bytes |
 | `bytes(n)` | Logical model only; not a source declaration in this version | Exactly `n` bytes, `1 <= n <= 2147483647` |
 | `uuid` | No parameter | Exactly 16 network-order bytes |
@@ -90,28 +90,28 @@ logical instant.
 
 | Form | Meaning | Constraints |
 |---|---|---|
-| `struct { name: text, count: int }` | Named fields | Closed, unique fields; declaration order is not type identity |
+| `struct { name: string, count: int }` | Named fields | Closed, unique fields; declaration order is not type identity |
 | `array<T>` | Ordered homogeneous sequence | Variable length |
 | `array<T,N>` | Fixed sequence in the logical model only | Exactly `N` elements, including `N = 0`; source declarations refuse this form with `E-PARSE-DEFERRED` |
 | `map<K,V>` | Homogeneous keyed collection | Canonical, non-null scalar or enum keys |
 | `enum { ready, done }` | Named unit cases | Write `ready` or `done` where this enum is expected, including a typed list element or opposite an enum operand of `==` or `!=`; a conflicting visible binding refuses |
 | `T?` | `T` or null | Absence and null are distinct at a boundary |
 | `A \| B` | Structural union | Branches must be pairwise disjoint; exactly one branch matches |
-| `union { Ok { value: text }, Refused }` | Tagged union | Named cases with closed payloads; the case remains part of the value |
+| `union { Ok { value: string }, Refused }` | Tagged union | Named cases with closed payloads; the case remains part of the value |
 | `variant` | Self-describing value tree | Narrow with `is` or `as` before typed member or index access |
 
 An optional enum `E?` resolves bare symbols wherever enum `E` does, including
 collection values and Lab assertions; a union with several non-null branches
 does not select an enum for a bare symbol.
 
-In the logical model, map keys admit booleans, fixed-width integers, text,
+In the logical model, map keys admit booleans, fixed-width integers, strings,
 media types, bytes, decimals, dates, times, timestamps, durations, UUIDs and enum symbols.
 Floats, `number`, null, intervals, dynamic values and composite keys refuse.
 Instance keys additionally admit closed structs of valid key leaves.
 
-Source map literals accept only text keys: `{ "id": "a" }` is a map,
-while `{ 1: "a" }` is refused. A non-text key type can still be declared,
-for example `map<int, text>`, but only its empty literal `{:}` can be
+Source map literals accept only string keys: `{ "id": "a" }` is a map,
+while `{ 1: "a" }` is refused. A non-string key type can still be declared,
+for example `map<int, string>`, but only its empty literal `{:}` can be
 written in this version. Fixed-length bytes and arrays are likewise
 represented by the logical model without a source type-parameter syntax.
 
@@ -138,11 +138,11 @@ and import design still to be discussed.
 | `decimal("12.30")` | `number` carrying an exact decimal | A declared decimal target checks precision and rescales exactly |
 | `duration("2h30m")` | `duration` | Signed duration; units include `h`, `m`, `s`, `ms`, `us`, `ns` |
 | `{ room = "kitchen", celsius = 21 }` | Declared `struct` | Braced field assignments, `name = value`, checked against the struct type expected where the literal appears |
-| `[]`, `{:}` | Empty array, empty map | Use the expected type; without one, `array<variant>` and `map<text,variant>`; `{}` is an empty struct, not a map |
+| `[]`, `{:}` | Empty array, empty map | Use the expected type; without one, `array<variant>` and `map<string,variant>`; `{}` is an empty struct, not a map |
 | `timestamp("2026-10-30T12:00:00Z")` | `timestamp` | Parsed civil instant |
 | `media_type("application/json")` | `media_type` | Parses and canonicalizes a concrete media type |
 | `json! { "count": 42 }` | `variant` | Also accepts scalar JSON; duplicate keys refuse; numbers stay exact |
-| `text! { message }` | `text` | Verbatim reader |
+| `text! { message }` | `string` | Verbatim reader |
 | `base64! { SGk= }` | `bytes` | Standard base64, padding required; ASCII whitespace ignored |
 | `asset("fixtures/sample.pdf")` | `bytes` | Bytes read at build time and embedded in the plan |
 
@@ -150,34 +150,34 @@ Tagged frontends occupy a complete value position. Bind their result before
 using it inside a larger expression. See [Expressions and dispatch](expressions.md).
 
 Without an expected type, `val members = []` infers `array<variant>` and
-`val counts = {:}` infers `map<text,variant>`. The same rule applies to
+`val counts = {:}` infers `map<string,variant>`. The same rule applies to
 `{ items = [] }`. A destination requiring more precise elements refuses
 such a binding with `E-PORT-TYPE`; annotate the declaration instead:
-`val members: array<text> = []` or `var counts: map<text, int> = {:}`.
-With elements, `val members = ["alice"]` infers `array<text>`; mixed
+`val members: array<string> = []` or `var counts: map<string, int> = {:}`.
+With elements, `val members = ["alice"]` infers `array<string>`; mixed
 elements such as `[1, "a"]` infer `array<variant>`. The type belongs on
-the declaration: there is no `array<text> []` value prefix.
+the declaration: there is no `array<string> []` value prefix.
 
 A typed list checks each element against its declared element type, as a
-typed map does for its values. With `data: text`, write
-`val names: array<text?> = [null, data]`. Without that expected type,
+typed map does for its values. With `data: string`, write
+`val names: array<string?> = [null, data]`. Without that expected type,
 `[null, "a"]` still infers `array<variant>`.
 
-An optional map keeps the same value context: for `map<text,int?>?`,
+An optional map keeps the same value context: for `map<string,int?>?`,
 `{ "a": null, "b": 1 }` constructs the optional values before the optional map.
 Likewise, an enum symbol resolves inside an optional collection: with
 `Status = enum { Pending, Done }`, write `[Pending]` for `array<Status>?`
-or `{ "x": Done }` for `map<text,Status>?`. A union with several non-null
+or `{ "x": Done }` for `map<string,Status>?`. A union with several non-null
 branches does not choose a collection branch for a bare symbol.
 
 ## JSON request values
 
 A JSON-encoding Connector input refuses a known producer type containing
 `bytes`, `duration`, `timestamp`, `date`, `time`, `timestamp_ntz`, `interval`,
-`uuid`, a map with non-text keys, or a tagged union, at any depth.
+`uuid`, a map with non-string keys, or a tagged union, at any depth.
 `E-TYPE-INVALID` names the input and the first offending field. Convert the
 value explicitly before sending it. Enum symbols, exact decimals, finite
-floats, optional fields and maps with text keys have JSON forms.
+floats, optional fields and maps with string keys have JSON forms.
 
 A `variant` producer passes this static check; a JSON value can be forwarded
 directly to another JSON Connector. Its value remains subject to the runtime
@@ -209,12 +209,12 @@ not become type identity.
 
 | Source or direction | Projection or refusal |
 |---|---|
-| `null`, `boolean`, `string`, `number` | `null`, `bool`, `text`, exact `number` |
+| `null`, `boolean`, `string`, `number` | `null`, `bool`, `string`, exact `number` |
 | Integer with inclusive bounds exactly matching a machine width | Corresponding signed or unsigned integer |
 | Integer range `0..10` | `LossyProjection`, rather than widening to a machine integer |
 | String enum; homogeneous array; equal `minItems` and `maxItems` | Enum; variable array; fixed array |
 | Required named properties and `additionalProperties: false` | Closed struct |
-| Schema-valued additional properties without named fields | `map<text,V>` |
+| Schema-valued additional properties without named fields | `map<string,V>` |
 | Null plus one type; disjoint `oneOf` | Optional; structural union |
 | Optional property without a fill policy; required key on a map | `LossyProjection` |
 | Boolean schema, `pattern`, conditional constraints, tuple prefixes | `UnsupportedSource` |
@@ -227,7 +227,7 @@ not become type identity.
 | Source or direction | Projection or refusal |
 |---|---|
 | Null, boolean, int, long, float, double, bytes, string | Matching logical scalar; integers retain 32/64-bit widths |
-| Fixed, record, array, string-keyed map, enum | Fixed bytes, closed struct, array, text map, enum |
+| Fixed, record, array, string-keyed map, enum | Fixed bytes, closed struct, array, string-keyed map, enum |
 | Decimal logical type | Decimal128, precision up to 38, `0 <= scale <= precision`; fixed storage must fit |
 | Date, time, timestamp and local-timestamp logical types | Matching date/time constructors, including zone-free timestamps |
 | Duration; UUID | `interval(month_day_millis_unsigned)`; `uuid` |
@@ -243,7 +243,7 @@ not become type identity.
 | Source or direction | Projection or refusal |
 |---|---|
 | Integers, floats, decimal128 | Width, sign, precision and signed scale preserved |
-| Binary, large binary, binary view; UTF-8 variants | Bytes; text |
+| Binary, large binary, binary view; UTF-8 variants | Bytes; string |
 | Fixed binary; list variants; fixed list | Fixed bytes; variable array; fixed array |
 | Date, time, timestamp, duration, interval | Unit and zone preserved |
 | Struct, nullable field, map | Closed struct, optional field, canonical-key map |
@@ -267,7 +267,7 @@ untouched. `--check` reports a missing or stale generated file without writing.
 | Integer format `int32` or `int64` | Corresponding signed width; unbounded integer gives `LossyProjection` |
 | Number, number format float/double | Exact `number`, binary32/binary64 |
 | String, uuid, date, date-time, binary/byte, media-type formats | Text, UUID, date, timestamp, bytes, media type |
-| Fully required closed object; pure additional-property map | Closed struct; `map<text,V>` |
+| Fully required closed object; pure additional-property map | Closed struct; `map<string,V>` |
 | Disjoint `oneOf` | Structural union |
 | Optional fields, open/mixed object or required map keys | `LossyProjection` |
 | Unknown format, discriminator, `readOnly` or `writeOnly` | `UnsupportedSource` |

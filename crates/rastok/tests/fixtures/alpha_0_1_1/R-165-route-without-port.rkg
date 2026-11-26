@@ -24,11 +24,11 @@
 //   and suggests `annunciator.storage`.
 
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   operator annunciator {
-    input storage: text
-    output out: text
+    input storage: string
+    output out: string
     on storage { out = data }
   }
   in -> annunciator

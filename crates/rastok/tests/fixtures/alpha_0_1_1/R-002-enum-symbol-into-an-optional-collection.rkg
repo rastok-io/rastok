@@ -22,7 +22,7 @@
 //   error[E-EXPR]: `Pending` is not a visible name  106:33  `expect app.field == { all = [Pending, Done] }`
 //   error[E-EXPR]: `Done` is not a visible name     107:24  `expect app.kept == [Done]`
 //   The 0.1.1-alpha candidates accept the same literals where the collection is not optional,
-//   `array<Status>` or `map<text,Status>`. With `type Status = text` and text values in place of
+//   `array<Status>` or `map<string,Status>`. With `type Status = string` and text values in place of
 //   the symbols, this program is accepted and its two scenarios pass.
 //
 // Expected after the fix:
@@ -35,50 +35,50 @@ type Status = enum { Pending, Done }
 type Row = struct { all: array<Status>? }
 graph app : App {
   input in: array<Status>?
-  input text: text
-  output seen: text
+  input text: string
+  output seen: string
   output list: array<Status>?
-  output dict: map<text,Status>?
+  output dict: map<string,Status>?
   output nested: array<array<Status?>>?
   output field: Row
   output kept: array<Status>?
   operator presence {
     input in: array<Status>?
-    output out: text
+    output out: string
     on in {
       out = data == null ? "unset" : "set"
     }
   }
   operator to_list {
-    input in: text
+    input in: string
     output out: array<Status>?
     on in {
       out = [Pending]
     }
   }
   operator to_map {
-    input in: text
-    output out: map<text,Status>?
+    input in: string
+    output out: map<string,Status>?
     on in {
       out = { "x": Done }
     }
   }
   operator to_nested {
-    input in: text
+    input in: string
     output out: array<array<Status?>>?
     on in {
       out = [[Pending, null], [Done]]
     }
   }
   operator to_field {
-    input in: text
+    input in: string
     output out: Row
     on in {
       out = { all = [Pending, Done] }
     }
   }
   operator to_cell {
-    input in: text
+    input in: string
     output out: array<Status>?
     var cell: array<Status>? = null
     on in {

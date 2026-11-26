@@ -1,5 +1,5 @@
 // A business field named tenant is deliberately not the instance key.
-type Entry = struct { account: text, tenant: text }
+type Entry = struct { account: string, tenant: string }
 
 graph accounts : App {
   input in: Entry

@@ -201,11 +201,11 @@ fn an_invocation_path_selects_the_real_file_before_open() {
         .expect("the fixture writes");
     let source = r#"
 graph dynamic_file : App {
-  input in: text
+  input in: string
 
   connector file : File {
     mode = read
-    path = data as text
+    path = data as string
   }
 
   in -> file

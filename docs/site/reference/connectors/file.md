@@ -14,7 +14,7 @@ and wire its ports; the excerpt alone is not an App.
 ```rkg
 connector read_file : File {
   mode = read
-  path = data as text
+  path = data as string
   max_read = "64KiB"
   timeout = duration("2s")
 }
@@ -65,7 +65,7 @@ Calls on one instance are serialized; [queue time counts toward `timeout`](../ex
 
 | Mode | Setting | Domain | Presence / default | Latest phase |
 |---|---|---|---|---|
-| read, replace | `path` | `text` | required | invocation |
+| read, replace | `path` | `string` | required | invocation |
 | read, replace | `idempotent` | `bool` | `true` | plan |
 | read, replace | `behavior` | `deterministic` | `deterministic` | plan |
 | read, replace | `timeout` | `duration` | optional | instance |

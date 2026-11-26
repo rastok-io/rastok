@@ -2178,7 +2178,7 @@ graph m0_probe : App {
   }
 
   operator shout {
-    input in: struct { text: text }
+    input in: struct { text: string }
     on in where data.text != "" {
       out = data.text
     }
@@ -2254,7 +2254,7 @@ graph m0_probe : App {
 
     #[test]
     fn annotated_schema_crosses_source_hir_v15_and_decode_exactly() {
-        let source = "type Classified = text @sensitive(level = restricted)\ngraph app : App { input in: Classified }\n";
+        let source = "type Classified = string @sensitive(level = restricted)\ngraph app : App { input in: Classified }\n";
         let registry = ContractCatalog::try_m0().expect("the standard catalogue holds");
         let source_id = SourceId::new(0);
         let mut bag = Bag::new();
@@ -2292,7 +2292,7 @@ graph m0_probe : App {
     fn a_forged_secret_policy_stays_fail_closed_before_mutation() {
         let registry = ContractCatalog::try_m0().expect("the standard catalogue holds");
         let source_id = SourceId::new(0);
-        let source = "graph app : App { input in: text @sensitive(level = restricted) }\n";
+        let source = "graph app : App { input in: string @sensitive(level = restricted) }\n";
         let mut bag = Bag::new();
         let tree = crate::compiler::parser::parse(source_id, source, &registry, &mut bag);
         let unit = crate::compiler::check::Unit {
@@ -2325,10 +2325,10 @@ graph m0_probe : App {
     fn v15_transports_val_var_and_let_annotations_at_their_own_schema_sites() {
         let source = r#"
 graph app : App {
-  input in: text
-  val label: text @sensitive(level = internal) = "demo"
+  input in: string
+  val label: string @sensitive(level = internal) = "demo"
   operator o {
-    var credential: text @sensitive(level = restricted) = "placeholder"
+    var credential: string @sensitive(level = restricted) = "placeholder"
     on in {
       val tokens: int @measure(id = output_tokens, unit = "token") = 1
       out = .
@@ -2365,7 +2365,7 @@ graph app : App {
         let registry = ContractCatalog::try_m0().expect("the standard catalogue holds");
         let source = |annotation: &str| {
             format!(
-                "graph app : App {{\n  operator o {{\n    input in: text{annotation}\n    on in {{ out = data }}\n  }}\n  in -> o -> out\n}}\n"
+                "graph app : App {{\n  operator o {{\n    input in: string{annotation}\n    on in {{ out = data }}\n  }}\n  in -> o -> out\n}}\n"
             )
         };
         let plain =
@@ -2399,7 +2399,7 @@ graph app : App {
     fn exact_data_policy_crosses_copy_projection_and_categorical_decode() {
         let source = r#"
 type Usage = struct {
-  prompt: text @sensitive(level = confidential)
+  prompt: string @sensitive(level = confidential)
   tokens: int @measure(id = input_tokens, unit = "token")
 }
 graph app : App {
@@ -2516,14 +2516,14 @@ graph app : App {
         let source = r#"
 type Input = struct {
   allow: bool @sensitive(level = restricted)
-  payload: text
+  payload: string
 }
 graph app : App {
   input in: Input
-  output out: text
+  output out: string
   operator gate {
     input in: Input
-    output out: text
+    output out: string
     on in where data.allow { out = data.payload }
   }
   in -> gate -> out
@@ -2555,12 +2555,12 @@ graph app : App {
     fn an_app_val_keeps_its_policy_inside_a_child_node() {
         let source = r#"
 graph app : App {
-  input in: text
-  output out: text
-  val label: text @sensitive(level = confidential) = "classified label"
+  input in: string
+  output out: string
+  val label: string @sensitive(level = confidential) = "classified label"
   operator relay {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     on in { out = label }
   }
   in -> relay -> out
@@ -2636,7 +2636,7 @@ graph app : App {
     #[test]
     fn derived_policy_does_not_masquerade_as_a_source_declaration() {
         let source = r#"
-type Classified = text @sensitive(level = confidential)
+type Classified = string @sensitive(level = confidential)
 graph app : App {
   input in: Classified
   operator relay { on in { out = data } }
@@ -2676,7 +2676,7 @@ graph app : App {
     #[test]
     fn sensitive_policy_executes_and_redacts() {
         let source = r#"
-type Classified = text @sensitive(level = confidential)
+type Classified = string @sensitive(level = confidential)
 graph app : App {
   input in: Classified
   operator relay { on in { out = data } }
@@ -2731,7 +2731,7 @@ graph app : App {
     #[test]
     fn personal_data_stays_fail_closed_until_a_privacy_profile_is_attested() {
         let compilation = compile(
-            &["graph app : App { input in: text @personal(identifier = true) }\n"],
+            &["graph app : App { input in: string @personal(identifier = true) }\n"],
             &ContractCatalog::try_m0().expect("the standard catalogue holds"),
         )
         .expect("personal-data policy crosses source and categorical validation");
@@ -2842,7 +2842,7 @@ graph app : App {
         assert!(unattested_journal.records().is_empty());
 
         let regulated = compile(
-            &["graph app : App { input in: text @personal(special = true, criminal = true) }\n"],
+            &["graph app : App { input in: string @personal(special = true, criminal = true) }\n"],
             &ContractCatalog::try_m0().expect("the standard catalogue holds"),
         )
         .expect("Article 9 and 10 flags compile together");
@@ -2900,7 +2900,7 @@ graph app : App {
         let disclosed = compile(
             &[r#"
 graph app : App {
-  input in: text @personal
+  input in: string @personal
   connector model : HttpClient {
     url = "https://example.test"
     method = "POST"
@@ -3025,7 +3025,7 @@ graph app : App {
         let registry = ContractCatalog::try_m0().expect("the standard catalogue holds");
         let plain = compile(&["graph app : App {}\n"], &registry).expect("the empty App compiles");
         let alias = compile(
-            &["type Secret = text @secret\ngraph app : App {}\n"],
+            &["type Secret = string @secret\ngraph app : App {}\n"],
             &registry,
         )
         .expect("an unused structural alias compiles");
@@ -3101,7 +3101,7 @@ graph app : App {
 // a comment that must not enter the identity
 graph m0_probe : App {
   operator shout {
-    input in: struct { text: text }
+    input in: struct { text: string }
     on in where data.text != "" {
       out = data.text
     }
@@ -3181,8 +3181,8 @@ graph m0_probe : App {
 
     #[test]
     fn boundary_ports_are_identity_material() {
-        let bare = "graph g : App {\n  operator o { input in: struct { anchor: text } on in where data.anchor == \"\" { out = . } }\n  in -> o -> out\n}\n";
-        let with_port = "graph g : App {\n  input feed: text\n  operator o { input in: struct { anchor: text } on in where data.anchor == \"\" { out = . } }\n  in -> o -> out\n}\n";
+        let bare = "graph g : App {\n  operator o { input in: struct { anchor: string } on in where data.anchor == \"\" { out = . } }\n  in -> o -> out\n}\n";
+        let with_port = "graph g : App {\n  input feed: string\n  operator o { input in: struct { anchor: string } on in where data.anchor == \"\" { out = . } }\n  in -> o -> out\n}\n";
         let bare_hash = compile(
             &[bare],
             &ContractCatalog::try_m0().expect("the standard catalogue holds"),
@@ -3210,8 +3210,8 @@ graph m0_probe : App {
 
     #[test]
     fn the_plan_and_the_hash_share_one_edge_order() {
-        let forward = "graph g : App {\n  operator a { input in: struct { anchor: text } on in where data.anchor == \"\" { out = . } }\n  operator b { on in { out = . } }\n  in -> a -> b -> out\n}\n";
-        let reordered = "graph g : App {\n  operator a { input in: struct { anchor: text } on in where data.anchor == \"\" { out = . } }\n  operator b { on in { out = . } }\n  b -> out\n  a -> b\n  in -> a\n}\n";
+        let forward = "graph g : App {\n  operator a { input in: struct { anchor: string } on in where data.anchor == \"\" { out = . } }\n  operator b { on in { out = . } }\n  in -> a -> b -> out\n}\n";
+        let reordered = "graph g : App {\n  operator a { input in: struct { anchor: string } on in where data.anchor == \"\" { out = . } }\n  operator b { on in { out = . } }\n  b -> out\n  a -> b\n  in -> a\n}\n";
         let one = compile(
             &[forward],
             &ContractCatalog::try_m0().expect("the standard catalogue holds"),
@@ -3251,7 +3251,7 @@ graph m0_probe : App {
         // Map literals: one canonical form for hash, plan, and eval.
         let with_map = |map: &str| {
             format!(
-                "graph g : App {{\n  operator o {{\n    input in: struct {{ anchor: text }}\n    on in where data.anchor == \"\" && size({map}) > 0 {{ out = . }}\n  }}\n  in -> o -> out\n}}\n"
+                "graph g : App {{\n  operator o {{\n    input in: struct {{ anchor: string }}\n    on in where data.anchor == \"\" && size({map}) > 0 {{ out = . }}\n  }}\n  in -> o -> out\n}}\n"
             )
         };
         let forward = compile(
@@ -3270,7 +3270,7 @@ graph m0_probe : App {
 
     #[test]
     fn inferred_ports_travel_in_the_plan() {
-        let source = "graph g : App {\n  input feed: text\n  output sink\n  operator o {\n    on event { result = . }\n  }\n  feed -> o.event\n  o.result -> sink\n}\n";
+        let source = "graph g : App {\n  input feed: string\n  output sink\n  operator o {\n    on event { result = . }\n  }\n  feed -> o.event\n  o.result -> sink\n}\n";
         let compilation = compile(
             &[source],
             &ContractCatalog::try_m0().expect("the standard catalogue holds"),

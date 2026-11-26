@@ -26,18 +26,18 @@
 // Expected after the fix:
 //   Both commands succeed.
 
-type Receipt = struct { reservation: text }
+type Receipt = struct { reservation: string }
 type Receipts = struct { count: int, flight: Receipt? }
 type Result = union {
-  Booked { id: text, confirmed: Receipts }
-  Stopped { id: text, reason: text }
+  Booked { id: string, confirmed: Receipts }
+  Stopped { id: string, reason: string }
 }
 graph app : App {
-  input in: text
+  input in: string
   output out: Result
   output flat: Receipts
   operator book {
-    input in: text
+    input in: string
     output out: Result
     output flat: Receipts
     on in {

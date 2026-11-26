@@ -1,6 +1,6 @@
 graph export : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   output err: union { TimeoutExpired {} }
 
   connector exporter : Process {
@@ -11,8 +11,8 @@ graph export : App {
   }
 
   operator relay {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     on in {
       out = data
     }

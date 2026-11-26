@@ -27,7 +27,7 @@ pub enum FrontendFraming {
 pub enum FrontendReader {
     /// Canonical JSON value reader; result type is `variant`.
     Json,
-    /// Verbatim UTF-8 text reader; result type is `text`.
+    /// Verbatim UTF-8 text reader; result type is `string`.
     Text,
     /// RFC 4648 decoder over a verbatim block; result type is `bytes`.
     Base64,

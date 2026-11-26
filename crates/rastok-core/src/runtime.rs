@@ -608,7 +608,7 @@ impl Mailboxes {
     }
 }
 
-/// Ordered per-port emissions of one transaction: text order fixes
+/// Ordered per-port emissions of one transaction: string order fixes
 /// the per-port emission indices the id recipe seals.
 #[derive(Debug, Default)]
 pub struct EmissionBuffer {

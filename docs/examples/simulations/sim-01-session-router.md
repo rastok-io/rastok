@@ -50,7 +50,7 @@ graph sim01 : App {
     instance = { key = meta.ext.user_id }
     lifetime = { kind = idle; after = duration("2h") }
 
-    input in : struct { kind: text, text: text }     // typed pin — grid row 1
+    input in : struct { kind: string, text: string }     // typed pin — grid row 1
     var quota : int = 100
 
     on in where data.kind == "message" && quota > 0 {

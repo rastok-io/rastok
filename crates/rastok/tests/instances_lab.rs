@@ -15,31 +15,31 @@ use std::num::NonZeroU32;
 
 const INSTANCE_LAB: &str = r#"
 graph instances : App {
-  input counted: struct { tenant: text, user: int }
-  input persistent: text
-  input idle: text
-  input fixed: text
-  input one_shot: text
-  input window: text
-  input cascade: text
+  input counted: struct { tenant: string, user: int }
+  input persistent: string
+  input idle: string
+  input fixed: string
+  input one_shot: string
+  input window: string
+  input cascade: string
 
   output count: int
-  output persistent_started: text
-  output idle_stopped: text
-  output fixed_stopped: text
-  output one_shot_started: text
-  output one_shot_stopped: text
-  output window_started: text
-  output window_stopped: text
-  output cascade_stopped: text
+  output persistent_started: string
+  output idle_stopped: string
+  output fixed_stopped: string
+  output one_shot_started: string
+  output one_shot_stopped: string
+  output window_started: string
+  output window_stopped: string
+  output cascade_stopped: string
 
   graph sessions {
-    input in: struct { tenant: text, user: int }
+    input in: struct { tenant: string, user: int }
     output out: int
     instance = { key = data.tenant }
 
     operator counter {
-      input in: struct { tenant: text, user: int }
+      input in: struct { tenant: string, user: int }
       output out: int
       instance = { key = data.user }
       var visits: int = 0
@@ -49,32 +49,32 @@ graph instances : App {
   }
 
   operator keep {
-    input in: text
-    output started: text
+    input in: string
+    output started: string
     on start { started = "persistent" }
     on in { }
   }
 
   operator idle_scope {
-    input in: text
-    output stopped: text
+    input in: string
+    output stopped: string
     lifetime = { kind = idle ; after = duration("1s") }
     on in { }
     on stop { stopped = "idle" }
   }
 
   operator fixed_scope {
-    input in: text
-    output stopped: text
+    input in: string
+    output stopped: string
     lifetime = { kind = fixed ; after = duration("1s") }
     on in { }
     on stop { stopped = "fixed" }
   }
 
   operator one {
-    input in: text
-    output started: text
-    output stopped: text
+    input in: string
+    output started: string
+    output stopped: string
     lifetime = { kind = single_pass }
     on start { started = "one" }
     on in { }
@@ -82,9 +82,9 @@ graph instances : App {
   }
 
   operator boxes {
-    input in: text
-    output started: text
-    output stopped: text
+    input in: string
+    output started: string
+    output stopped: string
     lifetime = { kind = tumbling ; every = duration("1s") }
     on start { started = "window" }
     on in { }
@@ -92,13 +92,13 @@ graph instances : App {
   }
 
   graph closing_parent {
-    input in: text
-    output stopped: text
+    input in: string
+    output stopped: string
     lifetime = { kind = fixed ; after = duration("1s") }
 
     operator child {
-      input in: text
-      output stopped: text
+      input in: string
+      output stopped: string
       on in { }
       on stop { stopped = "child" }
     }
@@ -425,11 +425,11 @@ fn invalid_and_missing_instance_key_paths_refuse_at_the_source_boundary() {
         let source = format!(
             r#"
 graph invalid : App {{
-  input in: struct {{ tenant: text }}
-  output out: struct {{ tenant: text }}
+  input in: struct {{ tenant: string }}
+  output out: struct {{ tenant: string }}
   operator relay {{
-    input in: struct {{ tenant: text }}
-    output out: struct {{ tenant: text }}
+    input in: struct {{ tenant: string }}
+    output out: struct {{ tenant: string }}
     instance = {{ key = {key} }}
     on in {{ out = . }}
   }}
@@ -545,7 +545,10 @@ fn only_a_key_and_a_bound_exempt_an_unpaired_call_join() {
         let source = if keyed {
             source
         } else {
-            source.replace("    instance = { key = meta.sys.parent_id as text }\n", "")
+            source.replace(
+                "    instance = { key = meta.sys.parent_id as string }\n",
+                "",
+            )
         };
         let compiled = compile(&[&source], &ContractCatalog::try_m0().unwrap()).unwrap();
         assert_eq!(
@@ -579,11 +582,11 @@ fn only_a_key_and_a_bound_exempt_an_unpaired_call_join() {
 fn a_file_read_pairs_its_frame_with_completed_only() {
     let source = r#"
 graph app : App {
-  input in: text
+  input in: string
   output out: bool
   connector read_file : File {
     mode = read
-    path = data as text
+    path = data as string
     max_read = "1KiB"
     timeout = duration("1s")
   }

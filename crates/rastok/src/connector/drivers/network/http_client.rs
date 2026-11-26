@@ -2095,9 +2095,9 @@ graph app : App {
     #[test]
     fn projected_responses_validate_the_entire_body_before_retaining_typed_samples() {
         let source = r#"
-type JsonObject = map<text, variant>
+type JsonObject = map<string, variant>
 type Usage = struct { input_tokens: uint, output_tokens: uint, total_tokens: uint, details: JsonObject? }
-type Response = struct { id: text, object: enum { response }, output: array<variant>, usage: Usage?, error: JsonObject? }
+type Response = struct { id: string, object: enum { response }, output: array<variant>, usage: Usage?, error: JsonObject? }
 graph app : App {
   connector model : HttpClient {
     url = "https://example.test/model"; codec = json; json_profile = projected

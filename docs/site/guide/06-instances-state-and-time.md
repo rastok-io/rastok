@@ -96,7 +96,7 @@ outcomes. The full sequence is in `docs/spec/instances.md` §7.1.
 operator watchdog {
   input probe: Sensor
   input heartbeat: Sensor
-  output out: text
+  output out: string
   output expired: MissedHeartbeat
   instance = { key = data.sensor }
   on (probe, heartbeat) within duration("5m") {

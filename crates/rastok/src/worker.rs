@@ -734,7 +734,7 @@ mod tests {
     fn idle_returns_with_an_open_call_but_run_waits_after_input_ends() {
         let compilation = crate::compiler::compile(
             &[r#"graph app : App {
-              input in: text
+              input in: string
               output exit: variant
               connector call : Process {
                 command = "cat"; codec = lines; behavior = deterministic

@@ -1,9 +1,9 @@
 graph gauge : App {
-  input feed : text
+  input feed : string
   output measure : int
 
   operator meter {
-    input evt : text
+    input evt : string
     output score : int
 
     on evt {

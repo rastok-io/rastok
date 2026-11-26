@@ -61,7 +61,7 @@ DataType = scalar
 
 Scalars include `null`, `bool`, signed and unsigned integers with an
 explicit width, floating-point values with an explicit width, exact
-`decimal(p,s)`, exact `number`, `text`, open canonical `media_type`, `bytes`
+`decimal(p,s)`, exact `number`, `string`, open canonical `media_type`, `bytes`
 and the logical families anchored on
 Arrow semantics (`date`, `time`, `timestamp`, `timestamp_ntz`,
 `duration`, `interval`, `uuid`). Fixed-size binary and fixed-size lists
@@ -81,11 +81,11 @@ The canonical scalar constructors and source aliases are exact:
 | `decimal(precision, scale)` | decimal128 only: `1 ≤ precision ≤ 38`, `-38 ≤ scale ≤ 38` | `decimal(p,s)` |
 | `number` | exact integer-or-decimal, never binary floating point | `number` |
 | `bytes(length?)` | absent = variable; fixed `1 ≤ length ≤ 2³¹-1` | `bytes`, `bytes(n)` |
-| `text`, `bool`, `null`, `uuid` | no parameter | same word |
-| `media_type` | one concrete RFC media type; wildcards are ranges and refuse | `media_type`; values use `media_type(text)` or a contextually typed literal |
+| `string`, `bool`, `null`, `uuid` | no parameter | same word |
+| `media_type` | one concrete RFC media type; wildcards are ranges and refuse | `media_type`; values use `media_type(string)` or a contextually typed literal |
 | `date(unit)` | `day | millisecond`; `date` defaults to `day` | `date`, `date(unit)` |
 | `time(unit)` | `second | millisecond | microsecond | nanosecond`; `time` defaults to `nanosecond` | `time`, `time(unit)` |
-| `timestamp(unit, zone)` | the four time units; `zone = utc | named(text)` | `timestamp`, `timestamp(unit, "zone")` |
+| `timestamp(unit, zone)` | the four time units; `zone = utc | named(string)` | `timestamp`, `timestamp(unit, "zone")` |
 | `timestamp_ntz(unit)` | the four time units; deliberately no zone | `timestamp_ntz`, `timestamp_ntz(unit)` |
 | `duration(unit)` | the four time units; default nanosecond | `duration`, `duration(unit)` |
 | `interval(unit)` | Arrow: `year_month | day_time | month_day_nano`; Avro: `month_day_millis_unsigned` | `interval(unit)` |
@@ -102,7 +102,7 @@ and `array<T,N>` belong to the logical model and schema projections, but
 their source declarations are deferred explicitly with `E-PARSE-DEFERRED`.
 There is no built-in bare `interval` type in this subset. This restriction
 does not apply to value constructors such as `duration("2s")`.
-Source map literals have text keys only; a declared map with another key
+Source map literals have string keys only; a declared map with another key
 type admits the empty literal `{:}`, but no nonempty literal spelling yet.
 
 `timestamp` with no arguments is `timestamp(nanosecond, utc)`. A named
@@ -137,7 +137,7 @@ The materialized carriers are consequently smaller than the type algebra:
   An interval keeps its month/day/nanosecond components. Unit, timezone and
   external physical width remain type parameters (D-2026-10-23-2);
 - UUID carries exactly 16 network-order bytes;
-- `map<text,V>` uses the unique text-keyed form; other admitted key types use
+- `map<string,V>` uses the unique string-keyed form; other admitted key types use
   canonical tagged key values. Two canonically equal keys refuse;
 - enum symbols and both union discriminants remain in the value because they
   select semantic data, not merely a schema constraint.
@@ -185,7 +185,7 @@ it does not make unrelated fields dynamically typed.
   expectation values and mock outputs follow the same rule. An expected
   `E?` resolves bare symbols exactly as enum `E` does; a union with several
   non-null branches supplies no enum-symbol context. A literal written to
-  `array<E>?` or `map<text,E>?` retains the element or value context `E`,
+  `array<E>?` or `map<string,E>?` retains the element or value context `E`,
   including nested collections and optional elements. The symbol
   introduces no binding and is not an expression name elsewhere. If a
   visible binding has the same spelling as a symbol of the expected enum,
@@ -213,8 +213,8 @@ duplicates and wildcards refuse, and parameter values retain their semantic
 case. The standard library publishes a completion catalogue only. A vendor
 value such as `application/vnd.example+json` remains legal without a Rastok
 release. Media ranges and quality weights (notably HTTP `Accept`) are a
-different future type. Since the carrier is text, `media_type` assigns to
-`text`; the reverse direction requires `media_type(text)` or a checked
+different future type. Since the carrier is a string, `media_type` assigns to
+`string`; the reverse direction requires `media_type(string)` or a checked
 contextual literal and may fail. It is a canonical map/instance-key leaf.
 
 Named type declarations are structural aliases. Their fully resolved
@@ -252,10 +252,10 @@ The resolved tree admits no source-order aliases:
   variable and `array<T,N>` is fixed (including `N = 0`);
 - a map carries both key and value types. V1 map keys are closed scalar or
   enum types with a total canonical value encoding: bool, fixed-width
-  integer, text, bytes/fixed bytes, decimal, date/time/timestamp/duration,
+  integer, string, bytes/fixed bytes, decimal, date/time/timestamp/duration,
   uuid or enum. Float, `number`, null, interval, variant and every composite
   key refuse by path;
-- nonempty text-keyed maps and non-text keyed maps have one materialized
+- nonempty string-keyed maps and non-string-keyed maps have one materialized
   spelling each; the latter are order-insensitive and sort by canonical
   tagged key bytes. The empty map has no key witness and inhabits every map
   type. It keeps the existing canonical form `[16, []]`; its key and value
@@ -406,12 +406,12 @@ with the terminal `exit`. A collector may aggregate them, but only under an
 explicit bound. These choices do not change the logical port types or the
 one-exit-per-call invariant.
 
-The H2 network sheets are an explicit contrast. Their `json | text | bytes`
-codec selects `variant | text | bytes` for both `in` and `out`, and one
+The H2 network sheets are an explicit contrast. Their `json | string | bytes`
+codec selects `variant | string | bytes` for both `in` and `out`, and one
 complete HTTP body or WebSocket message is one value without line framing.
 They declare no `err`: usable HTTP bodies stay on `out`, while protocol and
 transport termination is a case of the connector's tagged `exit` union.
-Lossless HTTP fields live in metadata as `map<text,array<bytes>>`; the array
+Lossless HTTP fields live in metadata as `map<string,array<bytes>>`; the array
 preserves repeated-value order and avoids pretending every valid field value
 is UTF-8.
 
@@ -430,7 +430,7 @@ monomorphic. Its port rules may be:
 Examples:
 
 ```text
-Process(codec = lines) : in text, out text (0..n emissions)
+Process(codec = lines) : in string, out string (0..n emissions)
 Process(codec = jsonl) : in T where JsonEncodable(T), out variant (0..n emissions)
 Process(codec = bytes) : in bytes, out bytes (0..1 emission)
 Kafka(schema = OrderV2) : out OrderV2
@@ -450,7 +450,7 @@ guessed.
 (`codec = json | jsonl | ndjson`) refuses at check with `E-TYPE-INVALID`
 when the resolved type of an attached producer contains, at any depth,
 `bytes`, a temporal type (`duration`, `timestamp`, `date`, `time`,
-`timestamp_ntz`, `interval`), `uuid`, a map whose key is not text, or a
+`timestamp_ntz`, `interval`), `uuid`, a map whose key is not a string, or a
 tagged union. The diagnostic names the first offending field path.
 
 A `variant` producer is always admitted: `variant` is what a JSON codec
@@ -473,7 +473,7 @@ the previous `variant` output and its identity.
 
 The codec reads exact JSON values, then associates object members with closed
 struct fields by name, recursively. The supported schema includes arrays,
-text-keyed maps, enums, exact integers/decimals, `number`, text, bool, null,
+string-keyed maps, enums, exact integers/decimals, `number`, string, bool, null,
 `variant` and nullable forms. Integer widths and decimal precision/scale are
 checked without rounding. All declared fields must exist, including nullable
 fields; extra fields refuse. There is no implicit date, byte, float or tagged
@@ -525,7 +525,7 @@ exit = Exited { exit_code = 0, signal = null }
 
 The same constructor may target any compatible port, state cell or
 field. A contextual write to a union performs its one legal wrapping at
-check/lowering time: for example, `out = 5` targeting `int32 | text` records
+check/lowering time: for example, `out = 5` targeting `int32 | string` records
 the `int32` branch, and `signal = null` records the null branch of `int32?`.
 The checker refuses zero or several matching branches with `E-PORT-TYPE`.
 The Execution and Connector Drivers never infer, repair or re-index a union

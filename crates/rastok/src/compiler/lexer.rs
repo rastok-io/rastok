@@ -1651,11 +1651,11 @@ mod tests {
 
     #[test]
     fn at_is_a_host_token() {
-        let (tokens, bag) = lex("text @secret");
+        let (tokens, bag) = lex("string @secret");
         assert_eq!(
             tokens,
             [
-                (TokenKind::Ident, "text"),
+                (TokenKind::Ident, "string"),
                 (TokenKind::At, "@"),
                 (TokenKind::Ident, "secret"),
             ]

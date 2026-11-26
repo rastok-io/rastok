@@ -19,6 +19,12 @@ carry their own number. Every changelog entry states them.
 
 ## Unreleased
 
+| 0.1 source | New source | Scope |
+|---|---|---|
+| `text` | `string` | The Unicode string type. Type declarations, casts and type tests use the same spelling. The type tag and semantic hash are unchanged. |
+
+There is no builtin alias. Authors may declare `type text = string` in their own unit.
+
 Rust hosts that inspect individual port deliveries call
 `Execution::enable_envelope_views()` before driving execution. By default,
 the core delivers the same App outputs and commits the same journal records

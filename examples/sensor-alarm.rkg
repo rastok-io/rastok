@@ -1,8 +1,8 @@
 // Hysteresis per sensor and a bounded probe/heartbeat rendezvous.
 // The Lab supplies clock advances, not a real periodic sensor Driver.
-type Reading = struct { sensor: text, value: int }
-type Sensor = struct { sensor: text }
-type Alarm = struct { sensor: text, state: text }
+type Reading = struct { sensor: string, value: int }
+type Sensor = struct { sensor: string }
+type Alarm = struct { sensor: string, state: string }
 type MissedHeartbeat = union { JoinExpired {} }
 
 graph sensor_alarm : App {
@@ -10,7 +10,7 @@ graph sensor_alarm : App {
   input probe: Sensor
   input heartbeat: Sensor
   output alarm: Alarm
-  output alive: text
+  output alive: string
   output silent: MissedHeartbeat
 
   operator hysteresis {
@@ -33,7 +33,7 @@ graph sensor_alarm : App {
   operator watchdog {
     input probe: Sensor
     input heartbeat: Sensor
-    output out: text
+    output out: string
     output expired: MissedHeartbeat
     instance = { key = data.sensor }
     on (probe, heartbeat) within duration("5m") {

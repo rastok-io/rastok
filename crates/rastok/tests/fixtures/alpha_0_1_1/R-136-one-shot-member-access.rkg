@@ -25,17 +25,17 @@
 //   Still refused in 0.1.1: the one-shot form waits for the optional forms of
 //   0.2.0-alpha. The message suggests naming the value with a `val` first.
 
-type Row = struct { customer: text }
+type Row = struct { customer: string }
 type Rows = struct { value: array<Row> }
 type Shape = union { Box { side: int }, Dot {} }
 type Ask = struct { rows: Rows, shape: Shape }
 graph app : App {
   input in: Ask
-  output out: text
+  output out: string
   output side: int
   operator first {
     input in: Ask
-    output out: text
+    output out: string
     output side: int
     on in {
       out = data.rows.value[0].customer

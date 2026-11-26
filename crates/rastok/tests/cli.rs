@@ -1031,15 +1031,15 @@ fn run_and_replay_share_the_lab_json_projection_and_redaction() {
     std::fs::write(
         &source,
         r#"type Output = struct {
-  line: text
+  line: string
   size: int
-  private: text @sensitive(level = restricted)
+  private: string @sensitive(level = restricted)
 }
 graph output : App {
-  input in: text
+  input in: string
   output out: Output
   operator wrap {
-    input in: text
+    input in: string
     output out: Output
     on in { out = { line = data, size = size(data), private = "private fixture" } }
   }
@@ -1244,7 +1244,7 @@ fn retry_is_public_in_simulation_and_real_recording_without_recalling_the_world(
         format!(
             r#"
 graph app : App {{
-  input in: text
+  input in: string
   output exit: variant
   connector call : Process + Retry {{
     command = {:?}; codec = lines; behavior = deterministic
@@ -1419,7 +1419,7 @@ fn recording_personal_data_refuses_before_creating_a_file() {
     let recording = root.join("forbidden.rkr");
     std::fs::write(
         &source,
-        "graph g : App { input in: text @personal ; output out: text @personal ; in -> out }",
+        "graph g : App { input in: string @personal ; output out: string @personal ; in -> out }",
     )
     .unwrap();
     let output = rastok()
@@ -1849,7 +1849,7 @@ fn simulate_assertion_reports_cover_quantifiers_and_empty_windows() {
         ),
     ] {
         let source = format!(
-            "graph demo : App {{ input in: text; output out: text; in -> out }}\nlab demo {{ simulation s {{ scenario check {{\napp.in = \"first\"\nexpect app.out\napp.in = \"current\"\n{expectation}\n}} }} }}\n"
+            "graph demo : App {{ input in: string; output out: string; in -> out }}\nlab demo {{ simulation s {{ scenario check {{\napp.in = \"first\"\nexpect app.out\napp.in = \"current\"\n{expectation}\n}} }} }}\n"
         );
         std::fs::write(&path, source).unwrap();
         let output = rastok().arg("simulate").arg(&path).output().unwrap();
@@ -1866,7 +1866,7 @@ fn simulate_assertion_reports_cover_quantifiers_and_empty_windows() {
         );
         assert!(stdout.contains(verdict), "{stdout}");
     }
-    std::fs::write(&path, "graph demo : App { input in: text; output out: text; in -> out }\nlab demo { simulation s { scenario check { expect app.out } } }").unwrap();
+    std::fs::write(&path, "graph demo : App { input in: string; output out: string; in -> out }\nlab demo { simulation s { scenario check { expect app.out } } }").unwrap();
     let output = rastok().arg("simulate").arg(&path).output().unwrap();
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stdout).contains("nothing observed"));

@@ -52,11 +52,11 @@ fn a_bytes_reader_counts_utf8_bytes_not_characters() {
 #[test]
 fn a_text_reader_counts_characters_and_refuses_invalid_utf8() {
     assert_eq!(
-        count("text", Data::encoded(Encoding::Raw, "é\n".as_bytes())),
+        count("string", Data::encoded(Encoding::Raw, "é\n".as_bytes())),
         Ok(Value::Int(2)),
     );
     assert!(matches!(
-        count("text", Data::encoded(Encoding::Raw, [0xff])),
+        count("string", Data::encoded(Encoding::Raw, [0xff])),
         Err(Fault::InvalidUtf8(_))
     ));
 }
@@ -73,8 +73,8 @@ fn external_bytes_cannot_impersonate_a_graph_born_value() {
 
 #[test]
 fn meta_sys_has_no_role_binding() {
-    let source = "graph g : App {\ninput in: text\noutput out: text\n\
-                  operator read {\ninput in: text\noutput out: text\n\
+    let source = "graph g : App {\ninput in: string\noutput out: string\n\
+                  operator read {\ninput in: string\noutput out: string\n\
                   on in { out = meta.sys.role }\n}\nin -> read -> out\n}";
     let errors = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap_err();
     assert!(format!("{errors:?}").contains("role"), "{errors:?}");
@@ -130,14 +130,14 @@ fn raw_text_selects_the_same_key_and_handler_value_inside_a_graph() {
     use rastok::runtime::execution::Execution;
     let source = r#"
 graph g : App {
-  input in: text
+  input in: string
   output out: int
   graph names {
-    input in: text
+    input in: string
     output out: int
     instance = { key = data }
     operator count {
-      input in: text
+      input in: string
       output out: int
       on in { out = size(data) }
     }
@@ -196,7 +196,7 @@ fn loop_expiry_materializes_last_state_by_the_host_entry_type() {
     use rastok::node::Path;
     use rastok::runtime::execution::Execution;
 
-    for ty in ["text", "bytes"] {
+    for ty in ["string", "bytes"] {
         for host in ["operator", "graph"] {
             let body = if host == "operator" {
                 "on in { Loop.again }".to_string()
@@ -241,7 +241,7 @@ fn loop_expiry_materializes_last_state_by_the_host_entry_type() {
                 unreachable!("expiry is a typed union case")
             };
             assert_eq!(output.case, "LoopExpired");
-            let expected = if ty == "text" {
+            let expected = if ty == "string" {
                 Value::Text("é\n".into())
             } else {
                 Value::Bytes("é\n".as_bytes().to_vec())
@@ -261,7 +261,7 @@ fn loop_expiry_materializes_last_state_by_the_host_entry_type() {
             // Both readings preserve these raw bytes, but only one agrees
             // with this host's entry and terminal. The journal fold has no
             // plan; plan-bound recovery must reject the other reading.
-            let wrong = if ty == "text" {
+            let wrong = if ty == "string" {
                 Value::Bytes("é\n".as_bytes().to_vec())
             } else {
                 Value::Text("é\n".into())

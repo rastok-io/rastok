@@ -19,11 +19,11 @@
 //   Unchanged output. The spec registry is aligned on the code that is emitted.
 
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   operator o {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     on in { out = data }
   }
   in -> o

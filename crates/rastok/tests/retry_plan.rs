@@ -13,8 +13,8 @@ fn compile(settings: &str) -> compiler::Compilation {
         &[&format!(
             r#"
 graph app : App {{
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   connector call : Process {{
     command = "cat"; codec = lines; behavior = deterministic
     timeout = duration("1s")
@@ -187,8 +187,8 @@ fn source_retry_reaches_the_same_hir_and_transport_as_other_extensions() {
             r#"
 val safe = true
 graph app : App {{
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   val gap = duration("10ms")
   connector call : Process + Retry {{
     command = "cat"; codec = lines; behavior = deterministic

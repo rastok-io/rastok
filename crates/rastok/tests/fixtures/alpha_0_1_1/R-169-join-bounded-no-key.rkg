@@ -23,15 +23,15 @@
 //   run out. The output of `simulate` is unchanged: the first scenario fails, the
 //   second passes.
 
-type Ask = struct { id: text }
-type Item = struct { name: text }
-type Seen = struct { name: text, status: int }
+type Ask = struct { id: string }
+type Item = struct { name: string }
+type Seen = struct { name: string, status: int }
 type JoinExpiry = union { JoinExpired {} }
 graph app : App {
   input ask: Ask
   output seen: Seen
-  output failed: text
-  output lost: text
+  output failed: string
+  output lost: string
   operator send {
     input in: Ask
     output out: variant
@@ -61,12 +61,12 @@ graph app : App {
   }
   operator gone {
     input in: JoinExpiry
-    output out: text
+    output out: string
     on in { out = "expired" }
   }
   operator other {
     input in: HttpClientExit
-    output out: text
+    output out: string
     on in { out = "not completed" }
   }
   ask -> send -> catalog

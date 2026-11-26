@@ -31,12 +31,12 @@
 type Move = struct { n: int, ok: bool }
 graph app : App {
   input in: Move
-  output out: text
-  output other: text
+  output out: string
+  output other: string
   operator o {
     input in: Move
-    output out: text
-    output other: text
+    output out: string
+    output other: string
     on in {
       match {
         data.n > 0 => out = "positive"

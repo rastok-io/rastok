@@ -23,7 +23,7 @@
 //   exits with code 15, whether the scenario stops on it or not.
 
 graph app : App {
-  input in: text
+  input in: string
   output code: int
   connector job : Process + Retry {
     command = "true"

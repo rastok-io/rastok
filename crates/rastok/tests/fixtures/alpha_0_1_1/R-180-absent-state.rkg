@@ -18,16 +18,16 @@
 //   Still refused, E-EXPR. The message says that `dossier` may be absent (`Open?`)
 //   and asks for a test with `is` before reading `title`.
 
-type Open = struct { id: text, title: text }
-type Note = struct { id: text, text: text }
+type Open = struct { id: string, title: string }
+type Note = struct { id: string, text: string }
 graph app : App {
   input open: Open
   input note: Note
-  output seen: text
+  output seen: string
   operator dossier {
     input open: Open
     input note: Note
-    output seen: text
+    output seen: string
     var dossier: Open? = null
     on open { dossier = data }
     on note { seen = dossier.title }

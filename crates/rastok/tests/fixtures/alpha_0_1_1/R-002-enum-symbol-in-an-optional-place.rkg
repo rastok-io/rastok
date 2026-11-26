@@ -27,14 +27,14 @@
 type Status = enum { Pending, Done }
 graph app : App {
   input in: Status?
-  input text: text
-  output seen: text
-  output state: text
+  input text: string
+  output seen: string
+  output state: string
   output one: Status?
   output many: array<Status?>
   operator remember {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     var last: Status? = null
     on in {
       last = Done
@@ -42,14 +42,14 @@ graph app : App {
     }
   }
   operator emit_one {
-    input in: text
+    input in: string
     output out: Status?
     on in {
       out = Pending
     }
   }
   operator emit_many {
-    input in: text
+    input in: string
     output out: array<Status?>
     on in {
       out = [Pending, null]
@@ -57,7 +57,7 @@ graph app : App {
   }
   operator presence {
     input in: Status?
-    output out: text
+    output out: string
     on in {
       out = data is Status ? "set" : "unset"
     }

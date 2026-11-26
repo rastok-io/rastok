@@ -27,18 +27,18 @@
 //   Both commands succeed: the right side of `&&` sees the narrowed value, also as
 //   the operand of another `is`.
 
-type Receipt = struct { reservation: text }
+type Receipt = struct { reservation: string }
 type Receipts = struct { count: int, flight: Receipt? }
 type Result = union {
-  Booked { id: text, confirmed: Receipts }
-  Stopped { id: text, reason: text }
+  Booked { id: string, confirmed: Receipts }
+  Stopped { id: string, reason: string }
 }
 graph app : App {
   input in: Result
-  output out: text
+  output out: string
   operator read {
     input in: Result
-    output out: text
+    output out: string
     on in match {
       data is Booked && data.confirmed.flight is Receipt => out = "has a flight"
       data is Booked => out = "booked without a flight"

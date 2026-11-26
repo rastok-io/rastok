@@ -294,7 +294,7 @@ impl EvalValue {
             Self::Bool(_) => "bool",
             Self::Int(_) | Self::Uint(_) => "integer",
             Self::Double(_) => "double",
-            Self::Text(_) => "text",
+            Self::Text(_) => "string",
             Self::Bytes(_) => "bytes",
             Self::Duration(_) => "duration",
             Self::Timestamp(_) => "timestamp",
@@ -738,7 +738,7 @@ fn builtin_type(name: &str) -> Option<DataType> {
         "float" => DataType::FLOAT,
         "double" => DataType::DOUBLE,
         "number" => DataType::Number,
-        "text" => DataType::Text,
+        "string" => DataType::Text,
         "media_type" => DataType::MediaType,
         "bytes" => DataType::BYTES,
         "duration" => DataType::DURATION,
@@ -1023,7 +1023,7 @@ pub enum Function {
     Duration,
     /// `timestamp("2026-01-05T00:00:00Z")` — RFC 3339, UTC only.
     Timestamp,
-    /// `size(text | bytes | list | map)`
+    /// `size(string | bytes | list | map)`
     Size,
     /// `decimal("1.50")` — Rastok's exact-number constructor: a
     /// standard JSON number at its WRITTEN scale (D-2026-08-13-1);
@@ -2754,7 +2754,7 @@ fn check(expr: &Expr, signature: &Signature, text: Option<&str>) -> Result<DataT
                     if matches!(index_ty, DataType::Text | DataType::Variant) {
                         Ok(map.value().clone())
                     } else {
-                        Err(fail(String::from("a map key must be text")))
+                        Err(fail(String::from("a map key must be a string")))
                     }
                 }
                 DataType::Struct(structure) if text.is_none() => {
@@ -2800,7 +2800,7 @@ fn check(expr: &Expr, signature: &Signature, text: Option<&str>) -> Result<DataT
                     if check(arg, signature, text)? != DataType::Text {
                         return Err(Diagnostic {
                             kind: DiagnosticKind::AssetCall,
-                            message: String::from("`asset` arguments must be text"),
+                            message: String::from("`asset` arguments must be strings"),
                             range: whole.clone(),
                         });
                     }
@@ -2813,7 +2813,7 @@ fn check(expr: &Expr, signature: &Signature, text: Option<&str>) -> Result<DataT
                 }
                 let arg = check(&args[0], signature, text)?;
                 if !matches!(arg, DataType::Text | DataType::Variant) {
-                    return Err(fail(String::from("the argument must be text")));
+                    return Err(fail(String::from("the argument must be a string")));
                 }
                 Ok(match function {
                     Function::Duration => DataType::DURATION,
@@ -4354,8 +4354,8 @@ mod tests {
         let signature =
             Signature::new().with("data", DataType::array(DataType::Text).optional().unwrap());
         for (source, expected) in [
-            ("data[0]", "`array<text>?` cannot be indexed"),
-            ("size(data)", "`size` does not accept `array<text>?`"),
+            ("data[0]", "`array<string>?` cannot be indexed"),
+            ("size(data)", "`size` does not accept `array<string>?`"),
         ] {
             let errors = compile(source, &signature).unwrap_err();
             assert_eq!(errors.len(), 1);
@@ -4371,14 +4371,14 @@ mod tests {
             let errors = compile(&format!("xs {operator} xs"), &signature).unwrap_err();
             assert_eq!(
                 errors[0].message,
-                format!("`{operator}` does not accept array<text> and array<text>")
+                format!("`{operator}` does not accept array<string> and array<string>")
             );
         }
         for operator in ["!", "-"] {
             let errors = compile(&format!("{operator}xs"), &signature).unwrap_err();
             assert_eq!(
                 errors[0].message,
-                format!("`{operator}` does not accept array<text>")
+                format!("`{operator}` does not accept array<string>")
             );
         }
         assert_eq!(BinaryOp::Eq.to_string(), "==");
@@ -4663,7 +4663,7 @@ mod tests {
     fn a_narrowed_optional_read_stores_the_conversion_and_returns_its_branch() {
         let optional = DataType::structural_union(vec![DataType::Text, DataType::Null]).unwrap();
         let signature = Signature::new().with("id", optional.clone());
-        let predicate = compile("id is text", &signature).unwrap();
+        let predicate = compile("id is string", &signature).unwrap();
         let scope = signature.narrowed_by(&predicate.root);
         let read = compile("id", &scope).unwrap();
         assert!(matches!(&read.root, Expr::As { .. }), "{:?}", read.root);
@@ -5484,7 +5484,7 @@ mod tests {
         )
         .expect("exactly one structural branch matches");
         let predicate = compile_ok(
-            "data is text && size(data) == 5",
+            "data is string && size(data) == 5",
             &Signature::new().with("data", structural.clone()),
         );
         let wrapped = structural

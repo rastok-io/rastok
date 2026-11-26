@@ -1,10 +1,10 @@
 graph stamp : App {
-  input in: text
-  output out: struct { seq: int, text: text }
+  input in: string
+  output out: struct { seq: int, text: string }
 
   operator number {
-    input in: text
-    output out: struct { seq: int, text: text }
+    input in: string
+    output out: struct { seq: int, text: string }
     var seen : int = 0
     on in {
       seen = seen + 1

@@ -77,7 +77,7 @@ fn a_declared_but_unproduced_output_needs_no_fake_discard() {
           input in: int
           operator worker {
             input in: int
-            output unused: text
+            output unused: string
             on in { nothing }
           }
           in -> worker

@@ -39,7 +39,7 @@ fn standard_definitions_are_ordinary_structural_data() {
             "personal",
             "special: bool, criminal: bool, identifier: bool",
         ),
-        ("measure", "id: text, unit: text"),
+        ("measure", "id: string, unit: string"),
     ] {
         let standard = checked("", name).expect("standard signature as ordinary data");
         let alias = checked(&format!("type A = {name}\ntype B = A"), "B")
@@ -57,8 +57,8 @@ fn standard_definitions_are_ordinary_structural_data() {
 #[test]
 fn standard_aliases_keep_their_interpretation_and_compact_identity() {
     for (name, carrier, arguments) in [
-        ("sensitive", "text", "level = confidential"),
-        ("personal", "text", "identifier = true"),
+        ("sensitive", "string", "level = confidential"),
+        ("personal", "string", "identifier = true"),
         ("measure", "int", "id = carrots, unit = \"item\""),
         ("measure", "decimal(38,18)", "id = amount, unit = \"USD\""),
         ("measure", "decimal(38,18)", "id = refund, unit = \"EUR\""),
@@ -76,10 +76,10 @@ fn standard_aliases_keep_their_interpretation_and_compact_identity() {
 
 #[test]
 fn alias_defaults_and_unused_definitions_do_not_change_identity() {
-    let personal = checked("", "text @personal").expect("default privacy flags");
+    let personal = checked("", "string @personal").expect("default privacy flags");
     let explicit = checked(
         "type Pii = personal",
-        "text @Pii(identifier = false, special = false, criminal = false)",
+        "string @Pii(identifier = false, special = false, criminal = false)",
     )
     .expect("same false flags");
     same_identity(&personal, &explicit);
@@ -92,14 +92,14 @@ fn alias_defaults_and_unused_definitions_do_not_change_identity() {
     .expect("same arguments in another order");
     same_identity(&measure, &explicit);
     same_identity(
-        &checked("", "text").expect("plain graph"),
-        &checked("type Pii = personal\ntype Quantity = measure", "text").expect("unused aliases"),
+        &checked("", "string").expect("plain graph"),
+        &checked("type Pii = personal\ntype Quantity = measure", "string").expect("unused aliases"),
     );
 }
 
 #[test]
 fn alias_cannot_bypass_secret_or_duplicate_policy_refusals() {
-    let secret = checked("type Credential = secret", "text @Credential")
+    let secret = checked("type Credential = secret", "string @Credential")
         .expect_err("raw secret still refuses before execution");
     assert!(
         secret
@@ -109,8 +109,8 @@ fn alias_cannot_bypass_secret_or_duplicate_policy_refusals() {
         "{secret:?}"
     );
     for ty in [
-        "text @personal @Pii",
-        "text @sensitive(level = internal) @Sensitive(level = restricted)",
+        "string @personal @Pii",
+        "string @sensitive(level = internal) @Sensitive(level = restricted)",
         "int @measure(id = carrots, unit = \"item\") @Quantity(id = carrots, unit = \"item\")",
     ] {
         let error = checked(
@@ -131,7 +131,7 @@ fn alias_cannot_bypass_secret_or_duplicate_policy_refusals() {
 #[test]
 fn standard_names_cannot_be_replaced_by_other_data_types() {
     for name in ["sensitive", "secret", "personal", "measure", "cost"] {
-        let error = checked(&format!("type {name} = text"), "text")
+        let error = checked(&format!("type {name} = string"), "string")
             .expect_err("the standard definition has one authority");
         assert!(
             error

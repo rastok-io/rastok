@@ -1,13 +1,13 @@
 // The production graph has no artificial App input. No socket opens in simulate.
 graph webhook : App {
-  output out: text
+  output out: string
   connector listener : HttpServer {
     listen = "127.0.0.1:8080"
     codec = text
   }
   operator label {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     on in { out = "received: " + data }
   }
   listener -> label -> out

@@ -50,11 +50,11 @@ fn source_decisions_and_broadcasts_cross_the_categorical_package() {
     let source = r#"
 graph app : App {
   input in: bool
-  output out: text
+  output out: string
   operator choose {
     input in: bool
-    output sms: text
-    output email: text
+    output sms: string
+    output email: string
     on in match data {
       false => (sms, email) = "no"
       true => match {
@@ -428,10 +428,10 @@ fn losing_branches_neither_materialize_opaque_data_nor_observe_time() {
     let source = r#"
 graph app : App {
   input in: variant
-  output out: text
+  output out: string
   operator choose {
     input in: variant
-    output out: text
+    output out: string
     on in match {
       true => out = "selected"
       (data as bool) && now() > timestamp("1970-01-01T00:00:00Z") => out = "unreachable"

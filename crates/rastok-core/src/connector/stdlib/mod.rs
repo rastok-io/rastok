@@ -179,7 +179,7 @@ pub fn prepare_request(
 /// Frames one HTTP body or complete WebSocket message without transport
 /// delimiters. HTTP versions, WebSocket fragmentation and frame headers are
 /// physical Driver concerns; this function owns only the sheet's logical
-/// `json | text | bytes` codec.
+/// `json | string | bytes` codec.
 ///
 /// # Errors
 ///
@@ -193,7 +193,7 @@ pub fn network_payload_bytes(codec: &str, data: &envelope::Data) -> Result<Vec<u
             "the text codec requires materialized text; the payload is {encoding:?}-encoded"
         )),
         ("text", Data::Materialized(other)) => Err(alloc::format!(
-            "the text codec requires text; the payload is {:?}",
+            "the text codec requires string; the payload is {:?}",
             crate::value::ValueKind::of(other)
         )),
         ("json", Data::Materialized(value)) => crate::json::write_value(value)

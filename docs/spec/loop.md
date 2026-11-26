@@ -405,7 +405,7 @@ protocol, not authored Loop state progression.
 ```rastok
 operator countdown : Loop {
   input in: struct { n: int }
-  output out: text
+  output out: string
   output err: union { LoopExpired { last_state: struct { n: int } } }
   Loop.fuel = 100
 

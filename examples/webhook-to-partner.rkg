@@ -1,14 +1,14 @@
 // The Lab supplies decoded HTTP requests; no socket or paid service is used.
 // All addresses, emails, credentials and charges in the fixture are fictional.
 type Webhook = struct {
-  event_id: text
-  email: text @personal(identifier = true)
+  event_id: string
+  email: string @personal(identifier = true)
   amount: int
 }
-type Delivered = struct { event_id: text, status: int }
+type Delivered = struct { event_id: string, status: int }
 type Failure = union {
-  Rejected { reason: text }
-  PartnerFailed { event_id: text, terminal: HttpClientExit }
+  Rejected { reason: string }
+  PartnerFailed { event_id: string, terminal: HttpClientExit }
 }
 type Receipt = struct {
   charge: decimal(38,18) @measure(id = amount, unit = "USD")
@@ -18,7 +18,7 @@ type Charge = decimal(38,18)
 graph webhook_to_partner : App {
   output done: Delivered
   output failed: Failure
-  output duplicate: text
+  output duplicate: string
 
   connector listener : HttpServer {
     listen = "127.0.0.1:8080"
@@ -43,7 +43,7 @@ graph webhook_to_partner : App {
   operator deduplicate {
     input in: Webhook
     output out: Webhook
-    output duplicate: text
+    output duplicate: string
     instance = { key = data.event_id }
     lifetime = { kind = idle; after = duration("5m") }
     var seen: bool = false
@@ -99,11 +99,11 @@ graph webhook_to_partner : App {
       output failed: Failure
       on in match {
         data is Completed && data.status >= 200 && data.status < 300 => done = {
-          event_id = meta.app.event_id as text
+          event_id = meta.app.event_id as string
           status = data.status
         }
         _ => failed = PartnerFailed {
-          event_id = meta.app.event_id as text
+          event_id = meta.app.event_id as string
           terminal = data
         }
       }

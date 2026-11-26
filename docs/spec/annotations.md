@@ -1,7 +1,7 @@
 # Flat annotation types and validated metadata
 
 > **Normative; [current format](identity.md).** The standard
-> `measure` definition is exactly `id: text` and `unit: text`, under
+> `measure` definition is exactly `id: string` and `unit: string`, under
 > [D-2026-09-18-1](decisions.md#d-2026-09-18-1--separate-generic-measurements-otlp-export-and-budget-authority).
 > A currency such as `"USD"` is an ordinary unit. Original signed quantities,
 > including those in held Retry attempts, remain journaled with their causal
@@ -19,8 +19,8 @@ how those meanings are declared and bound, not who may perform effects.
 
 ```rkg
 type measure = @struct {
-  id: text
-  unit: text
+  id: string
+  unit: string
 }
 ```
 
@@ -54,12 +54,12 @@ numeric algebra or a new family of runtime values.
 
 ```rkg
 type note = @struct {
-  text: text
+  text: string
   revision: uint
 }
 
 type Request = struct {
-  prompt: text @note(text = "Provided by the caller", revision = 1)
+  prompt: string @note(text = "Provided by the caller", revision = 1)
 }
 ```
 
@@ -143,7 +143,7 @@ schemas have the same value meaning; the `@struct` capability need not create
 a different envelope encoding from the equivalent ordinary struct.
 
 Annotation meaning cannot be inferred from equal field shapes. For example,
-two definitions containing `reason: text` may mean documentation and
+two definitions containing `reason: string` may mean documentation and
 deprecation, respectively. A user-defined record whose shape matches
 `personal` is not the stdlib's personal-data policy.
 
@@ -208,7 +208,7 @@ Unknown and duplicate arguments refuse. Arguments are plan constants.
 | `sensitive` | `level: enum { internal, confidential, restricted }` | `level` is required; no implicit public level |
 | `secret` | No fields | No arguments are admitted |
 | `personal` | `special: bool`, `criminal: bool`, `identifier: bool` | An omitted flag means `false` in the resolved policy |
-| `measure` | `id: text`, `unit: text` | Both required; no implicit unit or aggregation |
+| `measure` | `id: string`, `unit: string` | Both required; no implicit unit or aggregation |
 
 The checker resolves the declared argument type; core independently verifies
 the complete ordinary type/value and protected definition identity.

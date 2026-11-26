@@ -2,14 +2,14 @@
 // The deployment root is supplied by --file-root; the Lab never opens a file.
 
 graph file_pipeline : App {
-  input in: text
+  input in: string
   output bytes_read: int
   output empty: bool
   output failed: FileExit // Standard-library type; no import is needed.
 
   connector read_file : File {
     mode = read
-    path = data as text
+    path = data as string
     max_read = "64KiB"
     timeout = duration("2s")
   }

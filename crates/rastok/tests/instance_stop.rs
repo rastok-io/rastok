@@ -176,15 +176,15 @@ fn inject_at(
 }
 
 const KEYED_CLOSURE: &str = r#"
-type Message = struct { tenant: text, action: text }
+type Message = struct { tenant: string, action: string }
 graph app : App {
   input in: Message
   output out: int
-  output ended: text
+  output ended: string
   graph conversation {
     input in: Message
     output out: int
-    output ended: text
+    output ended: string
     instance = { key = data.tenant }
     operator decide {
       input in: Message
@@ -200,9 +200,9 @@ graph app : App {
     operator worker {
       input in: Message
       output out: int
-      output ended: text
+      output ended: string
       var count: int = 0
-      var tenant: text = ""
+      var tenant: string = ""
       on in { tenant = data.tenant; count = count + 1; out = count }
       on stop { ended = tenant }
     }
@@ -535,7 +535,7 @@ fn file_http_and_process_use_the_same_instance_local_closing_protocol() {
     ] {
         let source = format!(
             r#"
-type Message = struct {{ tenant: text, action: text }}
+type Message = struct {{ tenant: string, action: string }}
 graph app : App {{
   input in: Message
   output exit: variant
@@ -701,7 +701,7 @@ fn a_loop_scope_can_be_stopped_without_a_port_or_a_loop_verdict_command() {
 #[test]
 fn an_effectful_target_requires_bounded_closing_in_source_and_foreign_plans() {
     let source = r#"graph app : App {
-      input in: text
+      input in: string
       input close: int
       connector client : Process {
         command = "cat"; codec = lines

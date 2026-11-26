@@ -1,9 +1,9 @@
 graph pressures : App {
-  input in: struct { value: int, unit: text }
+  input in: struct { value: int, unit: string }
   output out: struct { kpa: int }
 
   operator normalize {
-    input in: struct { value: int, unit: text }
+    input in: struct { value: int, unit: string }
     output out: struct { kpa: int }
     on in {
       out = {kpa = data.unit == "bar" ? data.value * 100 : data.value}

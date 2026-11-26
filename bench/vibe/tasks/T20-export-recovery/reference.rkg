@@ -1,6 +1,6 @@
 graph guarded : App {
-  input in: struct { valid: bool, reading: text }
-  output out: text
+  input in: struct { valid: bool, reading: string }
+  output out: string
   output err: union { TimeoutExpired {} }
 
   connector uplink : Process {
@@ -11,8 +11,8 @@ graph guarded : App {
   }
 
   operator gate {
-    input in: struct { valid: bool, reading: text }
-    output out: text
+    input in: struct { valid: bool, reading: string }
+    output out: string
     on in where data.valid {
       out = data.reading
     }

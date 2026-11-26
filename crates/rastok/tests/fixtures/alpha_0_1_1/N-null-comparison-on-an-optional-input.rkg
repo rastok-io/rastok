@@ -20,16 +20,16 @@
 //   payload of an optional input is null, in a ternary and in a match guard, as
 //   they already are for an optional field and for a state cell.
 
-type Row = struct { id: text, note: text? }
+type Row = struct { id: string, note: string? }
 graph app : App {
-  input in: text
-  output ternary: text
-  output guard: text
-  output field: text
-  output cell: text
+  input in: string
+  output ternary: string
+  output guard: string
+  output field: string
+  output cell: string
   operator make {
-    input in: text
-    output out: text?
+    input in: string
+    output out: string?
     output row: Row
     on in match {
       data == "none" => {
@@ -43,13 +43,13 @@ graph app : App {
     }
   }
   operator by_ternary {
-    input in: text?
-    output out: text
+    input in: string?
+    output out: string
     on in { out = data == null ? "absent" : "present" }
   }
   operator by_guard {
-    input in: text?
-    output out: text
+    input in: string?
+    output out: string
     on in match {
       data == null => out = "absent"
       _ => out = "present"
@@ -57,13 +57,13 @@ graph app : App {
   }
   operator by_field {
     input in: Row
-    output out: text
+    output out: string
     on in { out = data.note == null ? "absent" : "present" }
   }
   operator by_cell {
-    input in: text?
-    output out: text
-    var seen: text? = null
+    input in: string?
+    output out: string
+    var seen: string? = null
     on in {
       seen = data
       out = seen == null ? "absent" : "present"

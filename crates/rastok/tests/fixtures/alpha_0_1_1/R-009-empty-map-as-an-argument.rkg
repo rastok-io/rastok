@@ -17,13 +17,13 @@
 // Expected after the fix:
 //   Check accepts the program and the scenario passes: `size({:})` is 0, as `size([])`
 //   already is. `{:}` is accepted today in a declaration such as
-//   `val m: map<text,int> = {:}`.
+//   `val m: map<string,int> = {:}`.
 
 graph app : App {
-  input in: text
+  input in: string
   output out: int
   operator o {
-    input in: text
+    input in: string
     output out: int
     on in {
       out = size({:}) + size([])

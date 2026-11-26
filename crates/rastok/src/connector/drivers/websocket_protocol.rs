@@ -110,7 +110,7 @@ fn required_static_text(
     match static_value(spec, name)? {
         Some(Value::Text(value)) => Ok(value),
         _ => Err(super::DriverFactoryError::new(format!(
-            "the hosted WebSocketServer requires a resolved text `{name}` setting"
+            "the hosted WebSocketServer requires a resolved string `{name}` setting"
         ))),
     }
 }

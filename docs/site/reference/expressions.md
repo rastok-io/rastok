@@ -19,16 +19,16 @@ associate left to right; the conditional's false branch associates right.
 | Access and narrowing | `data.name`, `items[index]`, `value as T` | Member paths require a known structure; indexes require a checked collection |
 | Unary | `!value`, `-value` | Boolean negation; numeric or duration negation |
 | Multiplication | `*`, `/`, `%` | Checked numeric operations within one carrier family (below) |
-| Addition | `+`, `-` | Numeric operations within one carrier family, text concatenation, supported timestamp/duration arithmetic |
+| Addition | `+`, `-` | Numeric operations within one carrier family, string concatenation, supported timestamp/duration arithmetic |
 | Relation and type test | `==`, `!=`, `<`, `<=`, `>`, `>=`, `is T` | Equality, ordering and type/case test share this parser level |
 | Conjunction | `a && b` | Short-circuits when `a` is false |
 | Disjunction | `a \|\| b` | Short-circuits when `a` is true |
 | Conditional | `test ? yes : no` | Evaluates only the selected branch |
 
 An unsupported operand combination reports the written operator and types,
-for example `` `+` does not accept array<text> and array<text> ``. List
+for example `` `+` does not accept array<string> and array<string> ``. List
 concatenation with `+` is not available in this version. Optional element
-types appear as `array<text?>` in type refusals.
+types appear as `array<string?>` in type refusals.
 
 For an optional input carrying null, `data == null` is true and
 `data != null` is false. Whole inputs, optional fields and state cells
@@ -63,15 +63,15 @@ expression itself fits.
 ## Functions and contextual references
 
 Empty collections use the type expected at their position. Without one,
-`[]` is `array<variant>` and `{:}` is `map<text,variant>`, including in a
+`[]` is `array<variant>` and `{:}` is `map<string,variant>`, including in a
 binding or an inferred struct field. A destination requiring more precise
 elements refuses that binding with `E-PORT-TYPE`: declare
-`val members: array<text> = []` or `var counts: map<text, int> = {:}`.
+`val members: array<string> = []` or `var counts: map<string, int> = {:}`.
 Nonempty collections infer their type from their elements; disagreeing
 element types infer `variant`. `{}` is a struct, never an empty map.
 
 At a typed position, nonempty lists check their elements individually:
-`[null, data]` fits `array<text?>` when `data` is `text`. Without an
+`[null, data]` fits `array<string?>` when `data` is `string`. Without an
 expected type, `[null, "a"]` remains `array<variant>`.
 
 `{:}` also works inside expressions: `size({:})` is `0`, and map values
@@ -79,13 +79,13 @@ and list elements may contain an empty map.
 
 | Signature | Result | Availability and constraints |
 |---|---|---|
-| `size(text \| bytes \| array<T> \| map<K,V> \| variant)` | `int` | Unicode character count for text, byte count for bytes, entry count otherwise |
-| `has(object.member)` | `bool` | Final-member presence on a closed struct or text-keyed map; present null is true; only dotted selection |
+| `size(string \| bytes \| array<T> \| map<K,V> \| variant)` | `int` | Unicode character count for text, byte count for bytes, entry count otherwise |
+| `has(object.member)` | `bool` | Final-member presence on a closed struct or string-keyed map; present null is true; only dotted selection |
 | `now()` | `timestamp` | One transaction-fixed civil instant, derived from the run origin and logical time; handler context only |
-| `duration(text)` | `duration` | Signed units `h`, `m`, `s`, `ms`, `us`, `ns`; combined or fractional quantities; no `min`, `d` or `w` |
-| `timestamp(text)` | `timestamp` | RFC 3339 UTC spelling ending in `Z`; other offsets refuse in this constructor |
-| `decimal(text)` | `number` | Exact decimal at its written scale, with no binary-float conversion |
-| `media_type(text)` | `media_type` | Concrete media type; malformed syntax, duplicates and wildcard ranges refuse |
+| `duration(string)` | `duration` | Signed units `h`, `m`, `s`, `ms`, `us`, `ns`; combined or fractional quantities; no `min`, `d` or `w` |
+| `timestamp(string)` | `timestamp` | RFC 3339 UTC spelling ending in `Z`; other offsets refuse in this constructor |
+| `decimal(string)` | `number` | Exact decimal at its written scale, with no binary-float conversion |
+| `media_type(string)` | `media_type` | Concrete media type; malformed syntax, duplicates and wildcard ranges refuse |
 | `asset(path)` or `asset(path, content_type)` | `bytes` | Build-time file contents; the second argument is for a whole-payload position and sets its content type |
 | `env(name)` | Boot reference | Admitted at the HttpClient URL setting, resolved by the deployment profile |
 | `secret(name)` | Boot reference | Admitted at HttpClient `auth_bearer`; no raw secret value in graph data |
@@ -118,7 +118,7 @@ complete `Stored { ... }` value. Several cases in one arm do not expose
 case-specific fields. Assigning the matched state cell ends the selection.
 
 Later `is` tests can read paths narrowed by earlier tests, for example
-`data is Booked && data.receipt is Receipt && data.receipt.note is text`.
+`data is Booked && data.receipt is Receipt && data.receipt.note is string`.
 Each test is evaluated only after the preceding tests succeed.
 
 After a type test, fields, indexes and `has` read the selected value of an
@@ -193,7 +193,7 @@ not inherit it.
 | Form | Result | Boundary |
 |---|---|---|
 | `json! <JSON value>` | `variant` | One complete JSON value; duplicate keys refuse and numbers stay exact |
-| `text! { ... }` | `text` | Verbatim text, closing-delimiter margin, no interpolation |
+| `text! { ... }` | `string` | Verbatim text, closing-delimiter margin, no interpolation |
 | `base64! { ... }` | `bytes` | Padded standard base64; whitespace ignored |
 
 The name and `!` are adjacent. A frontend fills a complete value position,
@@ -208,7 +208,7 @@ position.
 | Per-item fan-out (`foreach` is reserved); `for item in` is not accepted | `docs/spec/grammar.md`, reserved-keyword section |
 | Expression macros `exists`, `exists_one`, `all`, `map`, `filter`, optional-access syntax and the `in` operator | `docs/spec/grammar.md`, expression production; current subset in `docs/spec/expressions.md` §1.1 |
 | jq, SQL and additional registered guest-language implementations | `docs/spec/expressions.md` §§2–3 |
-| `map<text, array<scalar>>` metadata leaves | `docs/spec/envelope.md` §0 |
+| `map<string, array<scalar>>` metadata leaves | `docs/spec/envelope.md` §0 |
 | Unit/App boot values using `env` or `secret` outside the declared settings | `docs/spec/expressions.md` §1 |
 
 Sources: `docs/spec/expressions.md`, `docs/spec/grammar.md`,

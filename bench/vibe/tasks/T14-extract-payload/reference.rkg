@@ -1,6 +1,6 @@
 graph extract : App {
-  input in: struct { site: text, payload: text }
-  output out: text
+  input in: struct { site: string, payload: string }
+  output out: string
 
   connector forwarder : Process {
     mode = job ; command = "cat"
@@ -9,8 +9,8 @@ graph extract : App {
   }
 
   operator unwrap {
-    input in: struct { site: text, payload: text }
-    output out: text
+    input in: struct { site: string, payload: string }
+    output out: string
     on in {
       out = data.payload
     }

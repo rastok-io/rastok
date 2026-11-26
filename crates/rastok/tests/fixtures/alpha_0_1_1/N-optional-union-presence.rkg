@@ -22,23 +22,23 @@
 //   case, and false when it is null. A case test such as `value is Opened` is
 //   accepted on an optional union and is false when the value is null.
 
-type Event = union { Opened { title: text }, Closed {} }
+type Event = union { Opened { title: string }, Closed {} }
 graph app : App {
   input in: Event?
-  input text: text
-  output seen: text
-  output opened: text
+  input text: string
+  output seen: string
+  output opened: string
   operator on_input {
     input in: Event?
-    output out: text
+    output out: string
     on in match {
       data is Event => out = "present"
       _ => out = "absent"
     }
   }
   operator on_state {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     var dossier: Event? = null
     on in match {
       dossier is Event => out = "already open"

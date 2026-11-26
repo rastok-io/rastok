@@ -33,7 +33,7 @@ idempotent = true; behavior = deterministic
   }
 
   operator shout {
-input in: struct { text: text }
+input in: struct { text: string }
 var count : int = 0
 on in where data.text != "" {
   count = count + 1

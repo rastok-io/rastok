@@ -26,9 +26,9 @@
 //   failing: the fix is one line in docs/examples/expense-approval.rkg and in the
 //   white paper excerpt, `lifetime = { kind = idle; after = duration("48h") }`.
 
-type Request = struct { request_id: text, amount: int }
-type Decision = struct { request_id: text, approved: bool, reason: text }
-type Rejection = struct { request_id: text, reason: text }
+type Request = struct { request_id: string, amount: int }
+type Decision = struct { request_id: string, approved: bool, reason: string }
+type Rejection = struct { request_id: string, reason: string }
 type JoinExpiry = union { JoinExpired {} }
 graph expense_approval : App {
   input request: Request
@@ -36,14 +36,14 @@ graph expense_approval : App {
   output approved: Request
   output rejection: Rejection
   output expired: JoinExpiry
-  output closed: text
+  output closed: string
   operator decide {
     input request: Request
     input decision: Decision
     output approval: Request
     output rejection: Rejection
     output expired: JoinExpiry
-    output closed: text
+    output closed: string
     instance = { key = data.request_id }
     on (request, decision) within duration("48h") match {
       decision.data.approved => approval = request.data

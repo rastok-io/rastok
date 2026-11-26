@@ -163,7 +163,7 @@ fn probe(name: &str, url: &str, codec: &str, timeout: &str, max_body: &str) -> S
     let route = if codec == "text" {
         r#"
   operator body {
-    input in: struct { text: text }
+    input in: struct { text: string }
     on in { out = data.text }
   }
   in -> body -> client -> out
@@ -204,11 +204,11 @@ graph pair : App {{
     idempotent = true; behavior = deterministic
   }}
   operator a {{
-    input in: struct {{ a: text, b: text }}
+    input in: struct {{ a: string, b: string }}
     on in {{ out = data.a }}
   }}
   operator b {{
-    input in: struct {{ a: text, b: text }}
+    input in: struct {{ a: string, b: string }}
     on in {{ out = data.b }}
   }}
   in -> a -> left -> out

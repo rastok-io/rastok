@@ -18,10 +18,10 @@
 
 graph app : App {
   input in: int
-  output out: text
+  output out: string
   operator count : Loop {
     input in: int
-    output out: text
+    output out: string
     Loop.measure = Loop.state.data
     on in match {
       data > 10 => {

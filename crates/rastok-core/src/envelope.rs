@@ -402,7 +402,7 @@ impl MetaSys {
 }
 
 /// Leaf of a writable `meta` namespace: flat by namespace, with a closed
-/// value carrier (`scalar | array<scalar> | map<text,array<scalar>>`).
+/// value carrier (`scalar | array<scalar> | map<string,array<scalar>>`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum MetaValue {
     /// Scalar leaf.

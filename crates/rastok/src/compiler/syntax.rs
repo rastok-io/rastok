@@ -935,7 +935,7 @@ pub enum ScalarType {
     Number,
     /// `bytes`
     Bytes,
-    /// `text`
+    /// `string`
     Text,
     /// `media_type`
     MediaType,
@@ -1044,7 +1044,7 @@ mod tests {
 
     #[test]
     fn recursive_types_nest_through_boxes() {
-        // map<text, array<int>>?
+        // map<string, array<int>>?
         let ty = TypeRef {
             alternatives: vec![BaseType::Map(
                 Box::new(TypeRef {

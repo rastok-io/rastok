@@ -12,12 +12,12 @@ use rastok::diagnostics::Code;
 use rastok::lab;
 use rastok::plan::GraphVersion;
 
-const APP: &str = "graph demo : App { input in: text; output out: text; in -> out }\n";
+const APP: &str = "graph demo : App { input in: string; output out: string; in -> out }\n";
 
 fn http_mock(dispatch: &str) -> String {
     format!(
         r#"graph demo : App {{
-  input in: text
+  input in: string
   connector request : HttpClient {{
     url = "https://example.test/"
     codec = text
@@ -151,7 +151,7 @@ fn file_read_mock_requires_its_completed_bytes() {
 #[test]
 fn process_job_mock_keeps_zero_or_more_frames() {
     let app = r#"graph demo : App {
-      input in: text
+      input in: string
       connector process : Process { command = "cat"; codec = lines; behavior = deterministic }
       in -> process
       process.out -> nothing
@@ -212,8 +212,8 @@ fn websocket_contracts_check_but_scripted_session_mocks_are_named_deferrals() {
     ] {
         let app = format!(
             r#"graph app : App {{
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   connector socket : {contract} {{
     {setting}
     codec = text
@@ -337,7 +337,7 @@ fn nothing_and_value_counts_refuse_contradictions_before_execution() {
 #[test]
 fn equality_uses_the_ports_contextual_type_checker() {
     let source = r#"
-type Done = struct { event_id: text, status: int }
+type Done = struct { event_id: string, status: int }
 graph demo : App { input in: Done; output out: Done; in -> out }
 lab tests { scenario done {
   app.in = { event_id = "evt_1", status = 201 }
@@ -379,8 +379,8 @@ fn a_newline_ends_an_expectation_without_consuming_the_next_action() {
 fn lab_fragments_share_defaults_before_scenarios_are_checked() {
     let app = r#"
 graph demo : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   connector shell : Process {
     mode = job; command = "cat"; codec = lines
     idempotent = true; behavior = deterministic
@@ -406,8 +406,8 @@ graph demo : App {
 fn mock_overrides_replace_the_whole_mock_at_the_nearest_level() {
     let source = r#"
 graph demo : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   connector shell : Process {
     mode = job; command = "cat"; codec = lines
     idempotent = true; behavior = deterministic
@@ -454,11 +454,11 @@ lab defaults {
 fn counts_are_exact_and_filters_count_only_matching_deliveries() {
     let source = r#"
 graph demo : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   operator emit {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     on in { out = "one"; out = "two"; out = "one" }
   }
   in -> emit -> out
@@ -503,7 +503,7 @@ lab tests { scenario invalid_conversion {
 fn tagged_completion_and_envelope_equality_use_the_observed_port_type() {
     let source = r#"
 graph demo : App {
-  output out: text
+  output out: string
   connector listener : HttpServer { listen = "127.0.0.1:8080"; codec = text }
   listener -> out
   listener.exit -> nothing
@@ -553,7 +553,7 @@ lab tests { scenario values {
 #[test]
 fn equality_contextualizes_structural_union_branches_in_payloads_and_envelopes() {
     let source = r#"
-type Choice = text | int
+type Choice = string | int
 graph demo : App { input in: Choice; output out: Choice; in -> out }
 lab tests { scenario choices {
   app.in = "text branch"
@@ -590,7 +590,7 @@ fn duplicate_scenarios_and_implicit_simulation_collisions_refuse_by_name() {
 #[test]
 fn envelope_patterns_check_only_written_fields_but_reject_wrong_field_types() {
     let source = r#"
-type Pair = struct { first: int, second: text }
+type Pair = struct { first: int, second: string }
 graph demo : App { input in: Pair; output out: Pair; in -> out }
 lab tests { scenario fields {
   app.in = { first = 1, second = "kept" }

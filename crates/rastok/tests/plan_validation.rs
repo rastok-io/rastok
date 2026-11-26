@@ -166,12 +166,12 @@ fn raw_join(bounded: bool) -> ExecutionPlan {
 fn raw_loop() -> ExecutionPlan {
     let source = r#"
 graph countdown : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   operator relay : Loop {
-    input in: text
-    output err: union { LoopExpired { last_state: text } }
-    output out: text
+    input in: string
+    output err: union { LoopExpired { last_state: string } }
+    output out: string
     Loop.fuel = 3
     on in { out = Loop.state.data }
   }
@@ -192,14 +192,14 @@ graph countdown : App {
 fn an_app_val_is_substituted_into_a_nested_loop_constant() {
     let source = r#"
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   val attempts = 3
 
   operator countdown : Loop {
-    input in: text
-    output err: union { LoopExpired { last_state: text } }
-    output out: text
+    input in: string
+    output err: union { LoopExpired { last_state: string } }
+    output out: string
     Loop.fuel = attempts
     on in { out = Loop.state.data }
   }
@@ -403,11 +403,11 @@ fn owner_slot(plan: &ExecutionPlan, node: &str) -> node::NodeIndex {
 fn root_and_nested_graphs_own_their_declared_ports() {
     let source = r#"
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   graph inner {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     operator relay { on in { out = data } }
     in -> relay -> out
   }
@@ -450,8 +450,8 @@ fn a_declared_port_extends_the_conventional_ports() {
     let source = r#"
 graph probe : App {
   operator o {
-    input in: struct { anchor: text }
-    output extra: text
+    input in: struct { anchor: string }
+    output extra: string
 
     on in where data.anchor == "" {
       out = data
@@ -478,7 +478,7 @@ graph g : App {
   input in
 
   operator o {
-    input in: struct { anchor: text }
+    input in: struct { anchor: string }
     on in where data.anchor == "" {
       out = data
     }
@@ -1548,12 +1548,12 @@ fn conventional_ports_hold_their_directions() {
 fn exit_is_a_connector_convention_not_a_global_reserved_direction() {
     let source = r#"
 graph probe : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
 
   operator relay {
-    input exit: text
-    output out: text
+    input exit: string
+    output out: string
 
     on exit {
       out = data
@@ -1801,7 +1801,7 @@ fn an_edge_to_an_unknown_port_refuses() {
     );
 }
 
-const TWO_TRIGGERS: &str = "graph g : App {\n  operator o {\n    input a: text\n    input b: text\n    on a { out = data }\n    on b { out = data }\n  }\n  in -> o.a\n  in -> o.b\n  o -> out\n}\n";
+const TWO_TRIGGERS: &str = "graph g : App {\n  operator o {\n    input a: string\n    input b: string\n    on a { out = data }\n    on b { out = data }\n  }\n  in -> o.a\n  in -> o.b\n  o -> out\n}\n";
 
 #[test]
 fn a_non_adjacent_duplicate_wins_over_the_broken_order() {
@@ -2623,7 +2623,7 @@ graph g : App {
 
   operator o {
     input in: variant
-    on in where data is text { out = data }
+    on in where data is string { out = data }
   }
 
   in -> o -> out

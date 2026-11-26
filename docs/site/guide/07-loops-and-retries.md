@@ -16,7 +16,7 @@ Read `examples/countdown.rkg`, lines 7–16:
 ```rkg
 operator count : Loop {
   input in: int
-  output out: text
+  output out: string
   Loop.measure = Loop.state.data
 
   on in match {

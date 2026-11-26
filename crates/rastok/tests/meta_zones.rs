@@ -253,7 +253,7 @@ graph g : App {
         &[source],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
     )
-    .expect("the standard session projection is visible as text");
+    .expect("the standard session projection is visible as string");
     assert!(
         compilation.plan.plan().ext_schema.is_empty(),
         "an implicit standard leaf never becomes a transported sheet claim"
@@ -303,7 +303,7 @@ fn content_type_follows_the_payload_not_the_merge() {
 
     let run = |body: &str| {
         let source = format!(
-            "graph g : App {{\n  input in: text\n  operator o {{\n    on in {{\n{body}\n    }}\n  }}\n  in -> o -> out\n}}\n"
+            "graph g : App {{\n  input in: string\n  operator o {{\n    on in {{\n{body}\n    }}\n  }}\n  in -> o -> out\n}}\n"
         );
         let compilation = compile(
             &[source.as_str()],

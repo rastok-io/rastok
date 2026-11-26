@@ -22,18 +22,18 @@
 //   Both commands succeed: the scenario passes, the second note yields
 //   { id = "A"; notes = 2 }. A positive `is` fact narrows the value itself.
 
-type Note = struct { id: text }
-type Sum = struct { id: text, notes: int }
+type Note = struct { id: string }
+type Sum = struct { id: string, notes: int }
 graph app : App {
   input in: Note
   output out: Sum
   operator per_id {
     input in: Note
     output out: Sum
-    var id: text? = null
+    var id: string? = null
     var notes: int = 0
     on in match {
-      id is text => {
+      id is string => {
         notes = notes + 1
         out = { id = id; notes = notes }
       }

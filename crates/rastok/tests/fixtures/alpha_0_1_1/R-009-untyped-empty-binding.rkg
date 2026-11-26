@@ -14,7 +14,7 @@
 //   3 scenario(s), 0 failed
 //
 // Before restoring unconstrained empty collection inference:
-//   error[E-TYPE-UNRESOLVED]: an empty collection needs a type annotation, for example `val members: array<text> = []`
+//   error[E-TYPE-UNRESOLVED]: an empty collection needs a type annotation, for example `val members: array<string> = []`
 //     --> R-009-untyped-empty-binding.rkg:76:7
 //      |
 //   76 |       val members = []
@@ -28,7 +28,7 @@
 //      |             ^^^^^^^^^^^^^
 //     = detail: `members` is not a visible name
 //
-//   error[E-TYPE-UNRESOLVED]: an empty collection needs a type annotation, for example `val members: array<text> = []`
+//   error[E-TYPE-UNRESOLVED]: an empty collection needs a type annotation, for example `val members: array<string> = []`
 //     --> R-009-untyped-empty-binding.rkg:84:7
 //      |
 //   84 |       val counts = {:}
@@ -42,7 +42,7 @@
 //      |             ^^^^^^^^^^^^
 //     = detail: `counts` is not a visible name
 //
-//   error[E-TYPE-UNRESOLVED]: an empty collection needs a type annotation, for example `val members: array<text> = []`
+//   error[E-TYPE-UNRESOLVED]: an empty collection needs a type annotation, for example `val members: array<string> = []`
 //     --> R-009-untyped-empty-binding.rkg:92:20
 //      |
 //   92 |       val body = { items = [], total = 0 }
@@ -58,19 +58,19 @@
 //
 // Expected after the correction:
 //   The same output as rastok 0.1.0-alpha, semantic hash included. Where nothing gives a
-//   type, `[]` is `array<variant>` and `{:}` is `map<text,variant>`, as on 0.1.0 and as a
+//   type, `[]` is `array<variant>` and `{:}` is `map<string,variant>`, as on 0.1.0 and as a
 //   literal whose elements disagree already is. A typed destination still refuses such
 //   a value at check, and the message asks for an annotation on the binding.
 
 graph app : App {
-  input in: text
-  input second: text
-  input third: text
+  input in: string
+  input second: string
+  input third: string
   output listed: int
   output mapped: int
   output built: int
   operator as_list {
-    input in: text
+    input in: string
     output out: int
     on in {
       val members = []
@@ -78,7 +78,7 @@ graph app : App {
     }
   }
   operator as_map {
-    input in: text
+    input in: string
     output out: int
     on in {
       val counts = {:}
@@ -86,7 +86,7 @@ graph app : App {
     }
   }
   operator as_struct {
-    input in: text
+    input in: string
     output out: int
     on in {
       val body = { items = [], total = 0 }

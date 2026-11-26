@@ -120,7 +120,7 @@ fn json_requests_refuse_uuid() {
 }
 #[test]
 fn json_requests_refuse_non_text_map_keys() {
-    assert_non_json_request("map<int, text>", "map");
+    assert_non_json_request("map<int, string>", "map");
 }
 #[test]
 fn json_requests_refuse_tagged_unions() {
@@ -132,8 +132,8 @@ fn json_requests_accept_the_writers_scalar_and_collection_types() {
     for ty in [
         "enum { yes, no }",
         "decimal(6, 2)",
-        "text?",
-        "map<text, int>",
+        "string?",
+        "map<string, int>",
         "double",
         "media_type",
     ] {
@@ -144,7 +144,7 @@ fn json_requests_accept_the_writers_scalar_and_collection_types() {
 #[test]
 fn a_json_encodable_value_hidden_by_variant_completes_its_call() {
     let source = include_str!("fixtures/alpha_0_1_1/R-176-date-through-a-variant.rkg")
-        .replace("at: timestamp", "at: text")
+        .replace("at: timestamp", "at: string")
         .replace("at = now()", "at = \"now\"");
     let compiled = compile_one(&source).unwrap();
     let runs = rastok::lab::run(
@@ -159,7 +159,7 @@ fn a_json_encodable_value_hidden_by_variant_completes_its_call() {
 #[test]
 fn a_json_response_can_be_routed_directly_to_another_json_connector() {
     let source = r#"graph app : App {
-      input in: text
+      input in: string
       output out: variant
       connector first : HttpClient {
         url = "https://first.example.test/"
@@ -207,7 +207,7 @@ fn a_json_response_can_be_routed_directly_to_another_json_connector() {
 #[test]
 fn a_process_service_json_request_with_a_text_kind_reaches_its_mock() {
     let source = include_str!("fixtures/alpha_0_1_1/R-089-union-in-a-json-frame.rkg")
-        .replace("kind: Kind", "kind: text")
+        .replace("kind: Kind", "kind: string")
         .replace("kind = Brief {}", "kind = \"brief\"");
     let compiled = compile_one(&source).unwrap();
     let runs = rastok::lab::run(
@@ -222,9 +222,9 @@ fn a_process_service_json_request_with_a_text_kind_reaches_its_mock() {
 #[test]
 fn json_requests_check_inferred_producers_across_graph_boundaries() {
     let source = r#"graph app : App {
-      input in: text
+      input in: string
       graph nested {
-        input in: text
+        input in: string
         operator stamp { on in { out = { at = timestamp("2026-01-01T00:00:00Z") } } }
         in -> stamp -> out
       }
@@ -262,7 +262,7 @@ fn a_json_refusal_identifies_the_bad_producer_among_two_routes() {
     ] {
         let source = format!(
             r#"graph app : App {{
-          input in: text
+          input in: string
           operator stamp {{ on in {{ out = {{ at = timestamp("2026-01-01T00:00:00Z") }} }} }}
           operator text {{ on in {{ out = {{ at = data }} }} }}
           connector orders : {kind} {{ {settings}; behavior = deterministic }}
@@ -337,7 +337,7 @@ fn every_json_encoding_connector_checks_its_producer_type() {
             &format!("input in: struct {{ at: timestamp }}\nin -> network -> out\n{extra_routes}"),
         );
         refusal_with(&source, "E-TYPE-INVALID", "field `at`");
-        compile_one(&source.replace("at: timestamp", "at: text"))
+        compile_one(&source.replace("at: timestamp", "at: string"))
             .unwrap_or_else(|error| panic!("{kind}: {error:?}"));
     }
 }
@@ -415,7 +415,8 @@ fn standard_exit_names_cannot_be_redeclared() {
         "HttpServerExit",
         "WebSocketExit",
     ] {
-        let source = format!("type {name} = text\ngraph g : App {{ input in: text\n in -> out }}");
+        let source =
+            format!("type {name} = string\ngraph g : App {{ input in: string\n in -> out }}");
         let bag = compile_one(&source).expect_err("a standard name has one definition");
         let diagnostic = bag
             .diagnostics()
@@ -484,7 +485,7 @@ fn implicit_standard_cases_leave_authored_constructor_lookup_unchanged() {
         r#"
 type Result = union { Completed {} }
 graph g : App {
-  input in: text
+  input in: string
   operator o {
     on in { out = Completed {} }
   }
@@ -499,7 +500,7 @@ graph g : App {
 fn standard_exit_expansions_still_spend_the_type_budgets() {
     for (arrays, accepted) in [(125, true), (126, false)] {
         let source = format!(
-            "type Deep = {}FileExit{}\ngraph g : App {{ input in: text\n in -> out }}",
+            "type Deep = {}FileExit{}\ngraph g : App {{ input in: string\n in -> out }}",
             "array<".repeat(arrays),
             ">".repeat(arrays)
         );
@@ -525,7 +526,7 @@ fn standard_exit_expansions_still_spend_the_type_budgets() {
         .join(", ");
     refusal_with(
         &format!(
-            "type Wide = struct {{ {fields} }}\ngraph g : App {{ input in: text\n in -> out }}"
+            "type Wide = struct {{ {fields} }}\ngraph g : App {{ input in: string\n in -> out }}"
         ),
         "E-TYPE-BUDGET",
         "node count",
@@ -665,7 +666,7 @@ graph g : App {
     listen = "127.0.0.1:8080"
     codec = text
   }
-  operator relay { input in: text ; on in { out = data } }
+  operator relay { input in: string ; on in { out = data } }
   server -> relay -> server
 }
 "#;
@@ -711,7 +712,7 @@ graph direct : App {
     mode = respond
     timeout = duration("1s")
   }
-  operator relay { input in: text ; on in { out = data } }
+  operator relay { input in: string ; on in { out = data } }
   server -> relay -> server
   server.exit -> nothing
 }
@@ -729,7 +730,7 @@ graph direct : App {
             "E-CONTRACT-ATTR",
             "direct `data` or `meta` path",
         ),
-        ("correlate = size(data)", "E-PORT-TYPE", "requires text"),
+        ("correlate = size(data)", "E-PORT-TYPE", "requires string"),
     ] {
         let malformed = direct.replace(
             "    timeout = duration(\"1s\")",
@@ -740,7 +741,7 @@ graph direct : App {
 
     let mixed = r#"
 graph mixed : App {
-  input other: text
+  input other: string
   connector server : HttpServer {
     listen = "127.0.0.1:8080"
     codec = json
@@ -749,7 +750,7 @@ graph mixed : App {
   }
   operator pair {
     input request: variant
-    input other: text
+    input other: string
     on (request, other) {
       out = { data = request.data ; meta.app.request_id = other.data }
     }
@@ -1413,7 +1414,7 @@ fn file_modes_resolve_ports_from_the_shared_definition() {
 
 #[test]
 fn a_file_path_closes_at_invocation_and_defaults_travel() {
-    let source = file_graph("    mode = read\n    path = data as text");
+    let source = file_graph("    mode = read\n    path = data as string");
     let compilation = compile_one(&source).expect("the File read contract checks");
     let spec = compilation.plan.plan().nodes[1]
         .connector()
@@ -1496,7 +1497,7 @@ fn file_intent_and_budgets_are_never_guessed() {
     refusal_with(
         &file_graph("    mode = read\n    path = 1"),
         "E-PORT-TYPE",
-        "`path` requires text",
+        "`path` requires string",
     );
     refusal_with(
         &file_graph("    mode = read\n    path = \"artifact.bin\"\n    max_read = \"many\""),
@@ -1524,7 +1525,7 @@ fn a_forged_file_sheet_never_becomes_a_valid_plan() {
         )
     ));
 
-    let dynamic = file_graph("    mode = read\n    path = data as text");
+    let dynamic = file_graph("    mode = read\n    path = data as string");
     let compilation = compile_one(&dynamic).expect("the dynamic File path checks");
     let mut plan: rastok::plan::ExecutionPlan = (*compilation.plan).clone();
     let rastok::plan::NodeKind::Connector(spec) = &mut plan.nodes[1].body else {
@@ -2707,7 +2708,7 @@ fn structural_words_are_reserved_but_frontend_names_are_bindable() {
         // identical hash before the guard).
         (
             "type spelling a builtin",
-            "type text = int\ngraph g : App {\n  operator o {\n    on in { out = data }\n  }\n  in -> o -> out\n}\n",
+            "type string = int\ngraph g : App {\n  operator o {\n    on in { out = data }\n  }\n  in -> o -> out\n}\n",
         ),
     ] {
         let bag = compile_one(source).expect_err(label);

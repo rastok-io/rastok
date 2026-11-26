@@ -23,8 +23,8 @@
 //   `Completed`, the port `out` and the Contract's rule (exactly one `out` frame).
 //   Nothing is simulated.
 
-type Ask = struct { id: text }
-type Answer = struct { text: text }
+type Ask = struct { id: string }
+type Answer = struct { text: string }
 graph app : App {
   input ask: Ask
   output done: Answer

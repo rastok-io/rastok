@@ -32,10 +32,10 @@
 type Move = struct { n: int, ok: bool }
 graph app : App {
   input in: Move
-  output out: text
+  output out: string
   operator o {
     input in: Move
-    output out: text
+    output out: string
     on in {
       val both = data.ok &&
         data.n > 0

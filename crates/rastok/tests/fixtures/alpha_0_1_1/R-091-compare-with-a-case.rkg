@@ -21,10 +21,10 @@ type Person = union { Writer {}, Editor {} }
 type Move = struct { by: Person }
 graph app : App {
   input in: Move
-  output out: text
+  output out: string
   operator o {
     input in: Move
-    output out: text
+    output out: string
     on in match {
       data.by != Editor {} => out = "not the editor"
       _ => out = "the editor"

@@ -1,10 +1,10 @@
 graph classify : App {
   input in: struct { peak: int }
-  output out: struct { status: text }
+  output out: struct { status: string }
 
   operator label {
     input in: struct { peak: int }
-    output out: struct { status: text }
+    output out: struct { status: string }
     on in {
       out = {status = data.peak >= 100 ? "alarm" : "normal"}
     }

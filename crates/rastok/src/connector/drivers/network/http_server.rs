@@ -1916,7 +1916,11 @@ graph api : App {{
   server.exit -> nothing
 }}
 "#,
-            input_type = if codec == "json" { "variant" } else { codec },
+            input_type = match codec {
+                "json" => "variant",
+                "text" => "string",
+                other => other,
+            },
         );
         compile(
             &[source.as_str()],
@@ -1941,7 +1945,7 @@ graph api : App {
     timeout = duration("1s")
     versions = ["http/2", "http/1.1"]
   }
-  operator relay { input in: text ; on in { out = "response" } }
+  operator relay { input in: string ; on in { out = "response" } }
   server -> relay -> server
   server.exit -> nothing
 }

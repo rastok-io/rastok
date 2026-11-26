@@ -19,8 +19,8 @@
 //   Refused with a named deferral: E-PARSE-DEFERRED, construct = a delayed mock
 //   action (`after`).
 
-type Ask = struct { id: text }
-type Answer = struct { text: text }
+type Ask = struct { id: string }
+type Answer = struct { text: string }
 graph app : App {
   input ask: Ask
   output done: Answer

@@ -25,14 +25,14 @@
 //   has no JSON form, field `at` is a timestamp. Code E-TYPE-INVALID, the path of the
 //   field in the message.
 
-type Seen = struct { id: text, at: timestamp }
+type Seen = struct { id: string, at: timestamp }
 type Ack = struct { ok: bool }
 graph app : App {
-  input in: text
+  input in: string
   output out: Ack
-  output ended: text
+  output ended: string
   operator stamp {
-    input in: text
+    input in: string
     output out: Seen
     on in { out = { id = data; at = now() } }
   }
@@ -47,7 +47,7 @@ graph app : App {
   }
   operator name {
     input in: HttpClientExit
-    output out: text
+    output out: string
     on in match {
       data is Completed => out = "Completed"
       data is DecodeFailed => out = "DecodeFailed"

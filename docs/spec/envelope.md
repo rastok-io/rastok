@@ -45,7 +45,7 @@ package validator. `ext`'s vocabulary belongs to
 connector contract sheets (their `Populates` row, stdlib.md) plus
 the standard protocol leaves (§5.2–5.4); handlers may rewrite declared
 ext fields, never invent one. Each zone's leaves use the closed metadata
-carrier `scalar | array<scalar> | map<text,array<scalar>>`. The map form is
+carrier `scalar | array<scalar> | map<string,array<scalar>>`. The map form is
 one leaf, not a nested namespace; it exists for lossless repeated protocol
 fields such as `meta.ext.http_headers`. Other nested/heavy data goes in `data`;
 physically a field is ONE dotted string key inside its zone
@@ -445,7 +445,7 @@ checked at the boundary; it is not parked under raw with guessed access.
 1. An identity pass-through or a route using only metadata does not force
    payload decoding. Encoded bytes are shared immutably.
 2. **Raw means external bytes.** A `bytes` reading port always sees
-   `Value::Bytes`; a `text` port sees `Value::Text` and rejects malformed
+   `Value::Bytes`; a `string` port sees `Value::Text` and rejects malformed
    UTF-8 with a typed fault. No content sniffing selects between them.
    For `é\n`, `size` is three on bytes and two on text.
    One reader's cached interpretation cannot alter another port's reading.
@@ -501,7 +501,7 @@ typed `content_type` leaf.
 
 ### 5.3 `meta.ext.session_id` — logical boundary-session correlation
 
-D-2026-08-25-1 reserves `session_id: text?` as the M1.6 session-contract
+D-2026-08-25-1 reserves `session_id: string?` as the M1.6 session-contract
 projection. A WebSocket Client/Server Driver writes the same value on every
 peer message and on the sole terminal session `exit`. It is derived from the
 journal's opaque logical `SessionId`; it is never a file descriptor, socket
@@ -527,13 +527,13 @@ D-2026-08-25-2 reserves the following optional leaves alongside
 | Leaf | Logical type | Meaning |
 |---|---|---|
 | `content_type` | `media_type` | canonical concrete Content-Type including parameters; absent when a peer spelling is invalid |
-| `http_headers` | `map<text,array<bytes>>` | lossless fields; non-empty lowercase ASCII token names and value arrays, repeated values in wire order, no HTTP/2-3 pseudo-fields |
-| `http_method` | `text` | admitted request method |
-| `http_uri` | `text` | admitted or selected request URI under the contract |
-| `http_version` | `text` | observed `http/1.1`, `http/2`, or `http/3`; never semantic identity |
+| `http_headers` | `map<string,array<bytes>>` | lossless fields; non-empty lowercase ASCII token names and value arrays, repeated values in wire order, no HTTP/2-3 pseudo-fields |
+| `http_method` | `string` | admitted request method |
+| `http_uri` | `string` | admitted or selected request URI under the contract |
+| `http_version` | `string` | observed `http/1.1`, `http/2`, or `http/3`; never semantic identity |
 | `http_status` | `int` | observed response status; the Driver validates the protocol's range |
-| `websocket_origin` | `text` | admitted Origin value when present |
-| `websocket_subprotocol` | `text` | the one negotiated subprotocol when present |
+| `websocket_origin` | `string` | admitted Origin value when present |
+| `websocket_subprotocol` | `string` | the one negotiated subprotocol when present |
 
 The array in `http_headers` is required even for one value because HTTP field
 repetition and order can be semantically relevant (`set-cookie` is the

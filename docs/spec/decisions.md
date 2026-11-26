@@ -5,6 +5,21 @@
 > evidence. Companion to [`errata.md`](errata.md) (defects found);
 > git history carries the full context of each entry.
 
+## D-2026-11-26-1: Spell the character-string type `string`
+
+The source type, diagnostics and projections use `string` for a Unicode
+character string. Its canonical type tag (7), value representation, ordering
+and admissibility as a map or instance key do not change. Renaming only this
+type in a program preserves its semantic hash.
+
+`string` is reserved in a type declaration, not as a field name. `text`
+is an ordinary identifier in every position: an author can declare a type
+of that name, but the language provides no alias. An undeclared name gets
+the ordinary unknown-type diagnostic.
+
+**Rejected:** a second builtin spelling, dedicated migration diagnostics,
+and naming the type after its UTF-8 encoding.
+
 ## D-2026-11-14-1: The expression bound is measured on the resolved tree
 
 Yoann decides that `expr::MAX_EXPRESSION_DEPTH = 128` keeps its three

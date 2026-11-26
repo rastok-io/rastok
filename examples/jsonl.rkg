@@ -1,4 +1,4 @@
-type Reply = map<text, variant>
+type Reply = map<string, variant>
 
 graph relay : App {
   connector shell : Process {

@@ -154,7 +154,7 @@ A key is either:
   or
 - a closed, recursively nested `struct` whose leaves are in that domain.
 
-Canonical scalar/enum leaves include booleans, fixed-width integers, text,
+Canonical scalar/enum leaves include booleans, fixed-width integers, strings,
 bytes, decimal, temporal values, UUID, and enum. Float, `number`, null,
 optional fields, interval, `variant`, union, array, map, table, and opaque
 values refuse. A missing key or missing struct field is an error, never a

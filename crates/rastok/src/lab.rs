@@ -1802,7 +1802,7 @@ mod tests {
     fn a_retry_mock_observes_its_attempt_time_relative_to_the_scenario_origin() {
         let source = r#"
 graph app : App {
-  input in: text
+  input in: string
   output out: ProcessExit
   connector job : Process + Retry {
     command = "cat"; codec = lines; behavior = deterministic; idempotent = true
@@ -1959,7 +1959,7 @@ graph m0_probe : App {
   }
 
   operator shout {
-    input in: struct { text: text }
+    input in: struct { text: string }
     var count : int = 0
     on in where data.text != "" {
       count = count + 1
@@ -2397,7 +2397,7 @@ lab h2_http {
         let source = r#"
 graph m0_probe : App {
   operator wide {
-    input in: struct { text: text }
+    input in: struct { text: string }
     var count : int = 2147483647
     on in where data.text != "" {
       count = count + 1
@@ -2445,7 +2445,7 @@ graph m0_probe : App {
   }
 
   operator shout {
-    input in: struct { text: text }
+    input in: struct { text: string }
     on in { out = data.text }
   }
 

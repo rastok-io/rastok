@@ -27,8 +27,8 @@ does not acquire that authority. See `docs/spec/annotations.md` §§1–5.
 
 ```rkg
 type Webhook = struct {
-  event_id: text
-  email: text @personal(identifier = true)
+  event_id: string
+  email: string @personal(identifier = true)
   amount: int
 }
 ```

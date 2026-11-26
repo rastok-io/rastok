@@ -129,7 +129,7 @@ test('fold regions ignore comment and string braces and preserve shared closing 
   const source = path.join(directory, 'fold.rkg');
   await fs.writeFile(source, `// { unmatched comment brace
 graph fold : App {
-  input in: text; output out: text
+  input in: string; output out: string
   operator relay {
     on in { out = data }
   } in -> relay -> out

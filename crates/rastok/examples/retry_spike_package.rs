@@ -29,7 +29,7 @@ fn main() -> Result<(), String> {
     let source = format!(
         r#"
 graph app : App {{
-  input in: text
+  input in: string
   connector call : Process + Retry {{
     command = "cat"; codec = lines; behavior = deterministic; idempotent = true
     max_output = "64KiB"; timeout = duration("1s")

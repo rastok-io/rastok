@@ -237,7 +237,7 @@ pub enum ProcessSettingsError {
     ArgNotText(String),
     /// `cwd` is present but is not text.
     CwdNotText,
-    /// `env` is present but is not a text-keyed map.
+    /// `env` is present but is not a string-keyed map.
     EnvNotMap,
     /// One environment entry is not text.
     EnvValueNotText(String),
@@ -280,7 +280,7 @@ impl core::fmt::Display for ProcessSettingsError {
                 "an argument is not text: {value} — nothing is dropped silently"
             ),
             Self::CwdNotText => write!(f, "the cwd attribute is not text"),
-            Self::EnvNotMap => write!(f, "the env attribute is not a text-keyed map"),
+            Self::EnvNotMap => write!(f, "the env attribute is not a string-keyed map"),
             Self::EnvValueNotText(_) => {
                 write!(f, "one env entry is not text")
             }
@@ -1201,7 +1201,7 @@ graph real : App {
   }
 
   operator shout {
-    input in: struct { text: text }
+    input in: struct { text: string }
     on in where data.text != "" {
       out = data.text
     }
@@ -1494,7 +1494,7 @@ graph failing : App {
   }
 
   operator shout {
-    input in: struct { text: text }
+    input in: struct { text: string }
     on in { out = data.text }
   }
 
@@ -1525,7 +1525,7 @@ graph missing : App {
   }
 
   operator shout {
-    input in: struct { text: text }
+    input in: struct { text: string }
     on in { out = data.text }
   }
 
@@ -1556,7 +1556,7 @@ graph mute : App {
   }
 
   operator shout {
-    input in: struct { text: text }
+    input in: struct { text: string }
     on in { out = data.text }
   }
 
@@ -1598,7 +1598,7 @@ graph closing : App {
   }
 
   operator shout {
-    input in: struct { text: text }
+    input in: struct { text: string }
     on in { out = data.text }
   }
 
@@ -1646,7 +1646,7 @@ graph orphaning : App {
   }
 
   operator shout {
-    input in: struct { text: text }
+    input in: struct { text: string }
     on in { out = data.text }
   }
 
@@ -1686,7 +1686,7 @@ graph wedge : App {
   }
 
   operator shout {
-    input in: struct { text: text }
+    input in: struct { text: string }
     on in { out = data.text }
   }
 
@@ -1721,7 +1721,7 @@ graph flood : App {
   }
 
   operator shout {
-    input in: struct { text: text }
+    input in: struct { text: string }
     on in { out = data.text }
   }
 
@@ -1752,7 +1752,7 @@ graph capped : App {
   }
 
   operator shout {
-    input in: struct { text: text }
+    input in: struct { text: string }
     on in { out = data.text }
   }
 
@@ -1785,7 +1785,7 @@ graph hoarse : App {
   }
 
   operator shout {
-    input in: struct { text: text }
+    input in: struct { text: string }
     on in { out = data.text }
   }
 
@@ -1814,7 +1814,7 @@ graph hoarse : App {
 
     #[test]
     fn an_unframeable_request_never_reaches_the_call_boundary() {
-        // B2 resolves the whole route to `text`: a structured ingress
+        // B2 resolves the whole route to `string`: a structured ingress
         // refuses at the final pin before any mailbox or EGRESS fact.
         // The Driver-level framing refusal remains a defence for forged
         // plans, not a state a checked graph can normally reach.

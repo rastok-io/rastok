@@ -10,9 +10,9 @@ use rastok::plan::{self, GraphVersion};
 
 const HTTP_GRAPH: &str = r#"
 graph app : App + Loop {
-  input in: text
-  output err: union { LoopExpired { last_state: text } }
-  output out: text
+  input in: string
+  output err: union { LoopExpired { last_state: string } }
+  output out: string
   Loop.fuel = 2
   connector request : HttpClient {
     url = "https://example.invalid"
@@ -22,9 +22,9 @@ graph app : App + Loop {
     timeout = duration("1s")
   }
   operator judge {
-    input in: text
-    output accepted: text
-    output revised: text
+    input in: string
+    output accepted: string
+    output revised: string
     on in match {
       data == "ready" => accepted = data
       _ => revised = data
@@ -44,8 +44,8 @@ fn the_lab_resolves_nested_mocks_and_observations_by_exact_path() {
     let source = format!(
         r#"
 graph app : App {{
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   {nested}
   in -> worker -> out
   worker.err -> nothing
@@ -233,12 +233,12 @@ fn a_graph_call_needs_a_bounded_application() {
 fn loop_repeat_warning_includes_sibling_calls_not_only_the_command_source() {
     let source = r#"
 graph app : App + Loop {
-  input in: text
-  output err: union { LoopExpired { last_state: text } }
+  input in: string
+  output err: union { LoopExpired { last_state: string } }
   Loop.fuel = 2
   operator decide {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     on in { out = data }
   }
   connector call : Process {
@@ -302,8 +302,8 @@ graph app : App + Loop {
 fn loop_repeat_warning_keeps_terminal_case_correlation() {
     let source = r#"
 graph app : App + Loop {
-  input in: text
-  output err: union { LoopExpired { last_state: text } }
+  input in: string
+  output err: union { LoopExpired { last_state: string } }
   Loop.fuel = 2
   connector call : Process {
     command = "cat"; codec = lines

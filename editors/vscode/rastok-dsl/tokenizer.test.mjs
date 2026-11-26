@@ -67,7 +67,7 @@ test('expression single quotes protect DSL-looking content and ordinary strings 
 });
 
 test('source types, constructor calls, logical time and uint literals have the right scopes', () => {
-  for (const type of ['long', 'double', 'number', 'date', 'time', 'uuid', 'timestamp_ntz', 'table', 'duration', 'decimal']) {
+  for (const type of ['string', 'long', 'double', 'number', 'date', 'time', 'uuid', 'timestamp_ntz', 'table', 'duration', 'decimal']) {
     const parameters = type === 'table' ? '<struct { n: int }>' : type === 'decimal' ? '(18,6)' : '';
     const { tokens } = tokenize(`input request: ${type}${parameters}`);
     assert.ok(tokens.some(t => t.text === type && t.scopes.includes('storage.type.rkg')), `${type}: missing type scope`);
@@ -93,7 +93,7 @@ test('every shipped example finishes outside a reader, string or block comment',
 });
 
 test('flat annotation declarations and Retry use distinct executable scopes', () => {
-  const { tokens } = tokenize(`type note = @struct { text: text }
+  const { tokens } = tokenize(`type note = @struct { text: string }
 type Reading = struct { quantity: decimal(18,6) @measure(id = amount, unit = "USD") @note(text = "Reported") }
 connector request : HttpClient + Retry {
   idempotent = true

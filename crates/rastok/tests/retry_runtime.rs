@@ -23,9 +23,9 @@ fn program(settings: &str) -> (plan::ValidatedExecutionPlan, plan::SemanticHash)
     let source = format!(
         r#"
 graph app : App {{
-  input in: text
-  output out: text
-  output errors: text
+  input in: string
+  output out: string
+  output errors: string
   output exit: variant
   connector call : Process + Retry {{
     command = "cat"; codec = lines; behavior = deterministic; idempotent = true
@@ -434,10 +434,10 @@ fn closing_drains_an_unopened_request_once_without_creating_a_retry_operation() 
         let source = format!(
             r#"
 graph app : App {{
-  input in: text
+  input in: string
   input close: bool
-  output out: text
-  output errors: text
+  output out: string
+  output errors: string
   output exit: variant
   connector call : Process + Retry {{
     command = "cat"; codec = lines; behavior = deterministic; idempotent = true
@@ -884,8 +884,8 @@ fn the_lab_observes_new_attempt_time_without_changing_the_request() {
     let (plan, hash, labs) = checked(
         r#"
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   connector call : Process + Retry {
     command = "cat"; codec = lines; behavior = probabilistic; idempotent = true
     timeout = duration("1s"); Retry.attempts = 2; Retry.on = [TimeoutExpired]
@@ -941,9 +941,9 @@ fn an_enclosing_loop_waits_for_the_whole_retry_operation() {
     let (plan, hash, _) = checked(
         r#"
 graph app : App + Loop {
-  input in: text
-  output out: text
-  output err: union { LoopExpired { last_state: text } }
+  input in: string
+  output out: string
+  output err: union { LoopExpired { last_state: string } }
   Loop.fuel = 2
   connector call : Process + Retry {
     command = "cat"; codec = lines; behavior = deterministic; idempotent = true
@@ -952,7 +952,7 @@ graph app : App + Loop {
   }
   operator finish {
     input in: variant
-    output out: text
+    output out: string
     on in { out = "done" }
   }
   in -> call
@@ -1036,15 +1036,15 @@ fn recovery_rejects_a_retry_publication_attached_to_an_operator() {
     let (plan, hash, _) = checked(
         r#"
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   connector call : Process + Retry {
     command = "cat"; codec = lines; behavior = deterministic; idempotent = true
     timeout = duration("1s"); Retry.attempts = 3; Retry.on = [TimeoutExpired]
   }
   operator observer {
     input in: variant
-    output out: text
+    output out: string
     on in { out = "observed" }
   }
   in -> call
@@ -1226,7 +1226,7 @@ fn equal_retry_deadlines_follow_the_retained_closure_order_not_operation_hashes(
     let (plan, hash, _) = checked(
         r#"
 graph app : App {
-  input in: text
+  input in: string
   connector a : Process + Retry {
     command = "cat"; codec = lines; behavior = deterministic; idempotent = true
     timeout = duration("1s"); Retry.attempts = 2; Retry.on = [TimeoutExpired]
@@ -1324,10 +1324,10 @@ fn loop_and_retry_readmissions_share_the_recorded_deadline_order_after_recovery(
     let (plan, hash, _) = checked(
         r#"
 graph app : App {
-  input retry: text
-  input iterate: text
-  input timeout: text
-  output done: text
+  input retry: string
+  input iterate: string
+  input timeout: string
+  output done: string
   output timed_out: variant
   connector call : Process + Retry {
     command = "cat"; codec = lines; behavior = deterministic; idempotent = true
@@ -1335,9 +1335,9 @@ graph app : App {
     Retry.delay = { kind = fixed; after = duration("1ms") }
   }
   operator count : Loop {
-    input in: text
-    output out: text
-    output err: union { LoopExpired { last_state: text } }
+    input in: string
+    output out: string
+    output err: union { LoopExpired { last_state: string } }
     Loop.fuel = 2
     Loop.delay = { kind = fixed; after = duration("1ms") }
     on in match {
@@ -1527,26 +1527,26 @@ graph app : App {
 fn retry_join_and_lifetime_deadlines_resume_in_the_retained_order() {
     let source = r#"
 graph app : App {
-  input retry: text
-  input waiting: text
-  input partner: text
-  input window: text
+  input retry: string
+  input waiting: string
+  input partner: string
+  input window: string
   output expired: union { JoinExpired {} }
-  output closed: text
+  output closed: string
   connector call : Process + Retry {
     command = "cat"; codec = lines; behavior = deterministic; idempotent = true
     timeout = duration("1s"); Retry.attempts = 2; Retry.on = [TimeoutExpired]
     Retry.delay = { kind = fixed; after = duration("1ms") }
   }
   operator pair {
-    input left: text
-    input right: text
+    input left: string
+    input right: string
     output expired: union { JoinExpired {} }
     on (left, right) within duration("1ms") { nothing }
   }
   operator accumulator {
-    input in: text
-    output out: text
+    input in: string
+    output out: string
     lifetime = { kind = fixed; after = duration("1ms") }
     on in { nothing }
     on stop { out = "closed" }
@@ -1725,8 +1725,8 @@ fn retry_wakeups_share_closing_drain_and_settlement_without_recalling_calls() {
         let (plan, hash, _) = checked(&format!(
             r#"
 graph app : App {{
-  input retry: text
-  input stopping: text
+  input retry: string
+  input stopping: string
   input close: bool
   output exit: variant
   connector call : Process + Retry {{
@@ -1914,14 +1914,14 @@ fn final_retry_publication_reserves_the_whole_fanout_before_closing() {
     let (plan, hash, _) = checked(
         r#"
 graph app : App {
-  input in: text
+  input in: string
   connector call : Process + Retry {
     command = "cat"; codec = lines; behavior = deterministic; idempotent = true
     timeout = duration("1s"); Retry.attempts = 2; Retry.on = [TimeoutExpired]
     Retry.delay = { kind = fixed; after = duration("100ms") }
   }
-  operator a { input in: text; on in { nothing } }
-  operator b { input in: text; on in { nothing } }
+  operator a { input in: string; on in { nothing } }
+  operator b { input in: string; on in { nothing } }
   in -> call
   call.out -> { a; b }
   call.err -> nothing; call.exit -> nothing
@@ -2079,13 +2079,13 @@ fn keyed_fanout_opens_independent_operations_and_never_retries_the_other_key() {
     let (plan, hash, _) = checked(
         r#"
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   instance = { key = data }
   operator split {
-    input in: text
-    output a: text
-    output b: text
+    input in: string
+    output a: string
+    output b: string
     on in { (a, b) = data }
   }
   connector call : Process + Retry {
@@ -2283,10 +2283,10 @@ fn stopping_at_each_held_batch_cut_preserves_its_committed_disposition() {
     let (plan, hash, _) = checked(
         r#"
 graph app : App {
-  input in: text
+  input in: string
   input close: bool
-  output out: text
-  output errors: text
+  output out: string
+  output errors: string
   output exit: variant
   connector call : Process + Retry {
     command = "cat"; codec = lines; behavior = deterministic; idempotent = true
@@ -2451,8 +2451,8 @@ fn http_server_errors_hold_the_response_until_the_final_attempt() {
     let (plan, hash, labs) = checked(
         r#"
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   output exit: variant
   connector call : HttpClient + Retry {
     url = "https://partner.invalid/echo"; method = "POST"; codec = text
@@ -2541,7 +2541,7 @@ fn file_read_and_replace_retry_without_reexecuting_the_prepared_request_on_recov
     for (mode, input, request, output, expected) in [
         (
             "read",
-            "text",
+            "string",
             "\"input.bin\"",
             "out = base64! { b2s= };",
             "expect app.out",

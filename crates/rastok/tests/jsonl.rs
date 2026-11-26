@@ -228,7 +228,7 @@ fn the_request_digest_is_canonical_across_spellings() {
 /// The one sift graph BOTH worlds run: each jsonl line is one `variant`
 /// delivery — in the Lab against a mock, and against a real `cat`.
 const SIFT_GRAPH: &str = r#"
-type Reply = map<text, variant>
+type Reply = map<string, variant>
 
 graph g : App {
   connector shell : Process {

@@ -10,7 +10,7 @@
 //   error[E-PORT-TYPE]: `names` requires array<structural union>; this value is array<variant>: the value is not assignable to the declared type
 //     --> N-list-with-a-null-in-an-optional-place.rkg:43:7
 //      |
-//   43 |       val names: array<text?> = [null, data]
+//   43 |       val names: array<string?> = [null, data]
 //      |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 //     = port: names
 //     = expected: array<structural union>
@@ -26,29 +26,29 @@
 // Expected after the fix:
 //   Check accepts the program and both scenarios pass. A nonempty list written where a
 //   type is declared is checked against that type, element by element, as the empty
-//   list is. The message, when one remains, writes `array<text?>` as the source does,
+//   list is. The message, when one remains, writes `array<string?>` as the source does,
 //   not `array<structural union>`.
 //   Witnesses that pass today: `[null]`, `[data]` and `[null, null]` in the same place,
 //   and the map of the second operator.
 
 graph app : App {
-  input in: text
-  input other: text
+  input in: string
+  input other: string
   output listed: int
   output mapped: int
   operator as_list {
-    input in: text
+    input in: string
     output out: int
     on in {
-      val names: array<text?> = [null, data]
+      val names: array<string?> = [null, data]
       out = size(names)
     }
   }
   operator as_map {
-    input in: text
+    input in: string
     output out: int
     on in {
-      val names: map<text,text?> = { "first": null, "second": data }
+      val names: map<string,string?> = { "first": null, "second": data }
       out = size(names)
     }
   }

@@ -43,12 +43,12 @@ graph sim06 : App {
   }
 
   operator ask {
-    input in : struct { q: text }
+    input in : struct { q: string }
     on in { out = { prompt = data.q } }
   }
 
   operator wrap {
-    input in : struct { text: text }
+    input in : struct { text: string }
     on in { out = { answer = data.text } }
   }
 

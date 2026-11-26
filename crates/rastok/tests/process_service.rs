@@ -4,15 +4,15 @@ use rastok::{compiler::compile, connector::contract::ContractCatalog};
 const SERVICE: &str = r#"
 type ChildExit = union {
   Exited { exit_code: int, signal: int? }
-  SpawnFailed { message: text }
-  DecodeFailed { line: text?, message: text }
+  SpawnFailed { message: string }
+  DecodeFailed { line: string?, message: string }
   OutputOverflow { limit: uint, reason: enum { budget, capacity } }
   CaptureFailed {}
   TimeoutExpired {}
   OutcomeUnknown {}
 }
 graph resident : App {
-  input in: text
+  input in: string
   output exit: ChildExit
   connector child : Process {
     mode = service ; command = "cat" ; codec = lines
@@ -354,9 +354,9 @@ fn job_and_service_resolve_one_contract_with_distinct_checked_protocols() {
 fn one_graph_selects_job_and_service_models_by_mode_without_ambiguity() {
     let source = r#"
 graph mixed : App {
-  input in: text
-  output job: text
-  output service: text
+  input in: string
+  output job: string
+  output service: string
   connector once : Process { command = "cat"; codec = lines; behavior = deterministic }
   connector resident : Process {
     mode = service; command = "cat"; codec = lines; behavior = deterministic
@@ -529,10 +529,10 @@ mod real {
     fn unix_closing_observes_sigterm_or_retains_unknown_after_forcing_a_survivor() {
         for ignore_term in [false, true] {
             let mut source = SERVICE.replace(
-                "input in: text\n  output exit",
-                "input in: text\n  input close: text\n  output exit",
+                "input in: string\n  output exit",
+                "input in: string\n  input close: string\n  output exit",
             );
-            source = source.replace("in -> child -> out", "operator stop_child { input in: text; output out: text; on in { out = data } }\n close -> stop_child\n stop_child.out -> child.instance.stop\n in -> child -> out");
+            source = source.replace("in -> child -> out", "operator stop_child { input in: string; output out: string; on in { out = data } }\n close -> stop_child\n stop_child.out -> child.instance.stop\n in -> child -> out");
             if ignore_term {
                 source = source.replace("command = \"cat\"", r#"command = "/bin/sh"; args = ["-c", "trap '' TERM; while IFS= read -r line; do printf '%s\\n' \"$line\"; done"]"#);
             }

@@ -34,7 +34,7 @@ type Reading = struct { level: int }
 graph app : App {
   input start: Clock
   output read: Reading
-  output ended: text
+  output ended: string
   operator clock : Loop {
     input in: Clock
     output tick: Clock
@@ -68,7 +68,7 @@ graph app : App {
   }
   operator name {
     input in: HttpClientExit
-    output out: text
+    output out: string
     on in match {
       data is Completed => out = "Completed"
       data is TimeoutExpired => out = "TimeoutExpired"

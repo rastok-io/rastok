@@ -741,7 +741,7 @@ fn run(
                 rastok::runtime::execution::ExecutionFault::IngressPinViolation { .. }
             )
         ) {
-            eprintln!("only a `text` App input can be fed from standard input in this build");
+            eprintln!("only a `string` App input can be fed from standard input in this build");
         }
         return ExitCode::FAILURE;
     }

@@ -33,14 +33,14 @@ fn optional_map_values_keep_their_types_through_the_package() {
 fn optional_map_lab_values_keep_their_entry_context() {
     let source = r#"
 graph app : App {
-  input injected: map<text,int?>?
+  input injected: map<string,int?>?
   input request: variant
-  output direct: map<text,int?>?
-  output mocked: map<text,int?>?
+  output direct: map<string,int?>?
+  output mocked: map<string,int?>?
   connector remote : HttpClient {
     url = "https://example.test/value"; codec = json; behavior = deterministic
     timeout = duration("1s")
-    output out: map<text,int?>?
+    output out: map<string,int?>?
   }
   injected -> direct
   request -> remote -> mocked
@@ -283,14 +283,14 @@ graph app : App {
   input in: Status?
   output one: Status?
   output many: array<Status?>
-  output mapped: map<text,Status?>
+  output mapped: map<string,Status?>
   output row: Row
   output equal: bool
   operator values {
     input in: Status?
     output one: Status?
     output many: array<Status?>
-    output mapped: map<text,Status?>
+    output mapped: map<string,Status?>
     output row: Row
     output equal: bool
     var last: Status? = Pending
@@ -482,17 +482,17 @@ fn hash_of(body: &str) -> String {
 #[test]
 fn empty_collections_use_the_declared_type_at_every_boundary() {
     let source = r#"
-type Bag = struct { members: array<text>, counts: map<text, int> }
+type Bag = struct { members: array<string>, counts: map<string, int> }
 graph app : App {
   input in: Bag
   output out: Bag
   operator empty {
     input in: Bag
     output out: Bag
-    var members: array<text> = []
-    var counts: map<text, int> = {:}
+    var members: array<string> = []
+    var counts: map<string, int> = {:}
     on in {
-      val none: array<text> = []
+      val none: array<string> = []
       members = none
       counts = {:}
       out = { members = members; counts = counts }
@@ -529,30 +529,30 @@ lab test {
 #[test]
 fn empty_collections_keep_nested_and_non_text_key_types() {
     for (ty, value, predicate) in [
-        ("array<array<text>>", "[[]]", "size(data[0]) == 0"),
+        ("array<array<string>>", "[[]]", "size(data[0]) == 0"),
         (
-            "map<text, array<text>>",
+            "map<string, array<string>>",
             r#"{"first": []}"#,
             r#"size(data["first"]) == 0"#,
         ),
-        ("array<text>?", "[]", "data is Texts && size(data) == 0"),
+        ("array<string>?", "[]", "data is Texts && size(data) == 0"),
         (
-            "map<text, int>?",
+            "map<string, int>?",
             "{:}",
             "data is Counts && size(data) == 0",
         ),
-        ("map<int, text>", "{:}", "size(data) == 0"),
+        ("map<int, string>", "{:}", "size(data) == 0"),
     ] {
         let source = format!(
             r#"
 type Items = {ty}
-type Texts = array<text>
-type Counts = map<text, int>
+type Texts = array<string>
+type Counts = map<string, int>
 graph app : App {{
-  input in: text
+  input in: string
   output out: Items
   operator empty {{
-    input in: text
+    input in: string
     output out: Items
     var saved: Items = {value}
     on in {{ saved = {value}; out = saved }}
@@ -608,7 +608,7 @@ fn empty_collection_inference_is_not_a_struct_or_a_value_prefix() {
         ),
     ] {
         let source = format!(
-            "{declaration}\ngraph app : App {{ input in: text; operator copy {{ input in: text; on in {{ out = {name} }} }} in -> copy -> out }}"
+            "{declaration}\ngraph app : App {{ input in: string; operator copy {{ input in: string; on in {{ out = {name} }} }} in -> copy -> out }}"
         );
         let compiled = compile(&[&source], &ContractCatalog::try_m0().unwrap()).unwrap();
         let output = compiled
@@ -625,10 +625,10 @@ fn empty_collection_inference_is_not_a_struct_or_a_value_prefix() {
         assert_eq!(hash, compiled.hash);
     }
     for (declaration, code, detail) in [
-        ("val counts: map<text, int> = {}", "E-PORT-TYPE", "{:}"),
-        ("val members = array<text> []", "E-EXPR", "array"),
+        ("val counts: map<string, int> = {}", "E-PORT-TYPE", "{:}"),
+        ("val members = array<string> []", "E-EXPR", "array"),
     ] {
-        let source = format!("{declaration}\ngraph app : App {{ input in: text; in -> out }}");
+        let source = format!("{declaration}\ngraph app : App {{ input in: string; in -> out }}");
         let bag = compile(&[&source], &ContractCatalog::try_m0().unwrap()).unwrap_err();
         assert!(
             bag.diagnostics()
@@ -639,9 +639,9 @@ fn empty_collection_inference_is_not_a_struct_or_a_value_prefix() {
     }
     let source = r#"
 graph app : App {
-  input in: text
-  output out: map<text, int>
-  operator empty { input in: text; output out: map<text, int>; on in { out = {} } }
+  input in: string
+  output out: map<string, int>
+  operator empty { input in: string; output out: map<string, int>; on in { out = {} } }
   in -> empty -> out
 }
 "#;
@@ -658,11 +658,11 @@ graph app : App {
 fn inline_collection_refusals_do_not_presume_an_empty_binding() {
     let source = r#"
 graph app : App {
-  input in: text
-  output out: array<text>
+  input in: string
+  output out: array<string>
   operator collect {
-    input in: text
-    output out: array<text>
+    input in: string
+    output out: array<string>
     on in { out = [data, 1] }
   }
   in -> collect -> out
@@ -674,7 +674,7 @@ graph app : App {
         .iter()
         .find(|d| d.code().as_str() == "E-PORT-TYPE")
         .unwrap();
-    assert!(diagnostic.message().contains("array<text>"), "{bag:?}");
+    assert!(diagnostic.message().contains("array<string>"), "{bag:?}");
     assert!(diagnostic.message().contains("array<variant>"), "{bag:?}");
     assert!(!diagnostic.message().contains(" = []"), "{bag:?}");
     assert!(
@@ -691,18 +691,18 @@ fn untyped_empty_bindings_refuse_at_a_precise_destination_with_annotation_help()
         (
             "members",
             "[]",
-            "array<text>",
+            "array<string>",
             "use elements compatible with the required type; for a binding, declare its element type explicitly",
         ),
         (
             "counts",
             "{:}",
-            "map<text, int>",
+            "map<string, int>",
             "use values compatible with the required type; for a binding, declare its value type explicitly",
         ),
     ] {
         let source = format!(
-            "graph app : App {{ input in: text; output out: {ty}; operator copy {{ input in: text; output out: {ty}; on in {{ val {name} = {value}; out = {name} }} }} in -> copy -> out }}"
+            "graph app : App {{ input in: string; output out: {ty}; operator copy {{ input in: string; output out: {ty}; on in {{ val {name} = {value}; out = {name} }} }} in -> copy -> out }}"
         );
         let bag = compile(&[&source], &ContractCatalog::try_m0().unwrap()).unwrap_err();
         let diagnostic = bag
@@ -729,7 +729,7 @@ fn empty_collection_expressions_keep_their_existing_inference() {
         r#"[[], ["a"]]"#,
     ] {
         let source = format!(
-            "val xs: array<text> = []\ngraph app : App {{ input in: bool; output out: variant; operator copy {{ input in: bool; output out: variant; on in {{ out = {expression} }} }} in -> copy -> out }}"
+            "val xs: array<string> = []\ngraph app : App {{ input in: bool; output out: variant; operator copy {{ input in: bool; output out: variant; on in {{ out = {expression} }} }} in -> copy -> out }}"
         );
         let compiled = compile(&[&source], &ContractCatalog::try_m0().unwrap()).unwrap();
         let (plan, hash) =
@@ -743,10 +743,10 @@ fn empty_collection_expressions_keep_their_existing_inference() {
 fn optional_collection_refusals_name_the_source_type() {
     let source = r#"graph app : App {
   input in: int
-  output out: array<text?>
+  output out: array<string?>
   operator copy {
     input in: int
-    output out: array<text?>
+    output out: array<string?>
     on in { out = [data] }
   }
   in -> copy -> out
@@ -757,7 +757,7 @@ fn optional_collection_refusals_name_the_source_type() {
         .iter()
         .find(|d| d.code().as_str() == "E-PORT-TYPE")
         .unwrap();
-    assert!(diagnostic.message().contains("array<text?>"), "{bag:?}");
+    assert!(diagnostic.message().contains("array<string?>"), "{bag:?}");
     assert!(
         !diagnostic.message().contains("structural union"),
         "{bag:?}"
@@ -833,7 +833,7 @@ fn inline_structs_in_arrays_are_host_values_at_every_boundary() {
     ] {
         let source = format!(
             r#"
-type Row = struct {{ name: text, age: int, city: text }}
+type Row = struct {{ name: string, age: int, city: string }}
 type Rows = struct {{ rows: array<Row> }}
 graph app : App {{
   input in: array<Row>
@@ -893,10 +893,10 @@ fn a_struct_ternary_stays_outside_the_intrinsic_expression_grammar() {
     let source = r#"
 graph app : App {
   input in: bool
-  output out: struct { name: text }
+  output out: struct { name: string }
   operator choose {
     input in: bool
-    output out: struct { name: text }
+    output out: struct { name: string }
     on in { out = data ? { name = "left" } : { name = "right" } }
   }
   in -> choose -> out
@@ -1295,7 +1295,7 @@ fn an_asset_emission_runs_and_carries_its_type() {
 #[test]
 fn named_types_are_structural_sugar() {
     // An alias resolves to its structure in a pin…
-    let aliased = "type Tag = text\n\ngraph g : App {\n  operator o {\n    input evt : Tag\n    on evt { out = data }\n  }\n  in -> o.evt\n  o -> out\n}\n";
+    let aliased = "type Tag = string\n\ngraph g : App {\n  operator o {\n    input evt : Tag\n    on evt { out = data }\n  }\n  in -> o.evt\n  o -> out\n}\n";
     let first = compile(
         &[aliased],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
@@ -1303,7 +1303,7 @@ fn named_types_are_structural_sugar() {
     .expect("the alias resolves");
     // …and RENAMING it is not an identity move: same structure, same
     // hash (D-2026-08-10-8).
-    let renamed = "type Label = text\n\ngraph g : App {\n  operator o {\n    input evt : Label\n    on evt { out = data }\n  }\n  in -> o.evt\n  o -> out\n}\n";
+    let renamed = "type Label = string\n\ngraph g : App {\n  operator o {\n    input evt : Label\n    on evt { out = data }\n  }\n  in -> o.evt\n  o -> out\n}\n";
     let second = compile(
         &[renamed],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
@@ -1311,7 +1311,7 @@ fn named_types_are_structural_sugar() {
     .expect("the rename resolves");
     assert_eq!(first.hash, second.hash, "names are sugar, never identity");
     // The bare structural spelling is the SAME program too.
-    let bare = "graph g : App {\n  operator o {\n    input evt : text\n    on evt { out = data }\n  }\n  in -> o.evt\n  o -> out\n}\n";
+    let bare = "graph g : App {\n  operator o {\n    input evt : string\n    on evt { out = data }\n  }\n  in -> o.evt\n  o -> out\n}\n";
     let third = compile(
         &[bare],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
@@ -1323,7 +1323,7 @@ fn named_types_are_structural_sugar() {
 #[test]
 fn type_declarations_refuse_duplicates_cycles_and_unknowns() {
     // Duplicate.
-    let source = "type T = text\ntype T = int\n\ngraph g : App {\n  operator o {\n    on in { out = data }\n  }\n  in -> o -> out\n}\n";
+    let source = "type T = string\ntype T = int\n\ngraph g : App {\n  operator o {\n    on in { out = data }\n  }\n  in -> o -> out\n}\n";
     let bag = compile(
         &[source],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
@@ -1336,7 +1336,7 @@ fn type_declarations_refuse_duplicates_cycles_and_unknowns() {
         "{bag:?}"
     );
     // Cycle — the reform's own Node example refuses in v1.
-    let source = "type Node = struct { label: text, children: array<Node> }\n\ngraph g : App {\n  operator o {\n    input evt : Node\n    on evt { out = data }\n  }\n  in -> o.evt\n  o -> out\n}\n";
+    let source = "type Node = struct { label: string, children: array<Node> }\n\ngraph g : App {\n  operator o {\n    input evt : Node\n    on evt { out = data }\n  }\n  in -> o.evt\n  o -> out\n}\n";
     let bag = compile(
         &[source],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
@@ -1992,7 +1992,7 @@ fn the_review_round_three_matrix_holds() {
 #[test]
 fn deep_structural_types_meet_the_depth_budget() {
     // 200 nested arrays — beyond the 128 structural levels D-8 pins.
-    let mut ty = String::from("text");
+    let mut ty = String::from("string");
     for _ in 0..200 {
         ty = format!("array<{ty}>");
     }
@@ -2195,7 +2195,7 @@ fn values_nest_recursively_across_struct_and_map() {
 
 #[test]
 fn an_inline_enum_is_a_complete_field_type() {
-    let source = "type Capture = struct { reason: enum { budget, capacity } }\n\ngraph g : App {\n  input in: text\n  output out: text\n  operator o {\n    on in { out = data }\n  }\n  in -> o -> out\n}\n";
+    let source = "type Capture = struct { reason: enum { budget, capacity } }\n\ngraph g : App {\n  input in: string\n  output out: string\n  operator o {\n    on in { out = data }\n  }\n  in -> o -> out\n}\n";
     compile(
         &[source],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
@@ -2214,7 +2214,7 @@ fn broken_type_declarations_refuse_even_unused() {
             "unknown name",
         ),
         (
-            "struct { x: int, x: text }",
+            "struct { x: int, x: string }",
             "E-TYPE-DUP",
             "field",
             "x",
@@ -2266,7 +2266,7 @@ fn broken_type_declarations_refuse_even_unused() {
     }
     // A wide union spends the node budget alternative by
     // alternative: 5000 branches refuse.
-    let wide = (0..5000).map(|_| "text").collect::<Vec<_>>().join(" | ");
+    let wide = (0..5000).map(|_| "string").collect::<Vec<_>>().join(" | ");
     let source = format!(
         "type Wide = {wide}\n\ngraph g : App {{\n  operator o {{\n    on in {{ out = data }}\n  }}\n  in -> o -> out\n}}\n"
     );
@@ -2364,10 +2364,10 @@ fn alias_and_bare_spellings_share_the_node_budget() {
     // acceptance at the boundary (D-2026-08-10-8).
     let at_budget_bare = format!(
         "type Wide = {}\n\ngraph g : App {{\n  operator o {{\n    on in {{ out = data }}\n  }}\n  in -> o -> out\n}}\n",
-        (0..4096).map(|_| "text").collect::<Vec<_>>().join(" | ")
+        (0..4096).map(|_| "string").collect::<Vec<_>>().join(" | ")
     );
     let at_budget_aliased = format!(
-        "type T = text\ntype Wide = {}\n\ngraph g : App {{\n  operator o {{\n    on in {{ out = data }}\n  }}\n  in -> o -> out\n}}\n",
+        "type T = string\ntype Wide = {}\n\ngraph g : App {{\n  operator o {{\n    on in {{ out = data }}\n  }}\n  in -> o -> out\n}}\n",
         (0..4096).map(|_| "T").collect::<Vec<_>>().join(" | ")
     );
     assert_eq!(
@@ -2385,10 +2385,10 @@ fn alias_and_bare_spellings_share_the_node_budget() {
     );
     let over_bare = format!(
         "type Wide = {}\n\ngraph g : App {{\n  operator o {{\n    on in {{ out = data }}\n  }}\n  in -> o -> out\n}}\n",
-        (0..4097).map(|_| "text").collect::<Vec<_>>().join(" | ")
+        (0..4097).map(|_| "string").collect::<Vec<_>>().join(" | ")
     );
     let over_aliased = format!(
-        "type T = text\ntype Wide = {}\n\ngraph g : App {{\n  operator o {{\n    on in {{ out = data }}\n  }}\n  in -> o -> out\n}}\n",
+        "type T = string\ntype Wide = {}\n\ngraph g : App {{\n  operator o {{\n    on in {{ out = data }}\n  }}\n  in -> o -> out\n}}\n",
         (0..4097).map(|_| "T").collect::<Vec<_>>().join(" | ")
     );
     assert!(
@@ -2454,7 +2454,7 @@ fn nested_content_type_gets_its_own_diagnostic() {
 fn alias_chains_meet_their_own_budget() {
     // A 500-link alias chain refuses TYPED — never a compiler stack
     // exhaustion (the alias-follow budget is 256).
-    let mut source = String::from("type T0 = text\n");
+    let mut source = String::from("type T0 = string\n");
     for i in 1..500 {
         source.push_str(&format!("type T{i} = T{}\n", i - 1));
     }
@@ -2474,7 +2474,7 @@ fn alias_chains_meet_their_own_budget() {
         "{bag:?}"
     );
     // And a chain UNDER the budget still resolves as pure sugar.
-    let mut source = String::from("type T0 = text\n");
+    let mut source = String::from("type T0 = string\n");
     for i in 1..100 {
         source.push_str(&format!("type T{i} = T{}\n", i - 1));
     }
@@ -2517,11 +2517,11 @@ fn the_alias_boundary_keeps_its_variable() {
     // silently dropped at the boundary. 257 refuses typed.
     let graph_with = |ty: &str| {
         format!(
-            "graph g : App {{\n  input in: text\n  operator o {{\n    var seen : {ty} = \"x\"\n    on in {{ seen = data\n      out = data }}\n  }}\n  in -> o -> out\n}}\n"
+            "graph g : App {{\n  input in: string\n  operator o {{\n    var seen : {ty} = \"x\"\n    on in {{ seen = data\n      out = data }}\n  }}\n  in -> o -> out\n}}\n"
         )
     };
     let chain = |n: usize| {
-        let mut source = String::from("type T0 = text\n");
+        let mut source = String::from("type T0 = string\n");
         for i in 1..=n {
             source.push_str(&format!("type T{i} = T{}\n", i - 1));
         }
@@ -2530,7 +2530,7 @@ fn the_alias_boundary_keeps_its_variable() {
         source
     };
     let bare = compile(
-        &[graph_with("text").as_str()],
+        &[graph_with("string").as_str()],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
     )
     .expect("bare")
@@ -2563,7 +2563,7 @@ fn the_alias_boundary_keeps_its_variable() {
         )
     };
     let port_chain = {
-        let mut source = String::from("type T0 = text\n");
+        let mut source = String::from("type T0 = string\n");
         for i in 1..=256 {
             source.push_str(&format!("type T{i} = T{}\n", i - 1));
         }
@@ -2572,7 +2572,7 @@ fn the_alias_boundary_keeps_its_variable() {
         source
     };
     let bare_port = compile(
-        &[port_with("text").as_str()],
+        &[port_with("string").as_str()],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
     )
     .expect("bare port")

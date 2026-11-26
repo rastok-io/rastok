@@ -20,19 +20,19 @@
 //   Still refused, E-PORT-TYPE. The message names both types and the first
 //   difference: `Draft` has no field `reviewer`, `Review` has no field `hash`.
 
-type Draft = struct { article: text, hash: text }
-type Review = struct { article: text, reviewer: text }
+type Draft = struct { article: string, hash: string }
+type Review = struct { article: string, reviewer: string }
 graph app : App {
-  input in: text
-  output out: text
+  input in: string
+  output out: string
   operator write {
-    input in: text
+    input in: string
     output out: Draft
     on in { out = { article = data; hash = "h1" } }
   }
   operator assign {
     input in: Review
-    output out: text
+    output out: string
     on in { out = data.reviewer }
   }
   in -> write -> assign -> out

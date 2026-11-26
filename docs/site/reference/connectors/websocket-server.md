@@ -36,7 +36,7 @@ See [instance ownership and bounded admission](../execution.md#instances-own-sta
 
 | Mode | Port | Direction | Type rule |
 |---|---|---|---|
-| all | `in` | input | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = text` → `text` |
+| all | `in` | input | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = text` → `string` |
 | all | `out` | output | Same as `in` |
 | all | `exit` | output | WebSocketExit, below |
 
@@ -48,7 +48,7 @@ See [instance ownership and bounded admission](../execution.md#instances-own-sta
 
 | Case | Payload | Call visibility |
 |---|---|---|
-| `Closed` | `{ code: int32, reason: text }` | Not an outbound Call |
+| `Closed` | `{ code: int32, reason: string }` | Not an outbound Call |
 | `ConnectFailed` | Empty | Not an outbound Call |
 | `DecodeFailed` | Empty | Not an outbound Call |
 | `DnsFailed` | Empty | Not an outbound Call |
@@ -69,18 +69,18 @@ unencodable message ends the Session with `DecodeFailed` before it is sent.
 
 | Mode | Setting | Domain | Presence / default | Latest phase |
 |---|---|---|---|---|
-| all | `allowed_origins` | `array<text>` | optional | instance |
-| all | `auth_bearer` | `text` | optional | instance |
+| all | `allowed_origins` | `array<string>` | optional | instance |
+| all | `auth_bearer` | `string` | optional | instance |
 | all | `behavior` | `deterministic` | `deterministic` | plan |
 | all | `codec` | `bytes \| json \| text` | required | plan |
-| all | `correlate` | `text` | optional | invocation |
+| all | `correlate` | `string` | optional | invocation |
 | all | `handshake_timeout` | `duration` | required | instance |
 | all | `headers` | `HTTP headers` | optional | instance |
-| all | `custom_headers` | `map<text,array<text>>` | optional | instance |
-| all | `listen` | `text` | required | instance |
+| all | `custom_headers` | `map<string,array<string>>` | optional | instance |
+| all | `listen` | `string` | required | instance |
 | all | `max_message` | `ByteSize` | `"8MiB"` | plan |
-| all | `path` | `text` | `"/"` | plan |
-| all | `subprotocols` | `array<text>` | optional | instance |
+| all | `path` | `string` | `"/"` | plan |
+| all | `subprotocols` | `array<string>` | optional | instance |
 | all | `tls_certificate` | `bytes` | optional | instance |
 | all | `tls_private_key` | `bytes` | optional | instance |
 | all | `versions` | `array<http/1.1 \| http/2 \| http/3>` | `["http/3", "http/2", "http/1.1"]` | plan |

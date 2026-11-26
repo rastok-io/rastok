@@ -29,8 +29,8 @@ type Report = struct { sequence: int }
 type Receipt = struct { sequence: int }
 graph app : App {
   input in: Report
-  output out: text
-  output closed: text
+  output out: string
+  output closed: string
   connector link : WebSocketClient {
     url = "wss://ingest.example.test/reports"
     codec = json
@@ -39,7 +39,7 @@ graph app : App {
   }
   operator heard {
     input in: variant
-    output out: text
+    output out: string
     on in match {
       data is Receipt => out = "receipt"
       _ => out = "garbled"
@@ -47,7 +47,7 @@ graph app : App {
   }
   operator ended {
     input in: WebSocketExit
-    output out: text
+    output out: string
     on in { out = "session ended" }
   }
   in -> link

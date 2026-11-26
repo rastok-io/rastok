@@ -15,7 +15,7 @@ fn recovered_graph_outputs_and_expiry_are_redacted_before_logging() {
     use rastok::plan::GraphVersion;
     use rastok::runtime::execution::Execution;
     let source = r#"
-type State = struct { n: int, private: text @sensitive(level = restricted) }
+type State = struct { n: int, private: string @sensitive(level = restricted) }
 graph app : App {
   input in: State
   output out: State
@@ -110,15 +110,15 @@ graph app : App {
 #[test]
 fn operator_commands_preserve_state_policy_through_recurrence_and_expiry() {
     let source = r#"
-type State = struct { n: int, private: text @sensitive(level = confidential) }
+type State = struct { n: int, private: string @sensitive(level = confidential) }
 graph app : App {
   input in: State
-  output out: text
+  output out: string
   output exhausted: union { LoopExpired { last_state: State } }
   operator cycle : Loop {
     input in: State
     output err: union { LoopExpired { last_state: State } }
-    output out: text
+    output out: string
     Loop.fuel = 2
     on in match {
       data.n <= 0 => out = Loop.state.data.private
@@ -136,19 +136,19 @@ graph app : App {
 #[test]
 fn graph_routes_preserve_state_policy_and_the_qualified_expiry() {
     let source = r#"
-type State = struct { n: int, private: text @sensitive(level = confidential) }
+type State = struct { n: int, private: string @sensitive(level = confidential) }
 graph app : App {
   input in: State
-  output out: text
+  output out: string
   output exhausted: union { LoopExpired { last_state: State } }
   graph cycle : Loop {
     input in: State
     output err: union { LoopExpired { last_state: State } }
-    output out: text
+    output out: string
     Loop.fuel = 2
     operator decide {
       input in: State
-      output accepted: text
+      output accepted: string
       output revised: State
       on in match {
         data.n <= 0 => accepted = Loop.state.data.private

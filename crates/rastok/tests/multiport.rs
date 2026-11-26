@@ -17,15 +17,15 @@ fn check_handler_route(
     target: &str,
 ) -> Result<rastok::compiler::Compilation, rastok::diagnostics::Bag> {
     let source = format!(
-        "graph app : App {{ input in: text; operator receiver {{ {body} }} in -> {target}; receiver.out -> nothing }}"
+        "graph app : App {{ input in: string; operator receiver {{ {body} }} in -> {target}; receiver.out -> nothing }}"
     );
     compile(&[&source], &ContractCatalog::try_m0().unwrap())
 }
 
 #[test]
 fn a_bare_route_does_not_select_the_only_named_input() {
-    let error =
-        check_handler_route("input event: text; on event { out = data }", "receiver").unwrap_err();
+    let error = check_handler_route("input event: string; on event { out = data }", "receiver")
+        .unwrap_err();
     let diagnostic = error
         .diagnostics()
         .iter()
@@ -44,7 +44,7 @@ fn a_bare_route_does_not_select_the_only_named_input() {
 #[test]
 fn a_bare_route_with_several_handled_inputs_lists_them_without_choosing() {
     let error = check_handler_route(
-        "input first: text; input second: text; on first { out = data } on second { out = data }",
+        "input first: string; input second: string; on first { out = data } on second { out = data }",
         "receiver",
     )
     .unwrap_err();
@@ -61,7 +61,7 @@ fn a_bare_route_with_several_handled_inputs_lists_them_without_choosing() {
 #[test]
 fn a_declared_input_requires_a_handler_when_wired() {
     let error = check_handler_route(
-        "input in: text; input event: text; on event { out = data }",
+        "input in: string; input event: string; on event { out = data }",
         "receiver.in",
     )
     .unwrap_err();
@@ -78,7 +78,7 @@ fn a_declared_input_requires_a_handler_when_wired() {
 #[test]
 fn an_explicit_route_selects_a_named_handler() {
     check_handler_route(
-        "input event: text; on event { out = data }",
+        "input event: string; on event { out = data }",
         "receiver.event",
     )
     .unwrap();
@@ -87,10 +87,10 @@ fn an_explicit_route_selects_a_named_handler() {
 #[test]
 fn a_join_is_a_handler_for_each_input_it_consumes() {
     let source = r#"graph app : App {
-      input in: text
+      input in: string
       operator pair {
-        input left: text
-        input right: text
+        input left: string
+        input right: string
         on (left, right) { out = left.data }
       }
       in -> { pair.left pair.right }
@@ -367,10 +367,10 @@ fn the_inbound_record_carries_its_port_and_omits_the_default() {
 /// contract rides the Lab.
 const TYPED: &str = r#"
 graph typed : App {
-  input feed : text
+  input feed : string
 
   operator gauge {
-    input evt : text
+    input evt : string
     output score : int
 
     on evt {
@@ -401,7 +401,7 @@ fn a_typed_graph_rides_the_lab() {
 fn a_pinned_input_types_the_handler_data() {
     // `data` is TEXT in this handler — multiplying it must refuse at
     // check; with the old `dyn`, this compiled and faulted at run.
-    let source = "graph g : App {\n  operator o {\n    input evt : text\n    on evt { out = data * 2 }\n  }\n  in -> o.evt\n  o -> out\n}\n";
+    let source = "graph g : App {\n  operator o {\n    input evt : string\n    on evt { out = data * 2 }\n  }\n  in -> o.evt\n  o -> out\n}\n";
     let bag = compile(
         &[source],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
@@ -433,7 +433,7 @@ fn an_emission_against_a_pinned_output_refuses() {
 
 #[test]
 fn mismatched_pinned_edge_ends_refuse() {
-    let source = "graph g : App {\n  operator a {\n    output score : int\n    on in { score = 1 }\n  }\n  operator b {\n    input evt : text\n    on evt { out = data }\n  }\n  in -> a\n  a.score -> b.evt\n  b -> out\n}\n";
+    let source = "graph g : App {\n  operator a {\n    output score : int\n    on in { score = 1 }\n  }\n  operator b {\n    input evt : string\n    on evt { out = data }\n  }\n  in -> a\n  a.score -> b.evt\n  b -> out\n}\n";
     let bag = compile(
         &[source],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
@@ -508,8 +508,8 @@ fn typed_ports_travel_in_the_package() {
 fn the_annotation_is_identity() {
     // Pinning a type is a public contract — two graphs differing only
     // by the annotation are two identities.
-    let annotated = "graph g : App {\n  input in: text\n  output out: text\n  operator o {\n    input evt : text\n    on evt { out = data }\n  }\n  in -> o.evt\n  o -> out\n}\n";
-    let bare = annotated.replace(" : text", "");
+    let annotated = "graph g : App {\n  input in: string\n  output out: string\n  operator o {\n    input evt : string\n    on evt { out = data }\n  }\n  in -> o.evt\n  o -> out\n}\n";
+    let bare = annotated.replace(" : string", "");
     let one = compile(
         &[annotated],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
@@ -563,7 +563,7 @@ fn an_expectation_on_an_input_refuses_by_direction() {
 
 fn gauge_graph(body: &str) -> String {
     format!(
-        "graph g : App {{\n  operator o {{\n    input evt : text\n    output score : int\n\n    \
+        "graph g : App {{\n  operator o {{\n    input evt : string\n    output score : int\n\n    \
          on evt {{\n      {body}\n    }}\n  }}\n\n  in -> o.evt\n  o.score -> out\n}}\n"
     )
 }
@@ -620,7 +620,7 @@ fn conforming_forms_pass() {
     )
     .expect("nothing conforms");
     // Identity through matching pins.
-    let echoed = "graph g : App {\n  operator o {\n    input evt : text\n    output echo : text\n\n    on evt {\n      echo = .\n    }\n  }\n\n  in -> o.evt\n  o.echo -> out\n}\n";
+    let echoed = "graph g : App {\n  operator o {\n    input evt : string\n    output echo : string\n\n    on evt {\n      echo = .\n    }\n  }\n\n  in -> o.evt\n  o.echo -> out\n}\n";
     compile(
         &[echoed],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
@@ -1649,7 +1649,7 @@ lab g {
 
 #[test]
 fn a_connector_reply_holds_the_destination_pin() {
-    // Process(lines).out is text. An int destination is impossible
+    // Process(lines).out is string. An int destination is impossible
     // independently of any driver outcome, so B2 rejects the edge
     // before an Execution or journal exists.
     let source = r#"
@@ -1831,7 +1831,7 @@ graph g : App {
   input in : variant
 
   operator source {
-    on in { out = data as text }
+    on in { out = data as string }
   }
 
   operator sink {
@@ -1870,14 +1870,14 @@ graph g : App {
 #[test]
 fn an_explicit_operator_err_is_an_ordinary_domain_output() {
     let source = r#"
-type Failure = union { Rejected { reason: text } }
+type Failure = union { Rejected { reason: string } }
 
 graph g : App {
-  input in : text
+  input in : string
   output rejected : Failure
 
   operator decide {
-    input in : text
+    input in : string
     output err : Failure
     on in { err = Rejected { reason = "no" } }
   }
@@ -2146,7 +2146,7 @@ fn the_validator_reads_the_table_and_gates_the_capability() {
     use rastok::plan::{
         Destination, Endpoint, NodeKind, PortDecl, RouteSelection, ValidatedExecutionPlan,
     };
-    let source = "graph g : App {\n  input in: text\n  output out: text\n  connector probe : Process {\n    mode = job ; command = \"cat\"\n    codec = lines\n    idempotent = true; behavior = deterministic\n  }\n  in -> probe -> out\n  probe.err -> nothing\n  probe.exit -> nothing\n}\n";
+    let source = "graph g : App {\n  input in: string\n  output out: string\n  connector probe : Process {\n    mode = job ; command = \"cat\"\n    codec = lines\n    idempotent = true; behavior = deterministic\n  }\n  in -> probe -> out\n  probe.err -> nothing\n  probe.exit -> nothing\n}\n";
     let mut plan = compile(
         &[source],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),

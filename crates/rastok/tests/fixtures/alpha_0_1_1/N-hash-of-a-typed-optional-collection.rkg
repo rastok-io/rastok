@@ -5,31 +5,31 @@
 // Plain lists keep the same representation.
 
 graph app : App {
-  input in: text
+  input in: string
   output listed: int
   output mapped: int
   output plain: int
   operator optional_list {
-    input in: text
+    input in: string
     output out: int
     on in {
-      val xs: array<text?> = [data]
+      val xs: array<string?> = [data]
       out = size(xs)
     }
   }
   operator optional_map {
-    input in: text
+    input in: string
     output out: int
     on in {
-      val m: map<text,int?> = { "a": 1 }
+      val m: map<string,int?> = { "a": 1 }
       out = size(m)
     }
   }
   operator plain_list {
-    input in: text
+    input in: string
     output out: int
     on in {
-      val xs: array<text> = [data]
+      val xs: array<string> = [data]
       out = size(xs)
     }
   }

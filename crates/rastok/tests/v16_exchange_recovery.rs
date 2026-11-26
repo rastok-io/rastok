@@ -60,14 +60,14 @@ fn inbound_calls_recover_the_exact_request_and_response_once() {
         let source = format!(
             r#"
 graph app : App {{
-  output out: text
+  output out: string
   output exit: variant
   connector server : HttpServer {{
     listen = "127.0.0.1:0"; codec = text
     mode = {}
     {}
   }}
-  operator relay {{ input in: text; output out: text; on in {{ out = data }} }}
+  operator relay {{ input in: string; output out: string; on in {{ out = data }} }}
   server.out -> relay
   relay.out -> {}
   server.exit -> exit

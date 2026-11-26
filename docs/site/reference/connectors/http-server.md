@@ -34,7 +34,7 @@ See [inbound admission and backpressure](../execution.md#instances-own-state-not
 
 | Mode | Port | Direction | Type rule |
 |---|---|---|---|
-| ack, respond | `in` | input | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = text` → `text` |
+| ack, respond | `in` | input | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = text` → `string` |
 | ack, respond | `out` | output | Same as `in` |
 | ack, respond | `exit` | output | HttpServerExit, below |
 
@@ -64,14 +64,14 @@ its value cannot be encoded, the Driver sends HTTP 500 and reports
 
 | Mode | Setting | Domain | Presence / default | Latest phase |
 |---|---|---|---|---|
-| ack, respond | `auth_bearer` | `text` | optional | instance |
+| ack, respond | `auth_bearer` | `string` | optional | instance |
 | ack, respond | `behavior` | `deterministic` | `deterministic` | plan |
 | ack, respond | `codec` | `bytes \| json \| text` | required | plan |
 | ack, respond | `headers` | `HTTP headers` | optional | instance |
-| ack, respond | `custom_headers` | `map<text,array<text>>` | optional | instance |
-| ack, respond | `listen` | `text` | required | instance |
+| ack, respond | `custom_headers` | `map<string,array<string>>` | optional | instance |
+| ack, respond | `listen` | `string` | required | instance |
 | ack, respond | `max_body` | `ByteSize` | `"8MiB"` | plan |
-| ack, respond | `path` | `text` | `"/"` | plan |
+| ack, respond | `path` | `string` | `"/"` | plan |
 | ack, respond | `tls_certificate` | `bytes` | optional | instance |
 | ack, respond | `tls_private_key` | `bytes` | optional | instance |
 | ack, respond | `versions` | `array<http/1.1 \| http/2 \| http/3>` | `["http/3", "http/2", "http/1.1"]` | plan |
