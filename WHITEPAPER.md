@@ -1647,14 +1647,15 @@ The attributes are independent:
 | Key | Lifetime | Meaning |
 |---|---|---|
 | absent | absent | persistent singleton |
-| present | absent | persistent instance per key |
+| present | absent | refused: a keyed owner declares its lifetime. |
 | absent | present | temporal singleton/window within the enclosing Graph address |
 | present | present | keyed session/window |
 
 There is no named or inline `partition`, no `per` binding, and no catalogue
 of standard partition names. The owner states its key once. Absence of
 `instance` is an explicit singleton in the enclosing Graph instance;
-absence of `lifetime` is persistent.
+absence of `lifetime` is persistent only without a key; a keyed owner
+declares its lifetime.
 
 At the App root, this makes a global tumbling window honest instead of
 simulating one with a fake constant key:
