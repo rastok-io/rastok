@@ -272,6 +272,7 @@ pub fn verify(
     {
         let mut journal = MemJournal::new(GraphVersion(1));
         let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+        execution.enable_envelope_views();
         let mut drivers = match prepare(&compilation.plan, driver_registry) {
             Ok(drivers) => drivers,
             Err(violation) => {
@@ -1087,6 +1088,7 @@ fn run_provocation(
     })?;
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
     let mut drivers = prepare(&compilation.plan, driver_registry)?;
     drive(
         &mut execution,
@@ -1138,6 +1140,7 @@ fn mute_battery(
         .map_err(|bag| format!("the mute probe does not compile: {:?}", bag.diagnostics()))?;
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
     let mut drivers = prepare(&compilation.plan, driver_registry)?;
     drive(&mut execution, &mut journal, &mut drivers, "conformance")
         .map_err(|violation| format!("the mute battery: {violation}"))?;

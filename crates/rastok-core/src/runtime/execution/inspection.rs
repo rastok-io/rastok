@@ -158,11 +158,18 @@ pub struct ExecutionInspection {
 }
 
 impl Execution<'_> {
+    /// Retain subsequent envelope observations for inspection. By default an
+    /// execution neither constructs nor retains these views. Enabling them
+    /// again preserves the history; recovery rebuilds it from the journal.
+    pub fn enable_envelope_views(&mut self) {
+        self.observed.get_or_insert_with(Vec::new);
+    }
+
     /// Read-only envelope views in observation order: emissions at their
     /// source ports and deliveries at their destinations.
     #[must_use]
     pub fn envelope_views(&self) -> &[EnvelopeView] {
-        &self.observed
+        self.observed.as_deref().unwrap_or_default()
     }
 
     /// Read-only operations from the accepted journal fold. Inspection borrows

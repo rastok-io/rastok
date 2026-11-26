@@ -985,12 +985,14 @@ impl Execution<'_> {
                     envelope: emission.emission.envelope.clone(),
                 });
             }
-            self.observed.push(EnvelopeView {
-                node: (!self.plan.nodes[owner.index()].path.is_root())
-                    .then(|| self.plan.nodes[owner.index()].path.clone()),
-                port: emission.emission.port.clone(),
-                envelope: emission.emission.envelope.clone(),
-            });
+            if let Some(views) = &mut self.observed {
+                views.push(EnvelopeView {
+                    node: (!self.plan.nodes[owner.index()].path.is_root())
+                        .then(|| self.plan.nodes[owner.index()].path.clone()),
+                    port: emission.emission.port.clone(),
+                    envelope: emission.emission.envelope.clone(),
+                });
+            }
             self.route_prepared(
                 emission.routes,
                 &prepared.candidates,

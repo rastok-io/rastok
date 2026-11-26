@@ -839,7 +839,7 @@ fn replay(arguments: &[String]) -> ExitCode {
     }
     #[cfg(not(feature = "hosted-ui"))]
     let _ = ui;
-    match recording.inspect(recording.records().len()) {
+    match recording.replay() {
         Ok((_, execution)) => {
             print_new_outputs(&execution, &mut 0, has_single_output(recording.plan()));
             ExitCode::SUCCESS

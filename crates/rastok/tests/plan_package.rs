@@ -1026,6 +1026,7 @@ fn run_boundary_probe(plan: &rastok::plan::ValidatedExecutionPlan) -> (Vec<Strin
     use rastok::runtime::execution::Execution;
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(plan, GraphVersion(1));
+    execution.enable_envelope_views();
     let submission = IngressProposal {
         provenance: IngressProvenance::single(rastok::node::Path::new(["probe"]).unwrap()),
         draft: EnvelopeDraft {

@@ -168,6 +168,7 @@ fn run_observed(root: &Path, source: &str, data: Data) -> (MemJournal, Vec<Strin
     let mut drivers = RuntimeDrivers::prepare(&plan, &registry).expect("File binds");
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&plan, GraphVersion(1));
+    execution.enable_envelope_views();
     execution
         .accept_input(&mut journal, submission(data))
         .expect("the input is admitted");
@@ -318,6 +319,7 @@ fn filesystem_observation_begins_only_after_the_outbound_open() {
     let mut drivers = RuntimeDrivers::prepare(&plan, &registry).expect("File binds");
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&plan, GraphVersion(1));
+    execution.enable_envelope_views();
     execution
         .accept_input(&mut journal, submission(Data::materialized(Value::Null)))
         .expect("the trigger is admitted");

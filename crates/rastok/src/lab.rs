@@ -274,7 +274,8 @@ impl<'plan, 'scenario> Simulator<'plan, 'scenario> {
             boot.unwrap_or(&empty_boot),
             Rc::clone(&source_input),
         )?;
-        let worker = Worker::new(plan, hash, graph_version, scenario.origin, boot, driver);
+        let mut worker = Worker::new(plan, hash, graph_version, scenario.origin, boot, driver);
+        worker.enable_envelope_views();
         Ok(Self {
             plan,
             simulation: String::from(simulation),
