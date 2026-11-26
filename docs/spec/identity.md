@@ -90,6 +90,10 @@ exchange shape, complete resolved port types and effective attributes.
 Physical Drivers, their libraries and negotiated transport state do not salt
 the graph hash.
 
+The 0.2 language spells the network string codec `string`. All four network
+Contract IDs remain at `@1` (D-2026-11-26-1). Only the selected attribute
+word moves, not a type tag or a Contract ID; `json` and `bytes` are unchanged.
+
 **One publisher namespace rule.** Every qualified `namespace/name@version`
 identity defined by the standard library uses `std/`, including Contracts,
 decoders, protected annotation definitions and the environment secret provider

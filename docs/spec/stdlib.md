@@ -219,7 +219,7 @@ There is no parallel `mime_type` spelling.
 | Role / Direction | HTTP endpoint; **inbound** Driver role |
 | Exchange | call — one admitted request, at most one protocol response, one typed request-lifecycle `exit` |
 | Ports | `out: T` decoded request; `in: T` graph response in `respond`; `exit: HttpServerExit`; no implicit `err` |
-| Payload type | required `codec`: `json → variant`, `text → string`, `bytes → bytes`; one complete body is one value |
+| Payload type | required `codec`: `json → variant`, `string → string`, `bytes → bytes`; one complete body is one value |
 | Populates | canonical `meta.ext.content_type: media_type`, lossless `http_headers`, `http_method`, `http_uri`, `http_version`; a response carries `http_status` when applicable |
 | behavior | `deterministic` (pre-declared); no repetition guarantee for this inbound/event profile |
 | Attributes | common: `listen: string` required (instance), `path: string = "/"` (plan), required `codec` (plan), `max_body: ByteSize = "8MiB"` (plan), optional typed `headers` and open `custom_headers` plus `auth_bearer: string` (instance), optional paired `tls_certificate`/`tls_private_key: bytes` (instance), ordered `versions = ["http/3", "http/2", "http/1.1"]` (plan), `zero_rtt = disabled` (plan); `mode = ack` default, while `respond` adds optional invocation `correlate` and required positive instance `timeout` |
@@ -278,7 +278,7 @@ request.
 | Role / Direction | HTTP calls; **outbound caller** |
 | Exchange | call — one request, response outputs, one typed call `exit` |
 | Ports | `in: T` request body, `out: T` every usable response body including non-2xx, `exit: HttpClientExit`; no implicit `err` |
-| Payload type | required `codec`: `json → variant`, `text → string`, `bytes → bytes`; no line delimiter is added |
+| Payload type | required `codec`: `json → variant`, `string → string`, `bytes → bytes`; no line delimiter is added |
 | Populates | response canonical `meta.ext.content_type: media_type` when valid, lossless `http_headers`, `http_status: int`, and `http_version` |
 | idempotent / behavior | `idempotent: bool = false`; `behavior` required; both plan-evaluated |
 | Attributes | required invocation `url: string` (M1.8 A4 additionally admits the exact boot reference `env("NAME")`); invocation `method: string = "GET"`, optional typed `headers`, open `custom_headers`, `auth_bearer` (A4 admits only `secret("logical/path")` at boot), `idempotency_key`; required plan `codec`; plan `max_body: ByteSize = "8MiB"` bounds request and response bodies; required positive instance `timeout`; optional instance `tls_ca`, plus paired `tls_certificate`/`tls_private_key`; ordered plan `versions = ["http/3", "http/2", "http/1.1"]`; `zero_rtt = disabled` |
@@ -670,7 +670,7 @@ deletion, overflow, resynchronization and acknowledgement semantics.
 | Role / Direction | both roles over one shared bound listener/session table; accepts remote sessions, receives messages and writes graph replies |
 | Exchange | session — many messages in either direction, exactly one terminal `WebSocketExit` per accepted session |
 | Ports | `out: T` receives complete peer messages; `in: T` sends complete messages; `exit: WebSocketExit` terminates a session; no implicit `err` |
-| Payload type | `codec = json` → `variant`; `text` → `string`; `bytes` → `bytes`; text/binary mismatch is a protocol refusal, never coercion |
+| Payload type | `codec = json` → `variant`; `string` → `string`; `bytes` → `bytes`; text/binary mismatch is a protocol refusal, never coercion |
 | Populates | `meta.ext.session_id: string` on every `out` and `exit`, plus `http_headers`, `http_uri`, `http_version`, `websocket_origin`, and selected `websocket_subprotocol` from the admitted handshake |
 | behavior | `deterministic` for admission; graph-to-peer effects remain journaled Session writes. No idempotence attribute |
 | Attributes | required instance `listen: string` and positive `handshake_timeout: duration`; plan `path: string = "/"`, required `codec`, `max_message: ByteSize = "8MiB"`, ordered `versions = ["http/3", "http/2", "http/1.1"]`, `zero_rtt = disabled`; optional instance typed `headers`, open `custom_headers`, `auth_bearer`, `allowed_origins: array<string>`, `subprotocols: array<string>`, paired certificate/key bytes; optional invocation `correlate: string` |

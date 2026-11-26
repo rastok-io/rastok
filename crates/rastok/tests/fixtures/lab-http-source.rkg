@@ -3,7 +3,7 @@ graph webhook : App {
   output out: string
   connector listener : HttpServer {
     listen = "127.0.0.1:8080"
-    codec = text
+    codec = string
   }
   operator label {
     input in: string

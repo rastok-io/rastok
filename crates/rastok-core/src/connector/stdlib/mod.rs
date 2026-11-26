@@ -188,12 +188,12 @@ pub fn network_payload_bytes(codec: &str, data: &envelope::Data) -> Result<Vec<u
     use envelope::{Data, Value};
     match (codec, data) {
         ("bytes", _) => Ok(bytes_payload(data)?.to_vec()),
-        ("text", Data::Materialized(Value::Text(text))) => Ok(text.as_bytes().to_vec()),
-        ("text", Data::Encoded { encoding, .. }) => Err(alloc::format!(
-            "the text codec requires materialized text; the payload is {encoding:?}-encoded"
+        ("string", Data::Materialized(Value::Text(text))) => Ok(text.as_bytes().to_vec()),
+        ("string", Data::Encoded { encoding, .. }) => Err(alloc::format!(
+            "the string codec requires materialized text; the payload is {encoding:?}-encoded"
         )),
-        ("text", Data::Materialized(other)) => Err(alloc::format!(
-            "the text codec requires string; the payload is {:?}",
+        ("string", Data::Materialized(other)) => Err(alloc::format!(
+            "the string codec requires string; the payload is {:?}",
             crate::value::ValueKind::of(other)
         )),
         ("json", Data::Materialized(value)) => crate::json::write_value(value)
@@ -328,7 +328,7 @@ const NETWORK_BODY_TYPES: &[PortTypeChoice] = &[
         ty: PortDataType::Variant,
     },
     PortTypeChoice {
-        word: "text",
+        word: "string",
         ty: PortDataType::Text,
     },
 ];

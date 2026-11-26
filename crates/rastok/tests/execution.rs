@@ -3781,7 +3781,7 @@ graph app : App {
     connector socket : WebSocketClient {
       url = "ws://example.test/socket"
       handshake_timeout = duration("5s")
-      codec = text;  behavior = deterministic
+      codec = string;  behavior = deterministic
       closing = { drain_for = duration("1s"); settle_for = duration("1s") }
     }
     operator close_request {
@@ -4065,7 +4065,7 @@ graph app : App {
   connector socket : WebSocketClient {
     url = "ws://example.test/socket"
     handshake_timeout = duration("5s")
-    codec = text;  behavior = deterministic
+    codec = string;  behavior = deterministic
     closing = { drain_for = duration("1s"); settle_for = duration("1s") }
   }
   in -> encode -> socket
@@ -4405,7 +4405,7 @@ graph app : App {
   connector socket : WebSocketClient {
     url = "ws://example.test/socket"
     handshake_timeout = duration("5s")
-    codec = text;  behavior = deterministic
+    codec = string;  behavior = deterministic
     closing = { drain_for = duration("1s"); settle_for = duration("1s") }
   }
   operator close_request {
@@ -4494,7 +4494,7 @@ graph app : App {
   connector socket : WebSocketClient {
     url = "ws://example.test/socket"
     handshake_timeout = duration("5s")
-    codec = text;  behavior = deterministic
+    codec = string;  behavior = deterministic
   }
   in -> socket
   socket.out -> out
@@ -4580,7 +4580,7 @@ graph app : App {
   output exit: variant
   connector socket : WebSocketClient {
     url = "ws://example.test/socket"; handshake_timeout = duration("5s")
-    codec = text;  behavior = deterministic
+    codec = string;  behavior = deterministic
   }
   in -> socket
   socket.out -> nothing
@@ -4676,7 +4676,7 @@ fn local_session_contracts_refuse_peer_roots_before_journaling() {
     for (contract, settings, stderr) in [
         (
             "WebSocketClient",
-            "url = \"ws://example.test/socket\"; handshake_timeout = duration(\"5s\"); codec = text",
+            "url = \"ws://example.test/socket\"; handshake_timeout = duration(\"5s\"); codec = string",
             "",
         ),
         (
@@ -4729,10 +4729,10 @@ graph app : App {{
 #[test]
 fn a_refused_ingress_commit_installs_no_exchange_and_keeps_the_same_identity() {
     for (contract, settings, framing) in [
-        ("HttpServer", "codec = text", None),
+        ("HttpServer", "codec = string", None),
         (
             "WebSocketServer",
-            "codec = text; handshake_timeout = duration(\"5s\")",
+            "codec = string; handshake_timeout = duration(\"5s\")",
             Some(InboundSession::Open),
         ),
     ] {
@@ -4800,7 +4800,7 @@ fn a_session_opening_requires_its_journal_identity_before_commit() {
 graph app : App {
   input in: string
   connector socket : WebSocketServer {
-    listen = "127.0.0.1:0"; codec = text; handshake_timeout = duration("5s")
+    listen = "127.0.0.1:0"; codec = string; handshake_timeout = duration("5s")
   }
   in -> nothing
   socket.out -> nothing
@@ -4835,7 +4835,7 @@ fn server_orphan_writes_cannot_open_or_guess_a_session_after_recovery() {
 graph app : App {
   input in: string
   connector socket : WebSocketServer {
-    listen = "127.0.0.1:0"; handshake_timeout = duration("5s"); codec = text
+    listen = "127.0.0.1:0"; handshake_timeout = duration("5s"); codec = string
   }
   in -> socket
   socket.out -> nothing
@@ -4899,7 +4899,7 @@ graph app : App {
   output exit: variant
   connector socket : WebSocketServer {
     listen = "127.0.0.1:0"; path = "/socket"
-    handshake_timeout = duration("5s"); codec = text
+    handshake_timeout = duration("5s"); codec = string
   }
   in -> socket
   socket.out -> out
@@ -4958,7 +4958,7 @@ graph websocket : App {
   connector socket : WebSocketClient {
     url = "ws://example.test/socket"
     handshake_timeout = duration("5s")
-    codec = text
+    codec = string
      behavior = deterministic
   }
   in -> socket -> out
@@ -5031,7 +5031,7 @@ graph websocket : App {
   connector socket : WebSocketClient {
     url = "ws://example.test/socket"
     handshake_timeout = duration("5s")
-    codec = text
+    codec = string
      behavior = deterministic
   }
   in -> socket -> out
@@ -5096,7 +5096,7 @@ graph websocket : App {
   connector socket : WebSocketClient {
     url = "ws://example.test/socket"
     handshake_timeout = duration("5s")
-    codec = text
+    codec = string
      behavior = deterministic
   }
   in -> socket -> out
@@ -5148,7 +5148,7 @@ graph websocket : App {
     listen = "127.0.0.1:0"
     path = "/socket"
     handshake_timeout = duration("5s")
-    codec = text
+    codec = string
   }
   in -> socket -> out
   socket.exit -> nothing

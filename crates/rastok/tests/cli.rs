@@ -1458,7 +1458,7 @@ fn run_polls_an_inbound_http_server_without_a_stdin_submission() {
             r#"graph http_cli : App {{
   connector server : HttpServer {{
     listen = "{address}"
-    codec = text
+    codec = string
     versions = ["http/1.1"]
   }}
   server -> out
@@ -1546,7 +1546,7 @@ fn run_composes_a_live_websocket_gateway_with_process() {
   connector socket : WebSocketServer {{
     listen = "{address}"
     path = "/echo"
-    codec = text
+    codec = string
     handshake_timeout = duration("5s")
     max_message = "1MiB"
     correlate = meta.ext.session_id
@@ -1669,7 +1669,7 @@ fn simulate_resolves_boot_refs_from_a_profile_without_cli_secret_values() {
     auth_bearer = secret("providers/http/token")
     method = "POST"
     timeout = duration("1s")
-    codec = text
+    codec = string
     idempotent = true; behavior = deterministic
   }
   in -> client -> out

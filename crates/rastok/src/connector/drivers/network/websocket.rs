@@ -1768,7 +1768,7 @@ where
 fn outbound_message(codec: &str, bytes: Vec<u8>) -> Result<Message, WebSocketExit> {
     match codec {
         "bytes" => Ok(Message::binary(bytes)),
-        "json" | "text" => String::from_utf8(bytes)
+        "json" | "string" => String::from_utf8(bytes)
             .map(Message::text)
             .map_err(|_| WebSocketExit::DecodeFailed),
         _ => Err(WebSocketExit::ProtocolFailed),
@@ -3114,7 +3114,7 @@ fn selected_subprotocol(
 fn neutral_data(codec: &str) -> Data {
     Data::materialized(match codec {
         "bytes" => Value::Bytes(Vec::new()),
-        "text" => Value::Text(String::new()),
+        "string" => Value::Text(String::new()),
         _ => Value::Null,
     })
 }
@@ -3258,7 +3258,7 @@ graph websocket : App {{
     listen = "127.0.0.1:0"
     path = "/socket"
     handshake_timeout = duration("5s")
-    codec = text
+    codec = string
     max_message = "{max_message}"
     versions = ["{version}"]
   }}
@@ -3283,7 +3283,7 @@ graph websocket : App {{
   connector socket : WebSocketClient {{
     url = "{url}"
     handshake_timeout = duration("5s")
-    codec = text
+    codec = string
      behavior = deterministic
     versions = ["{version}"]
   }}
@@ -3867,7 +3867,7 @@ graph websocket : App {
   connector socket : WebSocketClient {
     url = "wss://localhost:443/socket"
     handshake_timeout = duration("5s")
-    codec = text
+    codec = string
      behavior = deterministic
     versions = ["http/3"]
   }
@@ -4028,7 +4028,7 @@ graph websocket : App {
   connector socket : WebSocketClient {
     url = "ws://example.test/socket"
     handshake_timeout = duration("5s")
-    codec = text
+    codec = string
      behavior = deterministic
     versions = ["http/2", "http/1.1"]
   }
@@ -4072,7 +4072,7 @@ graph websocket : App {
                     .expect("the message frames"),
             ),
             Some(WebSocketMessage {
-                codec: String::from("text"),
+                codec: String::from("string"),
                 body: b"again".to_vec(),
             })
         );

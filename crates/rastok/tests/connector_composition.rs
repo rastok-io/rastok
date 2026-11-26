@@ -238,7 +238,7 @@ graph websocket_only : App {
   input in: string
   connector socket : WebSocketClient {
     url = "ws://example.test/socket"
-    codec = text
+    codec = string
     handshake_timeout = duration("5s")
      behavior = deterministic
     versions = ["http/1.1"]

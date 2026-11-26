@@ -36,7 +36,7 @@ See [instance ownership and bounded admission](../execution.md#instances-own-sta
 
 | Mode | Port | Direction | Type rule |
 |---|---|---|---|
-| all | `in` | input | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = text` → `string` |
+| all | `in` | input | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = string` → `string` |
 | all | `out` | output | Same as `in` |
 | all | `exit` | output | WebSocketExit, below |
 
@@ -72,7 +72,7 @@ unencodable message ends the Session with `DecodeFailed` before it is sent.
 | all | `allowed_origins` | `array<string>` | optional | instance |
 | all | `auth_bearer` | `string` | optional | instance |
 | all | `behavior` | `deterministic` | `deterministic` | plan |
-| all | `codec` | `bytes \| json \| text` | required | plan |
+| all | `codec` | `bytes \| json \| string` | required | plan |
 | all | `correlate` | `string` | optional | invocation |
 | all | `handshake_timeout` | `duration` | required | instance |
 | all | `headers` | `HTTP headers` | optional | instance |

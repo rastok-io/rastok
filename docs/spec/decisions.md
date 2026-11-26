@@ -21,6 +21,13 @@ The Registry publishes the verbatim reader as `string!`. Its result is the
 same string literal, with the same whitespace rules and identity. `text!`
 gets the ordinary unknown-frontend diagnostic.
 
+The four network Contracts (HttpClient, HttpServer, WebSocketClient and
+WebSocketServer) admit `bytes`, `json` and `string` as their codec words.
+Their identifiers remain at `@1`: this alpha corrects the Contract sheets
+in place. The effective word is part of the plan, so selecting the renamed
+codec changes a program's semantic hash. HTTP media types and WebSocket
+text/binary message framing are protocol vocabulary and do not change.
+
 **Rejected:** a second builtin spelling, dedicated migration diagnostics,
 and naming the type after its UTF-8 encoding.
 

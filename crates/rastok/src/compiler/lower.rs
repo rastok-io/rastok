@@ -2905,7 +2905,7 @@ graph app : App {
     url = "https://example.test"
     method = "POST"
     timeout = duration("1s")
-    codec = text
+    codec = string
     idempotent = true
     behavior = deterministic
   }

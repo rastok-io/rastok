@@ -170,7 +170,7 @@ fn boot_dependent_recording_refuses_instead_of_copying_resolved_values() {
       connector client : HttpClient {
         url = env("SERVICE_URL")
         auth_bearer = secret("providers/http/token")
-        codec = text
+        codec = string
         timeout = duration("1s")
         idempotent = true
         behavior = deterministic

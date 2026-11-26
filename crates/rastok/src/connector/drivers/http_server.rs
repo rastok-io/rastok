@@ -196,7 +196,7 @@ pub(crate) fn bind_routes(
         };
         let codec = match spec.attribute("codec") {
             Some(AttrSetting::Word(codec))
-                if matches!(codec.as_str(), "bytes" | "json" | "text") =>
+                if matches!(codec.as_str(), "bytes" | "json" | "string") =>
             {
                 codec.clone()
             }

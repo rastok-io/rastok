@@ -762,8 +762,8 @@ graph app : App {
   input in: string
   output out: string
   instance = { key = data }
-  connector first : WebSocketClient { url = "ws://example.test/first"; codec = text; handshake_timeout = duration("1s"); behavior = deterministic }
-  connector second : WebSocketClient { url = "ws://example.test/second"; codec = text; handshake_timeout = duration("1s"); behavior = deterministic }
+  connector first : WebSocketClient { url = "ws://example.test/first"; codec = string; handshake_timeout = duration("1s"); behavior = deterministic }
+  connector second : WebSocketClient { url = "ws://example.test/second"; codec = string; handshake_timeout = duration("1s"); behavior = deterministic }
   in -> first -> out
   in -> second -> out
   first.exit -> nothing; second.exit -> nothing

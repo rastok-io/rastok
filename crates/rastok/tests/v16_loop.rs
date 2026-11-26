@@ -955,7 +955,7 @@ fn call_terminals_close_naturally_without_turning_frames_into_verdicts() {
         ),
         (
             "HttpClient",
-            "url = \"https://example.invalid\"; codec = text; idempotent = true; behavior = probabilistic",
+            "url = \"https://example.invalid\"; codec = string; idempotent = true; behavior = probabilistic",
             "out = \"reply\"",
             "Completed { status = 200 }",
             1,

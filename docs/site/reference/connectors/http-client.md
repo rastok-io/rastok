@@ -33,8 +33,8 @@ Calls on one instance are serialized; [queue time counts toward `timeout`](../ex
 
 | Mode | Port | Direction | Type rule |
 |---|---|---|---|
-| all | `in` | input | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = text` → `string` |
-| all | `out` | output | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = text` → `string`; explicit JSON response type admitted |
+| all | `in` | input | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = string` → `string` |
+| all | `out` | output | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = string` → `string`; explicit JSON response type admitted |
 | all | `exit` | output | HttpClientExit, below |
 
 | Mode | Output cardinality |
@@ -67,7 +67,7 @@ unencodable request ends the Call with `DecodeFailed` before it is sent.
 |---|---|---|---|---|
 | all | `auth_bearer` | `string` | optional | invocation |
 | all | `behavior` | `deterministic \| probabilistic` | required | plan |
-| all | `codec` | `bytes \| json \| text` | required | plan |
+| all | `codec` | `bytes \| json \| string` | required | plan |
 | all | `json_profile` | `projected` | optional | plan |
 | all | `idempotent` | `bool` | `false` | plan |
 | all | `headers` | `HTTP headers` | optional | invocation |

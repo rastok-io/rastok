@@ -533,6 +533,52 @@ fn standard_exit_expansions_still_spend_the_type_budgets() {
     );
 }
 
+fn assert_string_codec(kind: &str, settings: &str, wiring: &str) {
+    let program = |word| network_graph(kind, &format!("{settings}\ncodec = {word}"), wiring);
+    let compiled = compile_one(&program("string")).unwrap_or_else(|bag| panic!("{kind}: {bag:?}"));
+    let (plan, hash) =
+        rastok::plan::decode(&rastok::plan::encode(&compiled.plan, &compiled.hash)).unwrap();
+    assert_eq!(plan, compiled.plan);
+    assert_eq!(hash, compiled.hash);
+    refusal_with(
+        &program("text"),
+        "E-CONTRACT-ATTR",
+        "expected one of [\"bytes\", \"json\", \"string\"], got `text`",
+    );
+}
+
+#[test]
+fn http_client_selects_the_string_codec() {
+    assert_string_codec(
+        "HttpClient",
+        "url = \"https://example.test/\"; timeout = duration(\"1s\"); behavior = deterministic",
+        "in -> network -> out",
+    );
+}
+
+#[test]
+fn http_server_selects_the_string_codec() {
+    assert_string_codec("HttpServer", "listen = \"127.0.0.1:0\"", "network -> out");
+}
+
+#[test]
+fn websocket_client_selects_the_string_codec() {
+    assert_string_codec(
+        "WebSocketClient",
+        "url = \"wss://example.test/\"; handshake_timeout = duration(\"1s\"); behavior = deterministic",
+        "in -> network -> out",
+    );
+}
+
+#[test]
+fn websocket_server_selects_the_string_codec() {
+    assert_string_codec(
+        "WebSocketServer",
+        "listen = \"127.0.0.1:0\"; handshake_timeout = duration(\"1s\")",
+        "in -> network -> out",
+    );
+}
+
 #[test]
 fn all_four_network_contracts_cross_the_source_to_validated_plan_boundary() {
     let cases = [
@@ -554,11 +600,11 @@ fn all_four_network_contracts_cross_the_source_to_validated_plan_boundary() {
         ),
         (
             "WebSocketClient",
-            "    url = \"wss://example.test/socket\"\n    handshake_timeout = duration(\"5s\")\n    codec = text\n    behavior = deterministic",
+            "    url = \"wss://example.test/socket\"\n    handshake_timeout = duration(\"5s\")\n    codec = string\n    behavior = deterministic",
             "  in -> network -> out",
             rastok::connector::stdlib::WEBSOCKET_CLIENT_CONNECTOR_ID,
             rastok::connector::ExchangeKind::Session,
-            "5370904835c93ee2d416df0d60f0e185e761ef56c8e275e152e5234fce1df515",
+            "5f747bb6099a4da2059e5dc5920c6d4b69d3013235e2c9c1fe7f22813f6f1af6",
         ),
         (
             "WebSocketServer",
@@ -664,7 +710,7 @@ fn unfinished_network_features_refuse_instead_of_selecting_a_nearby_behavior() {
 graph g : App {
   connector server : HttpServer {
     listen = "127.0.0.1:8080"
-    codec = text
+    codec = string
   }
   operator relay { input in: string ; on in { out = data } }
   server -> relay -> server
@@ -696,7 +742,7 @@ graph g : App {
 
     let early_data = network_graph(
         "WebSocketClient",
-        "    url = \"wss://example.test/socket\"\n    handshake_timeout = duration(\"5s\")\n    codec = text\n    behavior = deterministic\n    zero_rtt = enabled",
+        "    url = \"wss://example.test/socket\"\n    handshake_timeout = duration(\"5s\")\n    codec = string\n    behavior = deterministic\n    zero_rtt = enabled",
         "  in -> network -> out",
     );
     refusal_with(&early_data, "E-CONTRACT-ATTR", "fixed to `disabled`");
@@ -708,7 +754,7 @@ fn http_server_respond_requires_one_direct_text_correlator_only_when_roots_mix()
 graph direct : App {
   connector server : HttpServer {
     listen = "127.0.0.1:8080"
-    codec = text
+    codec = string
     mode = respond
     timeout = duration("1s")
   }

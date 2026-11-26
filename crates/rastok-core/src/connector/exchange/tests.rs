@@ -52,7 +52,7 @@ fn codec_refusals_describe_value_kinds_without_formatting_payloads() {
         Value::Int(1),
     )])));
     for refusal in [
-        network_payload_bytes("text", &payload).expect_err("map is not text"),
+        network_payload_bytes("string", &payload).expect_err("map is not text"),
         bytes_payload(&payload).expect_err("map is not bytes"),
         prepare_lines(&payload).expect_err("map is not lines"),
     ] {
@@ -78,7 +78,7 @@ fn network_codecs_frame_one_body_or_message_without_transport_delimiters() {
     );
     assert_eq!(
         network_payload_bytes(
-            "text",
+            "string",
             &Data::materialized(Value::Text(String::from("line\n"))),
         )
         .unwrap(),
