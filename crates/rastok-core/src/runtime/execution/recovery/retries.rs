@@ -51,9 +51,9 @@ impl Execution<'_> {
             .facts
             .first()
             .ok_or_else(|| invalid(index, "empty Retry packet"))?;
-        let mut next = self
+        let fold = self
             .retry_manager
-            .clone()
+            .as_deref()
             .ok_or_else(|| invalid(index, "missing Retry policy fold"))?;
         let mut routed = None;
         let (context, cause, opening_delivery) = if let Fact::Opened { opening, pin, .. } = fact {
@@ -97,7 +97,7 @@ impl Execution<'_> {
                 Some(delivery),
             )
         } else {
-            let state = next
+            let state = fold
                 .operation(fact.operation())
                 .filter(|state| {
                     state.instance == record.instance
@@ -145,7 +145,8 @@ impl Execution<'_> {
             policy: &policy,
             envelope: &delivery.envelope,
         });
-        next.apply(packet, authority.as_ref(), self.now)
+        let next = fold
+            .prepare(packet, authority.as_ref(), self.now)
             .map_err(super::super::retry_manager::error)?;
         let mut expected_routes = Vec::new();
         let mut expected_deadlines = Vec::new();
@@ -228,7 +229,7 @@ impl Execution<'_> {
                 self.update_graph_loop_contexts(packet.routes);
             }
         }
-        self.retry_manager = Some(next);
+        self.install_retry_operation(next);
         Ok(())
     }
 }

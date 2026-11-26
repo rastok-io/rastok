@@ -7,7 +7,7 @@ use crate::instance;
 use crate::journal::deadline::{Deadline, Deadlines};
 use crate::journal::loop_protocol::{Fact as LoopFact, Phase as LoopPhase};
 use crate::journal::retry_protocol::{
-    self as protocol, AttemptId, Fact, Phase, RetryRecord, RetryView,
+    self as protocol, AttemptId, Fact, Phase, PreparedOperation, RetryRecord, RetryView,
 };
 use crate::journal::{CallRecord, CallStatus, Closure, Record, TransactionRecord};
 
@@ -129,25 +129,25 @@ impl Execution<'_> {
                 },
             ],
         };
-        let mut next = self
+        let fold = self
             .retry_manager
             .as_deref()
-            .cloned()
             .ok_or_else(|| error(protocol::Error::Policy))?;
-        next.apply(
-            &packet,
-            Some(&protocol::Opening {
-                instance,
-                delivery: opening,
-                plan,
-                contract: &connector.contract,
-                call,
-                policy: &policy,
-                envelope: &delivery.envelope,
-            }),
-            self.now,
-        )
-        .map_err(error)?;
+        let next = fold
+            .prepare(
+                &packet,
+                Some(&protocol::Opening {
+                    instance,
+                    delivery: opening,
+                    plan,
+                    contract: &connector.contract,
+                    call,
+                    policy: &policy,
+                    envelope: &delivery.envelope,
+                }),
+                self.now,
+            )
+            .map_err(error)?;
         let mut record = manager_record(instance, intent.emitting_id, packet);
         let context = self.graph_context(delivery);
         if !context.is_empty() {
@@ -157,7 +157,7 @@ impl Execution<'_> {
             }));
         }
         journal.commit(record).map_err(ExecutionFault::Journal)?;
-        self.retry_manager = Some(Box::new(next));
+        self.install_retry_operation(next);
         Ok(true)
     }
 
@@ -269,7 +269,7 @@ impl Execution<'_> {
         delivery: &envelope::Delivery,
         call: CallId,
         record: &mut TransactionRecord,
-    ) -> Result<Option<(Box<RetryView>, bool)>, ExecutionFault> {
+    ) -> Result<Option<(PreparedOperation, bool)>, ExecutionFault> {
         let Some(attempt) = self.retry_attempt(instance, delivery) else {
             return Ok(None);
         };
@@ -306,10 +306,13 @@ impl Execution<'_> {
         };
         fold.validate_emissions(&packet, &record.emissions)
             .map_err(error)?;
-        let mut next = Box::new(fold.clone());
-        next.apply(&packet, None, self.now).map_err(error)?;
+        let next = fold.prepare(&packet, None, self.now).map_err(error)?;
         record.retry_record = Some(Box::new(packet));
         Ok(Some((next, held)))
+    }
+
+    pub(super) fn install_retry_operation(&mut self, next: PreparedOperation) {
+        self.retry_manager.get_or_insert_default().install(next);
     }
 
     pub(super) fn retry_manager_ready(&self) -> bool {
@@ -496,13 +499,12 @@ impl Execution<'_> {
         };
         let state = fold
             .operation(operation)
-            .ok_or_else(|| error(protocol::Error::UnknownOperation))?
-            .clone();
+            .ok_or_else(|| error(protocol::Error::UnknownOperation))?;
         let attempt = AttemptId {
             operation,
             ordinal: state.ordinal,
         };
-        let mut facts = Vec::new();
+        let mut facts = Vec::with_capacity(1 + usize::from(state.pending.is_some()));
         let mut admission = None;
         let slot = self.slot_of(
             &node::Path::new(state.instance.address().owner().segments().iter().cloned())
@@ -567,11 +569,7 @@ impl Execution<'_> {
             context: None,
             facts,
         };
-        let mut next = self
-            .retry_manager
-            .clone()
-            .ok_or_else(|| error(protocol::Error::UnknownOperation))?;
-        next.apply(&packet, None, self.now).map_err(error)?;
+        let next = fold.prepare(&packet, None, self.now).map_err(error)?;
         let mut record = manager_record(
             &state.instance,
             state
@@ -621,9 +619,11 @@ impl Execution<'_> {
                 }],
             )?;
         }
+        let admission = admission
+            .map(|(edge, envelope)| (edge, envelope, state.instance.clone(), state.entry.clone()));
         journal.commit(record).map_err(ExecutionFault::Journal)?;
-        self.retry_manager = Some(next);
-        if let Some((edge, envelope)) = admission {
+        self.install_retry_operation(next);
+        if let Some((edge, envelope, instance, entry)) = admission {
             if !context.is_empty() {
                 self.update_graph_loop_contexts(vec![
                     crate::journal::loop_protocol::RoutedContext {
@@ -636,9 +636,9 @@ impl Execution<'_> {
                 .mailboxes
                 .deliver(
                     slot,
-                    &state.instance,
-                    &state.instance,
-                    state.entry,
+                    &instance,
+                    &instance,
+                    entry,
                     edge.clone(),
                     envelope.clone(),
                 )
@@ -650,7 +650,7 @@ impl Execution<'_> {
                         connector: self.executor_path(slot)?.clone(),
                         edge,
                         delivery: envelope.meta().sys().id(),
-                        instance: state.instance,
+                        instance,
                     },
                 );
             }
@@ -757,17 +757,10 @@ pub(super) fn is_held(record: &TransactionRecord) -> bool {
         .is_some_and(|packet| matches!(packet.facts.as_slice(), [Fact::Held(_)]))
 }
 
-pub(super) fn hold_emissions(record: &TransactionRecord) -> PreparedEmissions {
+pub(super) fn hold_emissions(emissions: Cow<'_, [Emission]>) -> PreparedEmissions<'_> {
     PreparedEmissions {
-        emissions: record
-            .emissions
-            .iter()
-            .cloned()
-            .map(|emission| PreparedEmission {
-                emission,
-                routes: Vec::new(),
-            })
-            .collect(),
+        routes: vec![Vec::new(); emissions.len()],
+        emissions,
         candidates: BTreeMap::new(),
         contexts: Vec::new(),
         commands: Vec::new(),

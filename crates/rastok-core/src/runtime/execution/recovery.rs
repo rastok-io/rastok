@@ -451,9 +451,13 @@ impl Execution<'_> {
         }
 
         let prepared = if retry_held {
-            super::retry_manager::hold_emissions(record)
+            super::retry_manager::hold_emissions(Cow::Borrowed(if self.observed.is_some() {
+                &record.emissions
+            } else {
+                &[]
+            }))
         } else {
-            self.validate_and_prepare_emissions(admissions, slot, &record.instance, record)?
+            self.prepare_emission_routes(admissions, slot, &record.instance, record)?
         };
         if record
             .instance_commands

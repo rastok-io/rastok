@@ -205,27 +205,22 @@ pub fn decode(bytes: &[u8]) -> Result<(ValidatedExecutionPlan, SemanticHash), De
     let body_fields = map_of(&tree, "plan")?;
     let resolved_claim = resolved_table_from(get(body_fields, 8, "resolved port table")?)?;
     let plan = plan_from(&tree)?;
+    drop(tree);
     let validated = ValidatedExecutionPlan::try_new(plan).map_err(DecodeError::Invalid)?;
     if resolved_claim != resolved_table_tree(validated.resolved_ports()) {
         return Err(DecodeError::ResolvedPortTableMismatch);
     }
-    // Canonicity, as one total check: the only accepted bytes for
-    // this plan are the ones this module would write. Re-encoding
-    // catches non-minimal integers, reordered or duplicated keys,
-    // and every other non-canonical variant at once — and the outer
-    // envelope is held to the same rule.
+    drop(resolved_claim);
+    // Strict CBOR checks the wire spelling; the plan must also write back
+    // exactly the same body after validation and derivation.
     if canonical_cbor::encode(&validated_plan_tree(&validated)) != *body {
         return Err(DecodeError::NonCanonical(
             "the body is not the canonical encoding of its plan",
         ));
     }
-    let canonical_envelope = Cbor::Map(BTreeMap::from([
-        (1, Cbor::Uint(u64::from(FORMAT_VERSION))),
-        (2, Cbor::Bytes(hash.to_vec())),
-        (3, Cbor::Bytes(body.clone())),
-        (4, Cbor::Bytes(declared.clone())),
-    ]));
-    if canonical_cbor::encode(&canonical_envelope) != rest {
+    // The strict CBOR reader already proved the outer map canonical. Its four
+    // required, typed fields were checked above; only an extra key can remain.
+    if pairs.len() != 4 {
         return Err(DecodeError::NonCanonical(
             "the envelope is not the canonical encoding of its fields",
         ));
@@ -316,8 +311,9 @@ fn resolved_table_tree(table: &super::ResolvedPortTable) -> Cbor {
 
 fn resolved_table_from(tree: &Cbor) -> Result<Cbor, DecodeError> {
     fn row(tree: &Cbor) -> Result<Cbor, DecodeError> {
-        let mut decoded = Vec::new();
-        for port in array_of(tree, "resolved port row")? {
+        let ports = array_of(tree, "resolved port row")?;
+        let mut decoded = Vec::with_capacity(ports.len());
+        for port in ports {
             let parts = array_of(port, "resolved port")?;
             let (name, direction, ty, origin, annotations) = match parts {
                 [

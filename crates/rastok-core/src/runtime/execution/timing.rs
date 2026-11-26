@@ -354,16 +354,17 @@ impl Execution<'_> {
         deadlines
     }
 
-    pub(super) fn emission_deadlines(&self, prepared: &PreparedEmissions) -> Vec<Deadline> {
+    pub(super) fn emission_deadlines(&self, prepared: &PreparedEmissions<'_>) -> Vec<Deadline> {
         let mut activity = BTreeMap::new();
         prepared
             .emissions
             .iter()
-            .flat_map(|emission| {
+            .zip(&prepared.routes)
+            .flat_map(|(emission, routes)| {
                 self.route_deadlines_with_activity(
-                    &emission.routes,
+                    routes,
                     &prepared.candidates,
-                    &emission.emission.envelope,
+                    &emission.envelope,
                     &mut activity,
                 )
             })
@@ -373,7 +374,7 @@ impl Execution<'_> {
     pub(super) fn retain_emission_routes(
         &self,
         record: &mut crate::journal::TransactionRecord,
-        prepared: &PreparedEmissions,
+        prepared: &PreparedEmissions<'_>,
     ) -> Result<(), ExecutionFault> {
         record.routes = self.routed_deliveries(prepared);
         record.instance_commands = Self::retained_commands(&prepared.commands);
