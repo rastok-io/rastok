@@ -829,7 +829,7 @@ fn inline_structs_in_arrays_are_host_values_at_every_boundary() {
     for rows in [
         rows_from_grammar,
         "[\n { name = \"Alice\"; age = 30; city = \"Paris\" }\n { name = \"Bob\"; age = 42; city = \"Rome\" }\n]",
-        "[{ name = text! {one's name}; age = 30; city = \"Paris\" }]",
+        "[{ name = string! {one's name}; age = 30; city = \"Paris\" }]",
     ] {
         let source = format!(
             r#"
@@ -916,7 +916,7 @@ fn verbatim_text_strips_the_closing_margin() {
     use rastok::envelope::{Data, Value};
     // The closing brace sits at column 4; the margin stripped from
     // every line is ITS indentation — lines keep their own extra.
-    let data = emitted("text! {\n      first line\n        indented\n      last line\n    }");
+    let data = emitted("string! {\n      first line\n        indented\n      last line\n    }");
     assert_eq!(
         data,
         Data::materialized(Value::Text(String::from(
@@ -1368,7 +1368,7 @@ fn bare_forms_embed_in_records_and_typed_forms_refuse_there() {
     use rastok::envelope::{Data, Value};
     // The bare forms are ordinary field values (D-2026-08-10-5/-6).
     let Data::Materialized(Value::Struct(fields)) = emitted(
-        "{ signature = base64! { AAEC }, note = text! {\n      hi\n    }, blob = json! [1] }",
+        "{ signature = base64! { AAEC }, note = string! {\n      hi\n    }, blob = json! [1] }",
     ) else {
         panic!("a struct");
     };
@@ -2329,7 +2329,7 @@ fn content_type_arguments_are_literals_only() {
         "base64!(\"image/\" + \"png\") { AAEC }",
         "asset(\"a\" + \".bin\")",
         "base64!() { AAEC }",
-        "text!() {\n      hi\n    }",
+        "string!() {\n      hi\n    }",
     ] {
         let source = format!(
             "graph g : App {{\n  input in: variant\n  output out: variant\n  operator o {{\n    on in {{ out = {body} }}\n  }}\n  in -> o -> out\n}}\n"
@@ -2609,7 +2609,7 @@ fn the_shape_gate_owns_the_body_and_speaks_once() {
     );
     // A BARE tag (no parens, no body) is the parser's fault alone —
     // one diagnostic, not a parse+check cascade.
-    for tag in ["text", "base64", "asset"] {
+    for tag in ["string", "base64", "asset"] {
         let source = format!(
             "graph g : App {{\n  operator o {{\n    on in {{ out = {tag} }}\n  }}\n  in -> o -> out\n}}\n"
         );
@@ -2651,7 +2651,7 @@ fn empty_parentheses_speak_once_through_the_checker() {
     // Empty frontend args followed by no payload fail at framing; the
     // ordinary `asset()` expression fails at its function contract.
     for (body, expect) in [
-        ("text!()", "expected a braced frontend payload"),
+        ("string!()", "expected a braced frontend payload"),
         ("base64!()", "expected a braced frontend payload"),
         ("asset()", "takes a path"),
     ] {

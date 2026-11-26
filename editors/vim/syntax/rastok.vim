@@ -29,7 +29,7 @@ syntax match rastokComment +//.*$+
 syntax region rastokComment start=+/\*+ end=+\*/+
 
 " Raw readers count braces; quotes and comment delimiters in them are data.
-syntax region rastokRawString matchgroup=rastokReader start=/\<\%(text\|base64\)!\%([ \t]*(\s*"\%(\\.\|[^"\\]\)*"\s*)\)\?\_s*{/ end=/}/ contains=rastokRawBrace
+syntax region rastokRawString matchgroup=rastokReader start=/\<\%(string\|base64\)!\%([ \t]*(\s*"\%(\\.\|[^"\\]\)*"\s*)\)\?\_s*{/ end=/}/ contains=rastokRawBrace
 syntax region rastokRawBrace start=/{/ end=/}/ contained contains=rastokRawBrace
 
 syntax match rastokReader /\<json!/

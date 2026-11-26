@@ -5544,7 +5544,7 @@ impl Checker<'_, '_> {
         );
     }
 
-    /// The verbatim `text! { … }` block: the first
+    /// The verbatim `string! { … }` block: the first
     /// newline is excluded, the closing brace's column sets the
     /// margin stripped from every line, the trailing newline before
     /// the brace is excluded. No interpolation, no escapes.
@@ -5604,8 +5604,8 @@ impl Checker<'_, '_> {
                     refuse(
                         self,
                         frontend.name.span,
-                        "`text! { … }` takes no parentheses",
-                        "the text reader owns one verbatim block",
+                        "`string! { … }` takes no parentheses",
+                        "the string reader owns one verbatim block",
                     );
                     return None;
                 }
@@ -5669,7 +5669,7 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// The verbatim payload of a shape-validated `text!` call.
+    /// The verbatim payload of a shape-validated `string!` call.
     fn verbatim_body(
         &mut self,
         frontend: &crate::compiler::syntax::FrontendValue,

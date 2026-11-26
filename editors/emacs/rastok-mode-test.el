@@ -79,11 +79,11 @@
 
 (ert-deftest rastok-readers-preserve-their-lexical-boundaries ()
   (rastok-test--source
-      (concat "val raw = text! {\non in { Loop.done \"{ nested }\" } // raw json!\n}\n"
+      (concat "val raw = string! {\non in { Loop.done \"{ nested }\" } // raw json!\n}\n"
               "val bytes = base64!(\"text/plain\") { YQ== }\n"
               "val value = json! { \"text\": \"} Loop.again // not DSL\", \"nested\": [true, {\"n\": 2}] }\n"
               "val scalar = json! \"} stop\"\noperator recovered")
-    (dolist (word '("text!" "base64!"))
+    (dolist (word '("string!" "base64!"))
       (rastok-test--face word 'font-lock-function-name-face))
     (rastok-test--face "json!" 'font-lock-string-face)
     (dolist (word '("on in" "Loop.done" "nested }" "// raw" "YQ==" "Loop.again" "stop"))
@@ -94,22 +94,22 @@
   (rastok-test--source "val value = \"escaped \\\" quote // text\"\noperator recovered"
     (rastok-test--face "// text" 'font-lock-string-face)
     (rastok-test--face "recovered" 'font-lock-variable-name-face))
-  (rastok-test--source "val raw = Text! {\nLoop.again\n}"
+  (rastok-test--source "val raw = String! {\nLoop.again\n}"
     (rastok-test--face "Loop.again" 'font-lock-function-name-face))
-  (rastok-test--source "val raw = text! {\nLoop.again // payload"
+  (rastok-test--source "val raw = string! {\nLoop.again // payload"
     (rastok-test--face "Loop.again" 'font-lock-string-face)))
 
 (ert-deftest rastok-editing-a-reader-removes-stale-syntax ()
-  (rastok-test--source "val raw = text! {\non in { Loop.done }\n}\noperator recovered"
+  (rastok-test--source "val raw = string! {\non in { Loop.done }\n}\noperator recovered"
     (rastok-test--face "Loop.done" 'font-lock-string-face)
     (goto-char (point-min))
-    (search-forward "text! ")
-    (delete-region (- (point) 6) (point))
+    (search-forward "string! ")
+    (delete-region (match-beginning 0) (match-end 0))
     (font-lock-ensure)
     (rastok-test--face "Loop.done" 'font-lock-function-name-face)
     (goto-char (point-min))
     (search-forward "= ")
-    (insert "text! ")
+    (insert "string! ")
     (font-lock-ensure)
     (rastok-test--face "Loop.done" 'font-lock-string-face)
     (rastok-test--face "recovered" 'font-lock-variable-name-face)))

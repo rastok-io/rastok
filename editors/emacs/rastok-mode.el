@@ -5,7 +5,7 @@
 
 ;;; Commentary:
 ;; Source coloring and comment commands only.  Use `rastok check' for validation.
-;; Raw text/base64 readers count braces even inside quotes; ordinary strings
+;; Raw string/base64 readers count braces even inside quotes; ordinary strings
 ;; end at a physical line.  Neither rule is the default C-like syntax table.
 
 ;;; Code:
@@ -24,7 +24,7 @@
   "Syntax table for Rastok comments, identifiers and strings.")
 
 (defconst rastok--raw-start
-  (concat "\\_<\\(?:text\\|base64\\)!"
+  (concat "\\_<\\(?:string\\|base64\\)!"
           "\\(?:[ \t]*(\\s-*\"\\(?:\\\\.\\|[^\"\\\\]\\)*\"\\s-*)\\)?"
           "[ \t\r\n]*{"))
 
@@ -102,7 +102,7 @@ Recompute the buffer so an edited opener cannot leave stale reader state."
        (1 font-lock-keyword-face) (2 font-lock-variable-name-face))
       ("@struct\\_>" . font-lock-type-face)
       ("@[A-Za-z_][A-Za-z0-9_]*" . font-lock-preprocessor-face)
-      ("\\_<\\(?:text\\|base64\\|json\\)!" . font-lock-function-name-face)
+      ("\\_<\\(?:string\\|base64\\|json\\)!" . font-lock-function-name-face)
       ("\\_<Loop\\.\\(?:next\\|again\\|done\\|state\\|fuel\\|delay\\|measure\\|entry\\|terminal\\|expired\\)\\_>" . font-lock-function-name-face)
       ("\\_<Retry\\.\\(?:attempts\\|delay\\|on\\)\\_>" . font-lock-function-name-face)
       ("\\_<\\(?:[A-Za-z_][A-Za-z0-9_]*\\.\\)*instance\\.stop\\_>" . font-lock-function-name-face)

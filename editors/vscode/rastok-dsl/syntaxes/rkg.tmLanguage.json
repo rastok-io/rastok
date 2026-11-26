@@ -73,7 +73,7 @@
     ] },
     "raw-reader": {
       "name": "meta.reader.rkg",
-      "begin": "\\b(text|base64)(!)(?:\\s*\\(\\s*\"(?:\\\\.|[^\"\\\\])*\"\\s*\\))?\\s*(\\{)", "end": "\\}",
+      "begin": "\\b(string|base64)(!)(?:\\s*\\(\\s*\"(?:\\\\.|[^\"\\\\])*\"\\s*\\))?\\s*(\\{)", "end": "\\}",
       "beginCaptures": {
         "1": { "name": "support.function.reader.rkg" },
         "2": { "name": "punctuation.definition.reader.rkg" },

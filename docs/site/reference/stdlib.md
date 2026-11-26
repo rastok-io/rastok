@@ -61,7 +61,7 @@ of a standard annotation.
 
 ## Value frontends and expressions
 
-The standard tagged frontends are `json!` for a JSON value, `text!` for
+The standard tagged frontends are `json!` for a JSON value, `string!` for
 verbatim text and `base64!` for bytes. Their syntax and restrictions are in
 [Expressions and dispatch](expressions.md#tagged-frontends). That reference
 also lists the available operators and expression functions.

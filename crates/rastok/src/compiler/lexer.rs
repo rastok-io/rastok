@@ -976,12 +976,12 @@ impl<'a> Lexer<'a> {
         self.pos = extent.commit_end();
     }
 
-    /// A VERBATIM region (`text! { … }`, `base64! { … }`): the OPENER
+    /// A VERBATIM region (`string! { … }`, `base64! { … }`): the OPENER
     /// is consumed HERE, so the region is selected before any
     /// content byte can meet the host vocabulary (D-2026-08-13-1,
     /// review round 6). Content is verbatim under the text
     /// contract: braces balance, EVERY other byte is ordinary data —
-    /// quotes and apostrophes included (`text! { don't }` is text),
+    /// quotes and apostrophes included (`string! { don't }` is text),
     /// no escapes, no interpolation. Exact bytes, exact span, one
     /// forward commit.
     pub fn verbatim_region(&mut self, bag: &mut Bag) -> Option<Token<'a>> {

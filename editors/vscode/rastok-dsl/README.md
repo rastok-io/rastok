@@ -17,7 +17,7 @@ The grammar covers Retry settings, `idempotent`, projected JSON and `@struct`;
 authored annotation names use the same application scope as standard ones.
 Highlighting an annotation does not claim a supported runtime interpretation.
 The removed global `effect` attribute is no longer an executable keyword.
-JSON readers respect strings and nested objects/arrays; raw text and base64 do
+JSON readers respect strings and nested objects/arrays; the string and base64 readers do
 not accidentally highlight their contents as DSL. It does not validate types
 or routes; `rastok check` does. Future guest compilers must supply their own
 region grammar; no SQL/jq execution or semantic tokens are advertised here.

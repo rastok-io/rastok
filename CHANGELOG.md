@@ -22,6 +22,7 @@ carry their own number. Every changelog entry states them.
 | 0.1 source | New source | Scope |
 |---|---|---|
 | `text` | `string` | The Unicode string type. Type declarations, casts and type tests use the same spelling. The type tag and semantic hash are unchanged. |
+| `text! { … }` | `string! { … }` | The verbatim reader produces the same literal, including its line endings and indentation. |
 
 There is no builtin alias. Authors may declare `type text = string` in their own unit.
 

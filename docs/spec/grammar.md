@@ -70,7 +70,7 @@ Rules :
   `asset("logo.png")`); a BRACED LITERAL — `=` entries build a struct,
   `:` entries a map (D-2026-08-10-6), replaced atomically, never
   patched; or a TAGGED FRONTEND `name!(args?) payload` whose payload
-  belongs to that reader/compiler (`sql!(data) { … }`, `text! { … }`,
+  belongs to that reader/compiler (`sql!(data) { … }`, `string! { … }`,
   `base64!(ct) { … }`, `jq!(data) { … }`, `json! <json-value>`).
   Tagged INITIALIZERS (`on_crash { … }`, `measure { … }`,
   `exponential { … }`) remain dead: a plain struct plus the attribute's
@@ -1064,7 +1064,7 @@ the DSL an explicit data literal uses the tagged-block / list pattern :
 | `map`     | `{ "k": v, … }` ; `{:}` empty                 | string keys — `:` decides ; mixing `=` and `:` refuses           |
 | `array`   | `[ v, v, … ]`                                  | ordered sequence ; `array<struct>` is the relational `table` view |
 | `enum`    | `Symbol`                                       | bare symbol ; typed by the expected type of its position       |
-| `string`    | `"…"` ; `text! { … }`                         | Rastok string, or the verbatim frontend — first newline excluded, margin set by the closing delimiter, no interpolation |
+| `string`    | `"…"` ; `string! { … }`                         | Rastok string, or the verbatim frontend — first newline excluded, margin set by the closing delimiter, no interpolation |
 | `bytes`   | `base64! { … }` ; `asset("path")`             | RFC 4648 standard, mandatory padding, ASCII whitespace ignored ; or build-time repo bytes (D-2026-08-10-5). `hex` and `bytes …` forms are DEAD |
 | `variant` | `json! <json-value>`                           | the complete JSON value grammar (object, array, string, exact number, boolean, null); always `variant`; duplicate keys refuse |
 | `media_type` | `media_type("application/json")` | open canonical concrete Internet media type; wildcards/ranges refuse |
@@ -1110,7 +1110,7 @@ val rows: array<struct { name: string, age: int, city: string }> = [
 // Text — the Rastok string, or the verbatim frontend (margin set by the
 // closing brace; no escapes, no interpolation)
 "INFO: agent started"
-text! {
+string! {
     INFO: agent started
     INFO: thread created
 }
@@ -1390,7 +1390,7 @@ IDENT      ::= [a-zA-Z_] [a-zA-Z0-9_]*
 INT        ::= "-"? [0-9]+
 FLOAT      ::= "-"? [0-9]+ "." [0-9]+
 STRING     ::= '"' ( [^"\\\r\n] | "\\" [^\r\n] )* '"'            // host STRING is line-bounded;
-                                                                    // multiline text uses `text! { … }`
+                                                                    // multiline text uses `string! { … }`
 BOOL       ::= "true" | "false"
 NULL       ::= "null"
 ARROW      ::= "->"
@@ -1537,7 +1537,7 @@ claimed `DECL_KW` unmaskable):
   words and the `nothing` sentinel keep their literal meaning and
   cannot serve as contract choices.
 
-Frontend names (`json`, `text`, `base64`, `jq`, `sql`, application
+Frontend names (`json`, `string`, `base64`, `jq`, `sql`, application
 names, and future formats) are ordinary identifiers. The Registry
 selects a reader/compiler only after `IDENT!` has selected the grammar
 production. Old bare tag spellings may receive migration diagnostics,
@@ -1850,7 +1850,7 @@ expr_path         ::= /* a Rastok expression access path (subset of expr) : IDEN
 // newline-ended value commits only through the first safe line boundary. This preserves
 // the next RKG construct while the expression compiler reports the single fault.
 // Ordinary expression strings cannot contain a physical CR/LF (nor use backslash as physical-line
-// continuation); write `\n`, or use `text! { … }` for multiline text.
+// continuation); write `\n`, or use `string! { … }` for multiline text.
 // An unterminated `/*` remains a HOST-TRIVIA fault : the expression extent stops before the
 // comment and the trivia reader emits E-LEX-UNTERMINATED-COMMENT during parsing. It is
 // never deferred to CHECK, which missing-closer parse errors can prevent from running.
@@ -1878,14 +1878,14 @@ map_entry         ::= STRING ":" value                                // string 
                     // simply a record. (simulation-semantics.md §4)
 
 // IDENT BANG is the sole tagged-frontend family (D-2026-08-14-1).
-// Built-ins (`json!`, `text!`, `base64!`, `jq!`, `sql!`) and registered
+// Built-ins (`json!`, `string!`, `base64!`, `jq!`, `sql!`) and registered
 // frontends share this syntax. The host chooses the production without a
 // Registry lookup; the resolved frontend then supplies its reader/framer,
 // type contract and compiler. `asset`, `duration`, `decimal` and `media_type` remain
 // ordinary expression calls.
 //
 // REGION TAXONOMY. Expression regions remain intrinsic. JSON is a
-// self-delimited frontend payload; text/base64 are verbatim frontends;
+// self-delimited frontend payload; string/base64 are verbatim frontends;
 // jq/bash/sql/python/rust are guest frontends. The bang selects the owner,
 // not the framing algorithm: each frontend returns one exact region and
 // the host resumes after it. Never one universal guest scanner.

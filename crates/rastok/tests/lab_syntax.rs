@@ -541,8 +541,8 @@ lab tests { scenario values {
   app.in = { "key": 3 }
   expect app.out == { "key": 3 }
   expect app.out == json! { "key": 3 }
-  app.in = text! {hello}
-  expect app.out == text! {hello}
+  app.in = string! {hello}
+  expect app.out == string! {hello}
   app.in = base64! {aGVsbG8=}
   expect app.out == base64! {aGVsbG8=}
 } }

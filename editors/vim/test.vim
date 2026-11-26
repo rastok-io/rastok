@@ -71,8 +71,8 @@ for quote in ['"', "'"]
   call s:Group(2, 'recovered', 'rastokName')
 endfor
 
-call s:Buffer(['val raw = text! {', 'on in { Loop.done "{ nested }" } // raw json!', '}', 'val bytes = base64!("text/plain") { YQ== }', 'operator recovered'])
-call s:Group(1, 'text!', 'rastokReader')
+call s:Buffer(['val raw = string! {', 'on in { Loop.done "{ nested }" } // raw json!', '}', 'val bytes = base64!("text/plain") { YQ== }', 'operator recovered'])
+call s:Group(1, 'string!', 'rastokReader')
 call s:Group(2, 'on', 'rastokRawString')
 call s:Group(2, 'Loop.done', 'rastokRawBrace')
 call s:Group(2, 'nested', 'rastokRawBrace')
@@ -88,20 +88,20 @@ call s:Group(1, '2', 'rastokJsonNumber')
 call s:Group(2, 'stop', 'rastokString')
 call s:Group(3, 'recovered', 'rastokName')
 
-call s:Buffer(['val value = "escaped \" quote // text"', 'operator recovered', 'val value = Text! {', 'Loop.again', '}'])
+call s:Buffer(['val value = "escaped \" quote // text"', 'operator recovered', 'val value = String! {', 'Loop.again', '}'])
 call s:Group(1, '// text', 'rastokString')
 call s:Group(2, 'recovered', 'rastokName')
 call s:Group(4, 'Loop.again', 'rastokManager')
 
-call s:Buffer(['val raw = text! {', 'Loop.again // payload'])
+call s:Buffer(['val raw = string! {', 'Loop.again // payload'])
 call s:Group(2, 'Loop.again', 'rastokRawString')
 
 " Editing a reader opener must invalidate the old lexical state.
-call s:Buffer(['val raw = text! {', 'on in { Loop.done }', '}', 'operator recovered'])
+call s:Buffer(['val raw = string! {', 'on in { Loop.done }', '}', 'operator recovered'])
 call s:Group(2, 'Loop.done', 'rastokRawBrace')
 call setline(1, 'val raw = {')
 call s:Group(2, 'Loop.done', 'rastokManager')
-call setline(1, 'val raw = text! {')
+call setline(1, 'val raw = string! {')
 call s:Group(2, 'Loop.done', 'rastokRawBrace')
 
 for example in sort(glob(s:root . '/examples/*.rkg', 0, 1))

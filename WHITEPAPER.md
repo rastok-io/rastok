@@ -1215,7 +1215,7 @@ queried with SQL — aggregations, group-bys, top-k — instead of
 simulating relational algebra in jq.
 
 The Rastok DSL is the host language. A postfix bang makes delegation
-explicit: `json!`, `jq!`, `sql!`, `text!` and application-registered
+explicit: `json!`, `jq!`, `sql!`, `string!` and application-registered
 names all select the tagged-frontend production without reserving their
 identifier. The host never interprets a guest body; the registered
 frontend supplies its framer/compiler and typed boundary. The build

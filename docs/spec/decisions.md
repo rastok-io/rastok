@@ -17,6 +17,10 @@ is an ordinary identifier in every position: an author can declare a type
 of that name, but the language provides no alias. An undeclared name gets
 the ordinary unknown-type diagnostic.
 
+The Registry publishes the verbatim reader as `string!`. Its result is the
+same string literal, with the same whitespace rules and identity. `text!`
+gets the ordinary unknown-frontend diagnostic.
+
 **Rejected:** a second builtin spelling, dedicated migration diagnostics,
 and naming the type after its UTF-8 encoding.
 

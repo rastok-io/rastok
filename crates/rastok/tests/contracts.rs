@@ -2957,7 +2957,7 @@ fn json_trivia_belongs_to_the_host() {
 
 #[test]
 fn frontend_leading_trivia_has_one_lexical_authority() {
-    for frontend in ["text", "jq"] {
+    for frontend in ["string", "jq"] {
         let source = format!(
             "graph g : App {{\n  operator o {{\n    on in {{ out = {frontend}! /* never\n  }}\n}}\n"
         );
