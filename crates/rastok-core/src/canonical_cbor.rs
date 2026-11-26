@@ -240,10 +240,15 @@ pub const MAX_NESTING: usize = 256;
 /// NaN). Every refusal is categorized — total over arbitrary input,
 /// panic-free by checked arithmetic and a bounded nesting budget.
 pub fn decode(bytes: &[u8]) -> Result<(Value, usize), DecodeError> {
-    decode_at(bytes, 0)
+    let mut array_slots = bytes.len();
+    decode_at(bytes, 0, &mut array_slots)
 }
 
-fn decode_at(bytes: &[u8], depth: usize) -> Result<(Value, usize), DecodeError> {
+fn decode_at(
+    bytes: &[u8],
+    depth: usize,
+    array_slots: &mut usize,
+) -> Result<(Value, usize), DecodeError> {
     if depth >= MAX_NESTING {
         return Err(DecodeError::NestingLimitExceeded);
     }
@@ -290,10 +295,21 @@ fn decode_at(bytes: &[u8], depth: usize) -> Result<(Value, usize), DecodeError> 
         }
         (4, _) => {
             let (count, mut used) = argument(bytes)?;
+            // Every array element needs its own head byte. Nested declarations
+            // cannot spend the same input bytes twice on speculative capacity.
+            let reserve = usize::try_from(count)
+                .ok()
+                .filter(|n| *n <= bytes.len() - used && *n <= *array_slots)
+                .unwrap_or(0);
+            // A declared count is only a hint. If its allocation cannot fit,
+            // read the real items incrementally, preserving the first refusal.
             let mut items = Vec::new();
+            if items.try_reserve_exact(reserve).is_ok() {
+                *array_slots -= reserve;
+            }
             for _ in 0..count {
                 let rest = bytes.get(used..).ok_or(DecodeError::UnexpectedEof)?;
-                let (item, item_used) = decode_at(rest, depth + 1)?;
+                let (item, item_used) = decode_at(rest, depth + 1, array_slots)?;
                 items.push(item);
                 used = used
                     .checked_add(item_used)
@@ -307,7 +323,7 @@ fn decode_at(bytes: &[u8], depth: usize) -> Result<(Value, usize), DecodeError> 
             let mut previous: Option<u64> = None;
             for _ in 0..count {
                 let rest = bytes.get(used..).ok_or(DecodeError::UnexpectedEof)?;
-                let (key, key_used) = decode_at(rest, depth + 1)?;
+                let (key, key_used) = decode_at(rest, depth + 1, array_slots)?;
                 used = used
                     .checked_add(key_used)
                     .ok_or(DecodeError::LengthOverflow)?;
@@ -323,7 +339,7 @@ fn decode_at(bytes: &[u8], depth: usize) -> Result<(Value, usize), DecodeError> 
                 }
                 previous = Some(key);
                 let rest = bytes.get(used..).ok_or(DecodeError::UnexpectedEof)?;
-                let (value, value_used) = decode_at(rest, depth + 1)?;
+                let (value, value_used) = decode_at(rest, depth + 1, array_slots)?;
                 used = used
                     .checked_add(value_used)
                     .ok_or(DecodeError::LengthOverflow)?;

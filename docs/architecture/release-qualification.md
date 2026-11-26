@@ -302,6 +302,7 @@ limit on either fixed workload does not merge.
 |---|---:|---:|---:|---:|
 | 0.1.1-alpha baseline, `c46506bd` | 974,148 | 111,684 | 1,047,052 | 129,268 |
 | 0, shared stable ordering | 919,228 (-54,920) | 111,684 (0) | 990,972 (-56,080) | 129,268 (0) |
+| 0 heap pass, opt-in observations and bounded preparation | 920,044 (+816) | 83,332 (-28,352) | 989,612 (-1,360) | 68,044 (-61,224) |
 
 Gate 0 leaves **129,348 B of code / 19,388 B of heap** for Echo and
 **57,604 B / 1,804 B** for Retry. The latter code margin covers the additions
@@ -342,6 +343,49 @@ Operators took 113,839 / 113,798 ticks, at the same 117,888 B heap peak.
 With 20 Operators both revisions decoded the package but failed the spike's
 heap check at **147,532 B**. The fixed-workload results are not a memory
 bound for every valid plan.
+
+### Gate 0 heap pass, 26 November 2026
+
+Same packages, target, allocator, limits and fixed workloads as gate 0.
+Echo retained 67 records and Retry retained 17; both reported `SPIKE_OK`.
+With the peak counter reset after dropping live execution on a separate
+instrumented run, Retry recovery alone peaked at **66,368 B** (previously
+123,308 B). Live execution peaked at **68,044 B** (previously 129,268 B).
+The uninstrumented gate includes both phases; Retry now has 63,028 B of
+heap and 58,964 B of code in reserve.
+
+An unobserved host no longer copies routed envelopes into port history.
+That change alone lowered the Retry peak to 106,312 B. On this target
+an observation is 160 B: the old 20,480 B allocation held 128 observations.
+A prepared edge is 112 B; 33 singleton routes used to reserve four edges
+each. Recovery now borrows the retained emission batch, and a rejected
+Retry packet discards its candidate operation without copying the table.
+A live commit still needs the emissions it will route after the journal
+takes ownership of the record. A withheld batch has no routes to copy.
+An operation (872 B) and a live instance (520 B) are allocated per actual
+entry, not inline in every spare slot of an ordered-map leaf. In isolation
+moving live instances out of the leaves saved 4,632 B on Retry.
+The journal still owns the committed emissions and grows with its records.
+
+**Package loading.** The same reverse-declared fan-out packages were read
+before and after. These are decode-only heap peaks, not execution capacity:
+
+| Operators | Gate 0 (B) | Heap pass (B) | Under 128 KiB after? |
+|---:|---:|---:|:---|
+| 4 | 32,616 | 19,200 | yes |
+| 8 | 61,040 | 36,200 | yes |
+| 16 | 117,888 | 70,200 | yes |
+| 20 | 147,532 | 88,740 | yes |
+| 32 | 231,608 | 138,224 | no, 7,152 B over |
+
+The fixed Retry package still retains 5,708 B after opening; its loading
+peak fell from 30,684 to 16,400 B. Array reservations share a budget of
+input head bytes, so nested declarations cannot reserve against the same
+bytes twice. The reader releases the decoded body tree before independent
+plan validation and canonical re-encoding. The 32-operator package still
+decodes and retains 67,036 B, or 71,188 B less than its peak. A streaming
+reader could avoid holding a generic CBOR tree alongside the typed plan;
+it was not implemented or measured here.
 
 ### Embedded code-size correction, 16 November 2026
 

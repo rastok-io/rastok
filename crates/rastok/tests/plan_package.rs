@@ -1117,6 +1117,16 @@ fn a_non_canonical_envelope_refuses() {
         plan::decode(&widened).unwrap_err(),
         DecodeError::Read(rastok::canonical_cbor::DecodeError::NonCanonical(_))
     ));
+
+    // All four required fields and the checksum are valid; an extra
+    // canonical key must still refuse, even without re-encoding the header.
+    let mut extended = bytes;
+    extended[4] = 0xa5;
+    extended.extend_from_slice(&[5, 0]);
+    assert!(matches!(
+        plan::decode(&extended),
+        Err(DecodeError::NonCanonical(_))
+    ));
 }
 
 #[test]
@@ -1159,6 +1169,22 @@ fn nesting_beyond_the_budget_refuses_before_the_stack_does() {
     assert_eq!(
         decode(&deep).unwrap_err(),
         rastok::canonical_cbor::DecodeError::NestingLimitExceeded
+    );
+}
+
+#[test]
+fn array_length_hints_cannot_hide_the_first_invalid_child_or_exhaust_the_reader() {
+    // The input holds neither the outer nor the inner array's declared items.
+    let nested = [0x98, 64, 0x9a, 0xff, 0xff, 0xff, 0xff];
+    assert_eq!(
+        decode(&nested),
+        Err(rastok::canonical_cbor::DecodeError::UnexpectedEof)
+    );
+    let mut invalid = nested.to_vec();
+    invalid.push(0xff);
+    assert_eq!(
+        decode(&invalid),
+        Err(rastok::canonical_cbor::DecodeError::UnsupportedHead(0xff))
     );
 }
 

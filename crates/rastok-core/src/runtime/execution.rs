@@ -65,6 +65,7 @@ use crate::runtime::{
     DataSlot, Fault, JoinCandidate, LifecycleFiring, Mailboxes, State, TransactionPreparer,
     eval_lazy, meta_value, resolve_payload,
 };
+use alloc::borrow::Cow;
 use alloc::boxed::Box;
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::format;
@@ -578,21 +579,25 @@ struct PreparedEdge {
     boundary: Option<Box<graph_loop::BoundaryRoute>>,
 }
 
-/// One emission coupled to the edge fan-out selected for its exact envelope.
-#[derive(Debug)]
-struct PreparedEmission {
-    emission: crate::journal::Emission,
-    routes: Vec<PreparedEdge>,
-}
-
 /// A transaction's post-commit work. The private constructor couples every
-/// emission to its routes, so routing cannot lose alignment after commit.
+/// emission to one fan-out, in record order. Recovery borrows the retained
+/// batch; a live commit transfers its record to the journal.
 #[derive(Debug)]
-struct PreparedEmissions {
-    emissions: Vec<PreparedEmission>,
+struct PreparedEmissions<'a> {
+    emissions: Cow<'a, [Emission]>,
+    routes: Vec<Vec<PreparedEdge>>,
     candidates: BTreeMap<instance::Generation, InstanceCandidate>,
     contexts: Vec<crate::journal::loop_protocol::RoutedContext>,
     commands: Vec<crate::journal::instance_stop::Command>,
+}
+
+impl PreparedEmissions<'_> {
+    fn into_owned(self) -> PreparedEmissions<'static> {
+        PreparedEmissions {
+            emissions: Cow::Owned(self.emissions.into_owned()),
+            ..self
+        }
+    }
 }
 
 /// One Operator activation selected without removing mailbox work. Join
@@ -926,7 +931,7 @@ pub struct Execution<'plan> {
     /// Session terminal observations waiting for their causal transaction.
     settled_sessions: VecDeque<SettledSession>,
     /// Live keyed/singleton instances whose lifecycle is observable.
-    instances: BTreeMap<instance::Generation, instance::LiveInstance>,
+    instances: BTreeMap<instance::Generation, Box<instance::LiveInstance>>,
     /// Selected successor generations not yet allowed to start.
     waiting: BTreeMap<instance::Generation, WaitingInstance>,
     /// Rebuildable index of instances that have won a close request but have
@@ -1711,7 +1716,7 @@ impl<'plan> Execution<'plan> {
             let Some((slot, instance, delivery)) =
                 self.scheduler.mailboxes.peek_next_where(|_, reference| {
                     matches!(
-                        instances.get(reference),
+                        instances.get(reference).map(Box::as_ref),
                         Some(instance::LiveInstance {
                             phase: instance::Phase::Open,
                             ..
@@ -1763,7 +1768,7 @@ impl<'plan> Execution<'plan> {
                 .mailboxes
                 .next_runnable_key(after.as_ref(), |_, reference| {
                     matches!(
-                        self.instances.get(reference),
+                        self.instances.get(reference).map(Box::as_ref),
                         Some(instance::LiveInstance {
                             phase: instance::Phase::Open,
                             ..
@@ -2925,7 +2930,7 @@ impl<'plan> Execution<'plan> {
                 .mailboxes
                 .next_runnable_key(after.as_ref(), |_, reference| {
                     matches!(
-                        self.instances.get(reference),
+                        self.instances.get(reference).map(Box::as_ref),
                         Some(instance::LiveInstance {
                             phase: instance::Phase::Open,
                             ..
@@ -3002,7 +3007,7 @@ impl<'plan> Execution<'plan> {
                 .mailboxes
                 .peek_next_where(|_, reference| {
                     matches!(
-                        self.instances.get(reference),
+                        self.instances.get(reference).map(Box::as_ref),
                         Some(instance::LiveInstance {
                             phase: instance::Phase::Open,
                             ..
@@ -3023,7 +3028,7 @@ impl<'plan> Execution<'plan> {
                 .mailboxes
                 .next_runnable_key(after.as_ref(), |_, reference| {
                     matches!(
-                        self.instances.get(reference),
+                        self.instances.get(reference).map(Box::as_ref),
                         Some(instance::LiveInstance {
                             phase: instance::Phase::Open,
                             ..
@@ -3779,7 +3784,7 @@ impl<'plan> Execution<'plan> {
             let owner = waiting.candidate.owner;
             self.instances.insert(
                 reference.clone(),
-                instance::LiveInstance {
+                Box::new(instance::LiveInstance {
                     owner,
                     parent: waiting.candidate.parent.clone(),
                     segments: waiting.candidate.frames,
@@ -3789,7 +3794,7 @@ impl<'plan> Execution<'plan> {
                     last_activity: waiting.last_activity.clone(),
                     residual: Vec::new(),
                     phase: instance::Phase::Open,
-                },
+                }),
             );
             self.lifecycle.push_back(LifecycleWork {
                 owner,
@@ -3812,10 +3817,10 @@ impl<'plan> Execution<'plan> {
         let SettledEntry { event, trigger } = self
             .settled
             .get(index)
-            .cloned()
             .unwrap_or_else(|| unreachable!("guarded by the caller"));
+        let call_id = event.call_id;
         let slot = self.slot_of(&event.connector_path);
-        let Some(request) = self.pending.get(&event.call_id).cloned() else {
+        let Some(request) = self.pending.get(&event.call_id) else {
             return Err(ExecutionFault::MissingPending(event.call_id));
         };
         let executor = TransactionPreparer::at(
@@ -3844,7 +3849,7 @@ impl<'plan> Execution<'plan> {
                 slot,
                 &request.instance,
                 &request.delivery,
-                &trigger,
+                trigger,
                 &event.completion,
             )
             .map_err(ExecutionFault::Fault)?;
@@ -3865,7 +3870,11 @@ impl<'plan> Execution<'plan> {
                         ..Default::default()
                     }));
             }
-            retry_manager::hold_emissions(&outcome.record)
+            retry_manager::hold_emissions(if self.observed.is_some() {
+                Cow::Owned(outcome.record.emissions.clone())
+            } else {
+                Cow::Borrowed(&[])
+            })
         } else {
             self.prepare_call_completion(
                 slot,
@@ -3882,25 +3891,26 @@ impl<'plan> Execution<'plan> {
         };
         self.retain_emission_routes(&mut outcome.record, &prepared)?;
         let has_loop_context = outcome.record.loop_protocol().is_some();
+        let instance = request.instance.clone();
         journal
             .commit(outcome.record)
             .map_err(ExecutionFault::Journal)?;
-        if let Some((fold, _)) = retry {
-            self.retry_manager = Some(fold);
+        if let Some((operation, _)) = retry {
+            self.install_retry_operation(operation);
         }
         if has_loop_context {
             self.refresh_loop_manager(journal)?;
         }
         self.settled.remove(index);
-        self.pending.remove(&event.call_id);
+        self.pending.remove(&call_id);
         let instance_still_open = self
             .pending
             .values()
-            .any(|pending| pending.slot == slot && pending.instance == request.instance);
+            .any(|pending| pending.slot == slot && pending.instance == instance);
         if !instance_still_open {
-            self.scheduler.mailboxes.release(slot, &request.instance);
+            self.scheduler.mailboxes.release(slot, &instance);
         }
-        self.route_emissions(slot, &request.instance, prepared);
+        self.route_emissions(slot, &instance, prepared);
         self.progress_closures();
         Ok(())
     }
@@ -5162,7 +5172,19 @@ impl<'plan> Execution<'plan> {
         slot: NodeIndex,
         source_instance: &instance::Generation,
         record: &crate::runtime::TransactionRecord,
-    ) -> Result<PreparedEmissions, ExecutionFault> {
+    ) -> Result<PreparedEmissions<'static>, ExecutionFault> {
+        Ok(self
+            .prepare_emission_routes(journal, slot, source_instance, record)?
+            .into_owned())
+    }
+
+    fn prepare_emission_routes<'a>(
+        &self,
+        journal: &dyn InstanceAdmissions,
+        slot: NodeIndex,
+        source_instance: &instance::Generation,
+        record: &'a crate::runtime::TransactionRecord,
+    ) -> Result<PreparedEmissions<'a>, ExecutionFault> {
         let mut prepared = Vec::with_capacity(record.emissions.len());
         let mut commands = Vec::new();
         // One producer transaction is one admission linearization point. If
@@ -5192,18 +5214,15 @@ impl<'plan> Execution<'plan> {
                 Some(source_instance),
                 &emission.envelope,
             )?);
-            prepared.push(PreparedEmission {
-                emission: emission.clone(),
-                routes: self.prepare_routes(
-                    journal,
-                    &from,
-                    Some(source_instance),
-                    &emission.envelope,
-                    &mut candidates,
-                )?,
-            });
+            prepared.push(self.prepare_routes(
+                journal,
+                &from,
+                Some(source_instance),
+                &emission.envelope,
+                &mut candidates,
+            )?);
         }
-        self.check_room_for_routes(prepared.iter().map(|emission| emission.routes.as_slice()))?;
+        self.check_room_for_routes(prepared.iter().map(Vec::as_slice))?;
         crate::sort::by_key(&mut commands, |command| command.id);
         self.check_instance_command_room(journal, &commands)?;
         Ok(PreparedEmissions {
@@ -5213,7 +5232,8 @@ impl<'plan> Execution<'plan> {
             } else {
                 Vec::new()
             },
-            emissions: prepared,
+            emissions: Cow::Borrowed(&record.emissions),
+            routes: prepared,
             candidates,
         })
     }
@@ -5239,7 +5259,6 @@ impl<'plan> Execution<'plan> {
                 false,
             );
         }
-        let mut prepared = Vec::new();
         let selected_value = self
             .plan
             .has_case_routes(from)
@@ -5250,7 +5269,7 @@ impl<'plan> Execution<'plan> {
             crate::runtime::crossing_pins_hold(self.plan, from, value)
                 .map_err(|violation| ExecutionFault::Fault(violation.into_fault()))?;
         }
-        for edge in self
+        let selected = self
             .plan
             .edges
             .iter()
@@ -5259,9 +5278,11 @@ impl<'plan> Execution<'plan> {
                 selected_value
                     .as_ref()
                     .is_none_or(|value| self.plan.edge_is_selected(edge, value))
-            })
-            .cloned()
-        {
+            });
+        // PreparedEdge carries the entire admission bundle. A singleton route
+        // must not pay for spare bundles for the lifetime of the transaction.
+        let mut prepared = Vec::with_capacity(selected.clone().count());
+        for edge in selected.cloned() {
             let target = match edge
                 .to
                 .as_ref()
@@ -5483,14 +5504,15 @@ impl<'plan> Execution<'plan> {
 
     /// Every route decision sealed atomically with an emitting transaction.
     /// Repeated emissions on one edge remain distinct by id.
-    fn routed_deliveries(&self, prepared: &PreparedEmissions) -> Vec<RoutedDelivery> {
+    fn routed_deliveries(&self, prepared: &PreparedEmissions<'_>) -> Vec<RoutedDelivery> {
         prepared
             .emissions
             .iter()
-            .flat_map(|emission| {
-                emission.routes.iter().filter_map(|route| {
+            .zip(&prepared.routes)
+            .flat_map(|(emission, routes)| {
+                routes.iter().filter_map(|route| {
                     route.target.as_ref().map(|target| RoutedDelivery {
-                        delivery: emission.emission.envelope.meta().sys().id(),
+                        delivery: emission.envelope.meta().sys().id(),
                         edge: self.prepared_edge_text(route),
                         target: target.reference.clone(),
                     })
@@ -6207,16 +6229,17 @@ impl<'plan> Execution<'plan> {
         &mut self,
         slot: NodeIndex,
         source_instance: &instance::Generation,
-        prepared: PreparedEmissions,
+        prepared: PreparedEmissions<'_>,
     ) {
         let PreparedEmissions {
             emissions,
+            routes,
             candidates,
             contexts,
             commands,
         } = prepared;
         self.enqueue_instance_commands(commands);
-        for PreparedEmission { emission, routes } in emissions {
+        for (emission, routes) in emissions.iter().zip(routes) {
             // The emission itself is observable at its source port —
             // `expect relay.out` watches departures, not arrivals.
             if let Some(views) = &mut self.observed {
@@ -6384,7 +6407,7 @@ impl<'plan> Execution<'plan> {
                     let is_closing = matches!(phase, instance::Phase::Closing { .. });
                     self.instances.insert(
                         reference.clone(),
-                        instance::LiveInstance {
+                        Box::new(instance::LiveInstance {
                             owner: candidate.owner,
                             parent: candidate.parent.clone(),
                             segments: candidate.frames.clone(),
@@ -6394,7 +6417,7 @@ impl<'plan> Execution<'plan> {
                             last_activity: envelope.clone(),
                             residual: Vec::new(),
                             phase,
-                        },
+                        }),
                     );
                     if is_closing {
                         self.closing.insert(reference.clone());

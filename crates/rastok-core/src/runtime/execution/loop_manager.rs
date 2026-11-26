@@ -787,7 +787,9 @@ impl Execution<'_> {
             Some(slot) => {
                 self.validate_and_prepare_emissions(&&*journal, slot, &current.instance, &record)?
             }
-            None => self.prepare_graph_emissions(&&*journal, owner, &current.instance, &record)?,
+            None => self
+                .prepare_graph_emissions(&&*journal, owner, &current.instance, &record)?
+                .into_owned(),
         };
         self.retain_emission_routes(&mut record, &prepared)?;
         journal.commit(record).map_err(ExecutionFault::Journal)?;

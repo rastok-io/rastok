@@ -660,17 +660,17 @@ impl Execution<'_> {
     pub(super) fn graph_emission_contexts(
         &self,
         record: &crate::journal::TransactionRecord,
-        emissions: &[PreparedEmission],
+        routes: &[Vec<PreparedEdge>],
     ) -> Vec<protocol::RoutedContext> {
         let Some(packet) = record.loop_protocol() else {
             return Vec::new();
         };
         let mut contexts = Vec::new();
-        for emission in emissions {
+        for (emission, routes) in record.emissions.iter().zip(routes) {
             contexts.extend(self.graph_route_contexts(
                 &packet.context,
-                &emission.routes,
-                emission.emission.envelope.meta().sys().id(),
+                routes,
+                emission.envelope.meta().sys().id(),
             ));
         }
         crate::sort::by_key(&mut contexts, |route| route.delivery);
@@ -927,15 +927,15 @@ impl Execution<'_> {
         }
     }
 
-    pub(super) fn prepare_graph_emissions(
+    pub(super) fn prepare_graph_emissions<'a>(
         &self,
         journal: &dyn InstanceAdmissions,
         owner: node::NodeIndex,
         instance: &instance::Generation,
-        record: &crate::journal::TransactionRecord,
-    ) -> Result<PreparedEmissions, ExecutionFault> {
+        record: &'a crate::journal::TransactionRecord,
+    ) -> Result<PreparedEmissions<'a>, ExecutionFault> {
         let mut candidates = BTreeMap::new();
-        let mut emissions = Vec::new();
+        let mut routes = Vec::with_capacity(record.emissions.len());
         let mut commands = Vec::new();
         for emission in &record.emissions {
             let source = Endpoint {
@@ -948,25 +948,23 @@ impl Execution<'_> {
                 Some(instance),
                 &emission.envelope,
             )?);
-            emissions.push(PreparedEmission {
-                emission: emission.clone(),
-                routes: self.prepare_graph_routes(
-                    journal,
-                    &source,
-                    Some(instance),
-                    &emission.envelope,
-                    &mut candidates,
-                    true,
-                )?,
-            });
+            routes.push(self.prepare_graph_routes(
+                journal,
+                &source,
+                Some(instance),
+                &emission.envelope,
+                &mut candidates,
+                true,
+            )?);
         }
-        self.check_room_for_routes(emissions.iter().map(|emission| emission.routes.as_slice()))?;
+        self.check_room_for_routes(routes.iter().map(Vec::as_slice))?;
         crate::sort::by_key(&mut commands, |command| command.id);
         self.check_instance_command_room(journal, &commands)?;
         Ok(PreparedEmissions {
             commands,
-            contexts: self.graph_emission_contexts(record, &emissions),
-            emissions,
+            contexts: self.graph_emission_contexts(record, &routes),
+            emissions: Cow::Borrowed(&record.emissions),
+            routes,
             candidates,
         })
     }
@@ -975,28 +973,28 @@ impl Execution<'_> {
         &mut self,
         owner: node::NodeIndex,
         instance: &instance::Generation,
-        prepared: PreparedEmissions,
+        prepared: PreparedEmissions<'_>,
     ) {
         self.enqueue_instance_commands(prepared.commands);
-        for emission in prepared.emissions {
+        for (emission, routes) in prepared.emissions.iter().zip(prepared.routes) {
             if self.plan.nodes[owner.index()].path.is_root() {
                 self.outputs.push(BoundaryOutput {
-                    port: emission.emission.port.clone(),
-                    envelope: emission.emission.envelope.clone(),
+                    port: emission.port.clone(),
+                    envelope: emission.envelope.clone(),
                 });
             }
             if let Some(views) = &mut self.observed {
                 views.push(EnvelopeView {
                     node: (!self.plan.nodes[owner.index()].path.is_root())
                         .then(|| self.plan.nodes[owner.index()].path.clone()),
-                    port: emission.emission.port.clone(),
-                    envelope: emission.emission.envelope.clone(),
+                    port: emission.port.clone(),
+                    envelope: emission.envelope.clone(),
                 });
             }
             self.route_prepared(
-                emission.routes,
+                routes,
                 &prepared.candidates,
-                &emission.emission.envelope,
+                &emission.envelope,
                 Some(instance),
             );
         }

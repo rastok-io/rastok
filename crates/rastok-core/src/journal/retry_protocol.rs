@@ -22,6 +22,7 @@ mod carriers;
 pub(crate) mod encoding;
 pub(crate) use carriers::validate_transaction;
 mod retry_view;
+pub(crate) use retry_view::PreparedOperation;
 pub use retry_view::{Error, Opening, Operation, Phase, RetryView, Settlement};
 
 #[cfg(test)]

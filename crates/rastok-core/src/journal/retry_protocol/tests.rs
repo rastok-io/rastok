@@ -442,6 +442,35 @@ fn refuses_unchanged(fold: &mut RetryView, packet: &RetryRecord, expected: Error
 }
 
 #[test]
+fn installing_one_prepared_operation_preserves_the_other_generation() {
+    let first = Fixture::new(3);
+    let mut other = Fixture::new(3);
+    other.instance = instance::Generation::new(first.instance.address().clone(), 1);
+    other.operation = operation_ref(&other.instance, &other.entry, other.opening);
+    let now = crate::time::LogicalTime::ZERO;
+    let mut fold = first.start();
+    let next = fold
+        .prepare(
+            &manager(vec![other.opened(), other.admitted(1, None)]),
+            Some(&other.authority()),
+            now,
+        )
+        .unwrap();
+    assert!(fold.operation(other.operation).is_none());
+    let intent = first.intent(&fold);
+    fold.open_call(first.attempt(1), &intent).unwrap();
+    fold.install(next);
+    assert_eq!(
+        fold.operation(first.operation).unwrap().phase,
+        Phase::CallOpen
+    );
+    assert_eq!(
+        fold.operation(other.operation).unwrap().phase,
+        Phase::Admitted
+    );
+}
+
+#[test]
 fn exact_delivery_and_generation_separate_operations_with_identical_requests() {
     let f = Fixture::new(3);
     assert_ne!(

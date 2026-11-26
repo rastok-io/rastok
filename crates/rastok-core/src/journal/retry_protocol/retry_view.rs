@@ -8,6 +8,7 @@ use crate::connector::exchange::CallOpen;
 use crate::instance;
 
 use crate::journal::{DeadlineKind, Emission, deadline::Deadlines, ids};
+use alloc::boxed::Box;
 use alloc::collections::BTreeSet;
 use core::fmt;
 
@@ -190,20 +191,29 @@ impl Operation {
 /// a second authority. No Driver or clock is consulted.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RetryView {
-    operations: BTreeMap<OperationId, Operation>,
+    operations: BTreeMap<OperationId, Box<Operation>>,
     closing: BTreeSet<instance::Generation>,
+}
+
+/// Every legal packet concerns exactly one operation. Keep only that candidate
+/// apart from the committed fold until the whole packet and its carrier pass.
+pub(crate) struct PreparedOperation {
+    id: OperationId,
+    state: Box<Operation>,
 }
 
 impl RetryView {
     /// Inspect one exact operation.
     #[must_use]
     pub fn operation(&self, reference: OperationId) -> Option<&Operation> {
-        self.operations.get(&reference)
+        self.operations.get(&reference).map(Box::as_ref)
     }
 
     /// Retained operations in canonical identity order.
     pub fn operations(&self) -> impl Iterator<Item = (&OperationId, &Operation)> {
-        self.operations.iter()
+        self.operations
+            .iter()
+            .map(|(id, state)| (id, state.as_ref()))
     }
 
     /// Observe an already-retained exact-generation Closing fact. Ancestor
@@ -230,31 +240,48 @@ impl RetryView {
         opening: Option<&Opening<'_>>,
         at: crate::time::LogicalTime,
     ) -> Result<(), Error> {
-        let mut next = self.clone();
-        next.apply_inner(packet, opening, at)?;
-        *self = next;
+        let next = self.prepare(packet, opening, at)?;
+        self.install(next);
         Ok(())
     }
 
-    fn apply_inner(
-        &mut self,
+    pub(crate) fn install(&mut self, update: PreparedOperation) {
+        self.operations.insert(update.id, update.state);
+    }
+
+    pub(crate) fn prepare(
+        &self,
         packet: &RetryRecord,
         opening: Option<&Opening<'_>>,
         at: crate::time::LogicalTime,
-    ) -> Result<(), Error> {
-        match (packet.context, packet.facts.as_slice()) {
+    ) -> Result<PreparedOperation, Error> {
+        let id = packet.facts.first().ok_or(Error::RecordShape)?.operation();
+        let current = || {
+            self.operations
+                .get(&id)
+                .cloned()
+                .ok_or(Error::UnknownOperation)
+        };
+        let state = match (packet.context, packet.facts.as_slice()) {
             (None, [fact @ Fact::Opened { .. }]) => {
-                self.open(fact, opening.ok_or(Error::OriginalBinding)?, at)
+                self.open(fact, opening.ok_or(Error::OriginalBinding)?, at)?
             }
             (None, [fact @ Fact::Opened { .. }, admit @ Fact::Admitted { .. }])
                 if fact.operation() == admit.operation() =>
             {
-                self.open(fact, opening.ok_or(Error::OriginalBinding)?, at)?;
-                self.admit(admit, at)
+                let mut state = self.open(fact, opening.ok_or(Error::OriginalBinding)?, at)?;
+                Self::admit(&mut state, admit, at, &self.closing)?;
+                state
             }
-            (None, [fact @ Fact::Admitted { .. }]) => self.admit(fact, at),
+            (None, [fact @ Fact::Admitted { .. }]) => {
+                let mut state = current()?;
+                Self::admit(&mut state, fact, at, &self.closing)?;
+                state
+            }
             (Some(context), [Fact::Held(batch)]) if context == batch.attempt => {
-                self.produce(batch, true)
+                let mut state = current()?;
+                Self::produce(&mut state, batch, true)?;
+                state
             }
             (
                 Some(context),
@@ -266,23 +293,24 @@ impl RetryView {
                     },
                 ],
             ) if context == batch.attempt && context == *attempt => {
-                self.produce(batch, false)?;
-                self.close(*attempt, CloseReason::Final)
+                let mut state = current()?;
+                Self::produce(&mut state, batch, false)?;
+                Self::close(&mut state, *attempt, CloseReason::Final, &self.closing)?;
+                state
             }
             (None, [Fact::Consumed(batch), Fact::Advanced { from, to, call }])
                 if batch.attempt == *from && batch.call == *call =>
             {
-                self.consume(batch)?;
-                let state = self.state_mut(*from)?;
+                let mut state = current()?;
+                Self::consume(&mut state, batch)?;
                 if from.ordinal.checked_add(1) != Some(*to) || *to > state.policy.attempts {
                     return Err(Error::Transition);
                 }
-                let instance = state.instance.clone();
-                if self.closing.contains(&instance) {
+                if self.closing.contains(&state.instance) {
                     return Err(Error::Transition);
                 }
-                self.state_mut(*from)?.phase = Phase::AwaitingAdmission;
-                Ok(())
+                state.phase = Phase::AwaitingAdmission;
+                state
             }
             (
                 None,
@@ -294,8 +322,10 @@ impl RetryView {
                     },
                 ],
             ) if batch.attempt == *attempt => {
-                self.consume(batch)?;
-                self.close(*attempt, CloseReason::Stopped)
+                let mut state = current()?;
+                Self::consume(&mut state, batch)?;
+                Self::close(&mut state, *attempt, CloseReason::Stopped, &self.closing)?;
+                state
             }
             (
                 None,
@@ -305,17 +335,22 @@ impl RetryView {
                         reason: CloseReason::Stopped,
                     },
                 ],
-            ) => self.close(*attempt, CloseReason::Stopped),
-            _ => Err(Error::RecordShape),
-        }
+            ) => {
+                let mut state = current()?;
+                Self::close(&mut state, *attempt, CloseReason::Stopped, &self.closing)?;
+                state
+            }
+            _ => return Err(Error::RecordShape),
+        };
+        Ok(PreparedOperation { id, state })
     }
 
     fn open(
-        &mut self,
+        &self,
         fact: &Fact,
         authority: &Opening<'_>,
         at: crate::time::LogicalTime,
-    ) -> Result<(), Error> {
+    ) -> Result<Box<Operation>, Error> {
         let Fact::Opened {
             operation,
             opening,
@@ -344,48 +379,45 @@ impl RetryView {
         {
             return Err(Error::OriginalBinding);
         }
-        self.operations.insert(
-            *operation,
-            Operation {
-                instance: authority.instance.clone(),
-                plan: *plan,
-                contract: contract.clone(),
-                entry: entry.clone(),
-                pin: pin.clone(),
-                original: authority.envelope.clone(),
-                opening: *opening,
-                ordinal: 0,
-                envelope: authority.envelope.clone(),
-                delivery: *opening,
-                phase: Phase::Initial,
-                call: None,
-                closed_at: None,
-                due_at: None,
-                pending: None,
-                closed: None,
-                admitted_at: None,
-                call_opened_at: None,
-                policy: authority.policy.clone(),
-                terminal: None,
-                parent: None,
-                withhold: false,
-            },
-        );
-        Ok(())
+        Ok(Box::new(Operation {
+            instance: authority.instance.clone(),
+            plan: *plan,
+            contract: contract.clone(),
+            entry: entry.clone(),
+            pin: pin.clone(),
+            original: authority.envelope.clone(),
+            opening: *opening,
+            ordinal: 0,
+            envelope: authority.envelope.clone(),
+            delivery: *opening,
+            phase: Phase::Initial,
+            call: None,
+            closed_at: None,
+            due_at: None,
+            pending: None,
+            closed: None,
+            admitted_at: None,
+            call_opened_at: None,
+            policy: authority.policy.clone(),
+            terminal: None,
+            parent: None,
+            withhold: false,
+        }))
     }
 
-    fn state_mut(&mut self, attempt: AttemptId) -> Result<&mut Operation, Error> {
-        let state = self
-            .operations
-            .get_mut(&attempt.operation)
-            .ok_or(Error::UnknownOperation)?;
+    fn check_attempt(state: &Operation, attempt: AttemptId) -> Result<(), Error> {
         if state.ordinal != attempt.ordinal || state.phase == Phase::Closed {
             return Err(Error::Transition);
         }
-        Ok(state)
+        Ok(())
     }
 
-    fn admit(&mut self, fact: &Fact, at: crate::time::LogicalTime) -> Result<(), Error> {
+    fn admit(
+        state: &mut Operation,
+        fact: &Fact,
+        at: crate::time::LogicalTime,
+        closing: &BTreeSet<instance::Generation>,
+    ) -> Result<(), Error> {
         let Fact::Admitted {
             attempt,
             envelope,
@@ -394,11 +426,7 @@ impl RetryView {
         else {
             return Err(Error::RecordShape);
         };
-        let state = self
-            .operations
-            .get_mut(&attempt.operation)
-            .ok_or(Error::UnknownOperation)?;
-        if self.closing.contains(&state.instance)
+        if closing.contains(&state.instance)
             || state.ordinal.checked_add(1) != Some(attempt.ordinal)
             || attempt.ordinal > state.policy.attempts
         {
@@ -460,7 +488,11 @@ impl RetryView {
     /// # Errors
     /// Unadmitted/repeated Call, wrong owner/cursor, or changed pinned material.
     pub fn open_call(&mut self, attempt: AttemptId, intent: &CallOpen) -> Result<(), Error> {
-        let state = self.state_mut(attempt)?;
+        let state = self
+            .operations
+            .get_mut(&attempt.operation)
+            .ok_or(Error::UnknownOperation)?;
+        Self::check_attempt(state, attempt)?;
         if state.phase != Phase::Admitted {
             return Err(Error::Transition);
         }
@@ -493,8 +525,7 @@ impl RetryView {
     /// # Errors
     /// Nonwinning/mismatched Call, unknown terminal, or inconsistent time/deadline.
     pub fn settle(&mut self, attempt: AttemptId, settlement: &Settlement<'_>) -> Result<(), Error> {
-        let mut next = self.clone();
-        let state = next
+        let state = self
             .operations
             .get_mut(&attempt.operation)
             .ok_or(Error::UnknownOperation)?;
@@ -522,7 +553,7 @@ impl RetryView {
             return Err(Error::Timing);
         }
         let withhold = state.policy.repeats(attempt.ordinal, settlement.case)
-            && !next.closing.contains(&state.instance);
+            && !self.closing.contains(&state.instance);
         let due = withhold
             .then(|| {
                 state
@@ -555,12 +586,11 @@ impl RetryView {
         state.closed_at = Some(settlement.closed_at);
         state.due_at = due;
         state.terminal = Some(String::from(settlement.case));
-        *self = next;
         Ok(())
     }
 
-    fn produce(&mut self, batch: &Batch, held: bool) -> Result<(), Error> {
-        let state = self.state_mut(batch.attempt)?;
+    fn produce(state: &mut Operation, batch: &Batch, held: bool) -> Result<(), Error> {
+        Self::check_attempt(state, batch.attempt)?;
         if state.phase != Phase::Settled || state.call != Some(batch.call) || state.withhold != held
         {
             return Err(Error::Transition);
@@ -584,8 +614,8 @@ impl RetryView {
         Ok(())
     }
 
-    fn consume(&mut self, batch: &Batch) -> Result<(), Error> {
-        let state = self.state_mut(batch.attempt)?;
+    fn consume(state: &mut Operation, batch: &Batch) -> Result<(), Error> {
+        Self::check_attempt(state, batch.attempt)?;
         if state.phase != Phase::Held || state.pending.as_ref() != Some(batch) {
             return Err(Error::Batch);
         }
@@ -593,11 +623,12 @@ impl RetryView {
         Ok(())
     }
 
-    fn close(&mut self, attempt: AttemptId, reason: CloseReason) -> Result<(), Error> {
-        let state = self
-            .operations
-            .get_mut(&attempt.operation)
-            .ok_or(Error::UnknownOperation)?;
+    fn close(
+        state: &mut Operation,
+        attempt: AttemptId,
+        reason: CloseReason,
+        closing: &BTreeSet<instance::Generation>,
+    ) -> Result<(), Error> {
         if state.ordinal != attempt.ordinal || state.pending.is_some() {
             return Err(Error::Transition);
         }
@@ -605,7 +636,7 @@ impl RetryView {
             CloseReason::Final
                 if state.phase == Phase::Settled && !state.withhold && state.parent.is_some() => {}
             CloseReason::Stopped
-                if self.closing.contains(&state.instance)
+                if closing.contains(&state.instance)
                     && matches!(
                         state.phase,
                         Phase::Initial | Phase::AwaitingAdmission | Phase::Held

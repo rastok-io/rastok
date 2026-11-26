@@ -284,8 +284,8 @@ impl Execution<'_> {
                 "a Call transaction contradicts its retained Loop verdict",
             ));
         }
-        if let Some((fold, _)) = retry {
-            self.retry_manager = Some(fold);
+        if let Some((operation, _)) = retry {
+            self.install_retry_operation(operation);
         }
         self.settled.remove(settled);
         self.pending.remove(&call);
