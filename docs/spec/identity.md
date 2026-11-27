@@ -1,13 +1,13 @@
 # Identity and canonical form
 
-> **Format 1, diagnostic recording 1.**
+> **Format 2, diagnostic recording 1.**
+> Function code 8 is `string(x)`. See the [package inventory](../architecture/language-0.2-identity.md#gate-3-rendering-and-the-package-version).
 > The [time-carrier inventory](../architecture/time-carriers-identity.md)
 > records the relative logical timeline, immutable civil origin and wide
 > timestamp carriers, with witness regeneration approved on 24 October.
 > There is no reader for the preceding format.
 > Only this format is readable. The registry is now extend-only: no
 > renumbering or reuse of an allocated key, tag or domain.
-> Changing the public version label to 1 remains a pre-publication TODO.
 
 File extensions identify artifacts, not format versions: `.rkg` source,
 `.rkp` plan package, `.rkc` causal reference trace, and `.rkr` diagnostic

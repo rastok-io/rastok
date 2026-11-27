@@ -54,7 +54,7 @@ pub const MAGIC: [u8; 4] = *b"RKPB";
 /// explicit Extensions and dispositions, and exact `std/` Contracts. The
 /// compact registry and ccbor values have one reading; every other package
 /// version refuses before its body can be interpreted.
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 /// The checksum domain — fixed-width framing, so the covered fields
 /// cannot slide into one another.
@@ -875,6 +875,7 @@ fn expr_tree(expr: &expr::Expr) -> Cbor {
                 expr::Function::Decimal => 4,
                 expr::Function::MediaType => 6,
                 expr::Function::Has => 7,
+                expr::Function::String => 8,
             }),
             Cbor::Array(args.iter().map(expr_tree).collect()),
         ]),
@@ -2178,6 +2179,7 @@ fn expr_from(tree: &Cbor) -> Result<expr::Expr, DecodeError> {
                 5 => expr::Function::Asset,
                 6 => expr::Function::MediaType,
                 7 => expr::Function::Has,
+                8 => expr::Function::String,
                 _ => return Err(err("function")),
             },
             args: args.iter().map(expr_from).collect::<Result<Vec<_>, _>>()?,

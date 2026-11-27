@@ -910,7 +910,7 @@ fn write_string(text: &str, out: &mut String) {
 /// domain check is defensive: every constructor holds a travelling
 /// decimal to [`decimal_in_domain`], so an out-of-domain scale here
 /// is a refusal, never a runaway allocation.
-fn write_decimal(unscaled: i128, scale: i32, out: &mut String) -> Result<(), JsonError> {
+pub(crate) fn write_decimal(unscaled: i128, scale: i32, out: &mut String) -> Result<(), JsonError> {
     if !decimal_in_domain(unscaled, scale) {
         return Err(JsonError {
             offset: 0,

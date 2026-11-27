@@ -105,3 +105,44 @@ not extend its lifetime.
 
 All other scenario reference files and all reference plan packages are
 byte-identical to the gate 1 tree.
+
+## Gate 3: rendering and the package version
+
+`string(x)` is function 8, following `has` (7). Codes 1 through 7, all
+expression tags, existing key reads, and all six Contract ids stay as before.
+The two source-rename witnesses still have semantic hashes
+`af777f37a5b2e37c93bcbe68bf9e2f97afe86bb012f14612b99338e0c767d953` and
+`74a24f9a72863deb60b009b164e177eb5cf77dd8e59d495f3c3db0eb290ab5fb`.
+
+Relative to gate 2, none of the published examples uses the new function.
+Their semantic hashes also survive the correction to duration parsing.
+The exception is a program whose plan seals a previously misread duration:
+its reduced nanoseconds change, and so does its semantic hash. No timestamp
+or duration tag changes. Each component is exact in every unit; a fractional
+nanosecond refuses instead of being truncated. Every representable duration
+round-trips: `duration(string(d)) == d`.
+
+| Duration witness | Gate 2 semantic hash | Gate 3 semantic hash |
+|---|---|---|
+| Three constants, `4.1s`, `4.1ms` and `1m4.1s`, compared with their integral spellings | `126063d4b13be7b1815e05a887053cf83e44b1b73a2a59943c6ef2f5ed1526a0` | `8e765640ee32e0688ea018b552c26aaf6401503d428d5bb66a0c7551936eaaf2` |
+| The constant `9223372036.854775806s`, checked against the sum of its exact seconds and nanoseconds | `0ab5fc37047dc694b8a9638589b1b2658b89d415670650fb8b77cd64eaf6681d` | `b92644e508448a52ba4594a0e7b1b6f30043ab7e1c4562cc016fa73e849c7e3a` |
+
+Both witnesses compiled on gate 2 but failed their equality scenarios;
+both now pass. A duration parsed from runtime input changes its value when
+the old reader was wrong, not the hash of the unchanged expression.
+
+For each package witness the independent reader recovers the original
+semantic hash and the body compares byte for byte. The package version,
+which is covered by its checksum, goes from 1 to 2. These are the stored
+checksums in field 4, not hashes of the hex fixture files:
+
+| Package | Body bytes | Format 1 checksum | Format 2 checksum |
+|---|---:|---|---|
+| Echo (test and binary spike) | 934 | `55cf2436f9ca2ea1e04f267400bddd2fa77a2233affa237848ba54d619c75ef0` | `f3b6db0e4a5234d7c5db47d9c2e1c7947219dd8b7d9e01ad93488aa16b2d6a90` |
+| Gauge | 230 | `f0d9ec598d9d3623678f896603430bef8cbab3ed76a0091a0604f8584b55b4a3` | `a14d1fda4e89081bdd9065b798cc74ed6615b8a7c6b6fef3c615048055f7da09` |
+| JSONL | 979 | `e86adb758f6f55b53ff889001ed2e043c1627f86fc989cf2018cf587d31094c5` | `ed5aff48c86234e4a159dfbd6d76abdb033f813161506e2ecb1008f3ae7996bd` |
+
+No reference trace is re-blessed. A recording's version-1 header already
+represents its package as an opaque byte string; no field or record grammar
+changes. Old recordings are not silently compatible: a version-1 embedded
+package is refused by the plan reader, not by the recording header.

@@ -1425,8 +1425,9 @@ COMMENT    ::= "//" .* EOL  |  "/*" any* "*/"
 // Durations and timestamps have NO dedicated tokens : they are ordinary Rastok expressions
 // values — `duration("2h")`, `duration("2h30m")`,
 // `timestamp("2026-01-05T00:00:00Z")` — in any scalar position. The duration string
-// follows the retained CEL/Go-compatible format (ns/us/ms/s/m/h, compound, fractional — `min`/`d`/`w`
-// are not accepted). Rate strings stay opaque Connector-attribute values
+// accepts ns/us/ms/s/m/h, including compound and fractional quantities.
+// Each component must be an exact number of nanoseconds; `min`, `d` and `w`
+// are not accepted. Rate strings stay opaque Connector-attribute values
 // ("10/s per …").
 // There is no `${…}` INTERP atom. Boot-time resolution reserves the exact root
 // forms `env("NAME")` / `secret("path")`. M1.8 A4 admits them only for the
@@ -1816,7 +1817,7 @@ expr_continuation ::= expr                                             // the re
 expr              ::= /* a Rastok expression (homegrown parser+checker+eval).
                        CEL-compatible subset : literals, member/index access, operators, ternary,
                        exists/all/map/filter/has/size macros,
-                       duration()/timestamp()/media_type(),
+                       duration()/timestamp()/media_type()/string(),
                        optional_types (`.?` / `.orValue()`), declared join aggregates.
                        Macro iteration over a MAP is in SORTED-KEY order (an
                        evaluator guarantee — golden-trace stability).

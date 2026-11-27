@@ -5,6 +5,28 @@
 > evidence. Companion to [`errata.md`](errata.md) (defects found);
 > git history carries the full context of each entry.
 
+## D-2026-11-27-3: Render a scalar with `string(x)`; keep `as` a checked assertion
+
+Use a pure function, in any expression phase, to turn an admitted value
+into a string. The [rendering table](expressions.md#14-rendering-a-value-as-text)
+defines the domain, the spelling of each type, the three round trips and
+the UTC year limit. A binary32 uses its own precision, not the precision
+of the binary64 carrier. At a negative decimal scale an exponent retains
+the distinction between `decimal("1e20")` and a scale-zero integer of the
+same magnitude; canonical JSON still writes both without an exponent.
+A declared decimal recovers its type at the declaration: for `Price`,
+`(decimal(string(x)) as Price) == x`. The untyped constructor still reads
+`"42"` as an integer. To preserve `duration(string(d)) == d` even at the
+signed bounds, every duration component is read in exact nanoseconds.
+Silently truncating fractions smaller than a nanosecond is rejected.
+
+The call adds function code 8 without renumbering any other code. CEL
+provides the function name and common scalar behavior; Rastok includes
+exact decimals and enum symbols, gives unsigned integers no suffix, and
+does not turn arbitrary bytes into text. Rejected: `text()`, `42 as string`,
+implicit concatenation with a number, and an extra formatting argument.
+Narrowing must not silently turn a value of the wrong type into a string.
+
 ## D-2026-11-27-2: Read the owner's selected key at each instance site
 
 `instance.key` denotes this owner's resolved key, including its fields

@@ -1,13 +1,15 @@
 # The plan package — the transportable, verifiable ExecutionPlan
 
-> **Current package format 1, diagnostic recording 1** (public reset of 3 November 2026; the body tables below are unchanged from the former format 24).
+> **Current package format 2, diagnostic recording 1.** Function code 8
+> renders a scalar as text. No previous code or key changes meaning.
 > The [time-carrier inventory](time-carriers-identity.md) records the approved
 > witness movement and qualification.
 > Civil timestamp values use wide seconds/fraction pairs; the Node-table
 > representation and field allocation are unchanged. The run origin belongs
 > to the journal header, not the static package.
 > There is no compatibility reader or converter. The registry remains
-> extend-only; changing the public version label remains a pre-publication task.
+> extend-only. Recordings embed the complete, independently versioned package
+> as a byte string. Their framing, journal rows and causal projection do not change.
 
 The package transports a validated plan, not compiler internals or Driver state.
 One Node table retains the lexical Graph tree, instance policies and Extensions.
@@ -42,7 +44,7 @@ module carries it.
 package := magic "RKPB"                      4 raw bytes, sniffable
            ("Rastok Plan Binary" — the pinned meaning of the magic)
         ┌ canonical CBOR map ─────────────────────────────────┐
-        │ 1 : format_version   uint      (24)                 │
+        │ 1 : format_version   uint      (2)                  │
         │ 2 : semantic_hash    bytes(32) (the plan's identity)│
         │ 3 : body             bytes     (embedded, see below)│
         │ 4 : checksum         bytes(32) (see recipe below)   │
@@ -146,7 +148,7 @@ effective claim. A3 follows the canonical operation graph and requires that
 claim to equal its independent derivation exactly. It never rewrites the raw
 row or recovers meaning from payload strings.
 
-## Body tables (format 1, formerly 24)
+## Body tables (format 2)
 
 The body is one canonical CBOR value encoding the `ExecutionPlan`.
 Compound values use fixed-shape arrays with a leading numeric
@@ -433,7 +435,7 @@ expr       := [1, tagged_value]                   — literal
             | [5, expr, expr, expr]               — ternary
             | [6, expr, expr]                     — index
             | [7, fn (uint), [expr*]]             — call    (1 duration · 2 timestamp · 3 size · 4 decimal ·
-                                                  //   5 asset · 6 media_type · 7 has; asset is a decoder-recognized pre-binding
+                                                  //   5 asset · 6 media_type · 7 has · 8 string; asset is a decoder-recognized pre-binding
                                                   //   form that validation refuses)
             | [8, [expr*]]                        — list literal
             | [9, [[key (text), expr]*]]          — map literal (already construction-sorted)

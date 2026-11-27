@@ -29,7 +29,7 @@
 
 **Status of this document**
 
-> **Format-1 (2026-11-05), diagnostic recording 1.**
+> **Format-2 (2026-11-27), diagnostic recording 1.**
 > The Node/Executor/Extension model, host-terminal Loop, exact-instance closure,
 > native outbound Call Retry and typed measurement retention are executable.
 > The [C4 qualification](docs/architecture/retry-c4-qualification.md) records
@@ -2832,7 +2832,7 @@ ledgers are evidence for Rastok; future design sections are not.
 ## 10. Status
 
 Rastok is experimental, not production-ready. The current format is
-**package 1 / diagnostic recording 1**, with one Node table and Graph-owned wiring.
+**package 2 / diagnostic recording 1**, with one Node table and Graph-owned wiring.
 The approved witness movement and qualification are recorded in the [time-carrier inventory](docs/architecture/time-carriers-identity.md).
 Process job/service modes share the Contract `std/process@1`;
 File and the four HTTP/WebSocket Contracts are also at `@1`. These version registers

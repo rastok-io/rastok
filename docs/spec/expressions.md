@@ -34,7 +34,7 @@ The admitted CEL-compatible core includes literals, paths,
 member/index access, arithmetic, comparisons, short-circuit logic,
 ternary expressions, lists, maps and the existing bounded functions.
 Rastok-owned extensions include exact `decimal(...)`, canonical
-`media_type(...)`, checked `as`,
+`media_type(...)`, the rendering domain of `string(...)`, checked `as`,
 type/case tests through `is`, structs, tagged unions and the
 Arrow-anchored logical types.
 
@@ -91,6 +91,7 @@ the oracle detects accidental drift only in this named common subset.
 | `//` comments and ordinary string escapes | compatible subset, with Rastok's line boundary made explicit | lexer and recovery tests |
 | `/* ... */` comments | Rastok extension | shared `trivia` recognizer |
 | `decimal(...)`, `media_type(...)`, `is`, `as`, named types and union cases | Rastok extensions | `DataType`, `Value`, typed narrowing tests |
+| `string(x)` | CEL's name; Rastok's domain and spellings | D-2026-11-27-3 |
 | `has(object.member)` | explicit final-member presence on a typed object | D-2026-09-14-3; no implicit optional access |
 | optional access, other macros/comprehensions and `in` | not admitted in this build | named compile-time refusals |
 | `variant`, structs, enums and structural/tagged unions | Rastok payload semantics, not CEL types | [`types.md`](types.md) |
@@ -159,6 +160,39 @@ The evaluator reads the receiver once and tests membership. This also permits
 pure `val` constants without eagerly evaluating the missing final member.
 Policy taint from the receiver follows the boolean result, including control
 flow; no sensitive-presence side channel is exempted from redaction.
+
+### 1.4 Rendering a value as text
+
+`string(x)` is pure in every expression phase. The argument's checked type
+determines the spelling; it is not a debug printer or a JSON serializer.
+
+| Argument | Result |
+|---|---|
+| `string`, `media_type` | The string itself |
+| `bool` | `true` or `false` |
+| Signed or unsigned integer | Base ten, with a minus sign only for a negative value; no suffix or leading zeros |
+| `number`, `decimal(p,s)` | At nonnegative scale the canonical JSON decimal, including trailing fractional zeros (`2.50`). At negative scale the coefficient followed by `e` and the positive exponent (`1e20`), preserving the carried scale |
+| UTC `timestamp` | RFC 3339 with `Z`: `2026-01-05T08:30:00.25Z` |
+| `duration` | Signed seconds followed by `s`: `60.001s` |
+| `enum` | The declared symbol, with its case preserved |
+| `float`, `double` | The shortest decimal spelling that reads back at the declared width, without exponent or chosen precision; `NaN`, `inf`, `-inf` for nonfinite values |
+
+Timestamps and durations omit a zero fraction and drop only trailing
+fractional zeros. For every duration, `duration(string(d)) == d`.
+`duration` reads each component in `ns`, `us`, `ms`, `s`, `m` or `h`
+as an exact number of nanoseconds before adding the components. For example,
+`4.1ms` is exactly `4100us`, and `1m4.1s` is exactly `64100ms`. A
+component with a nonzero fraction of a nanosecond refuses at check for
+a constant and faults at evaluation for a runtime string. It never rounds.
+
+For a number produced by `decimal`, `decimal(string(n)) == n`. For a
+declared decimal type such as `type Price = decimal(5,0)`, the law is
+`(decimal(string(x)) as Price) == x`: the type belongs to the declaration,
+not to the string. A price of 42 renders as `"42"`; `decimal("42")`
+alone reads an integer. For renderable UTC instants, `timestamp(string(t)) == t`.
+A UTC year outside 0001 through 9999 faults at evaluation.
+An optional or `variant` must be narrowed first. Other types,
+including composites, refuse at check; `as` and `+` do not convert to text.
 
 ## 2. A tagged frontend is not an expression keyword
 
