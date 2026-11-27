@@ -115,18 +115,82 @@ fn scenario(source: &str, expected: Option<(&str, &str)>) {
 
 #[test]
 fn a_join_holds_candidates_but_can_retain_nothing_after_it_fires() {
-    scenario(JOIN, Some(("decide", "(request, decision)")));
+    scenario(JOIN, None);
+    scenario(
+        &silent_at_stop(JOIN),
+        Some(("decide", "(request, decision)")),
+    );
     let stopped = JOIN.replace("approved = decision.data.approved }", "approved = decision.data.approved }\n      stop")
         .replace("advance duration(\"47h\")\n    expect app.ended == nothing\n    advance duration(\"2h\")", "");
     scenario(&stopped, None);
+    scenario(&silent_at_stop(&stopped), None);
 }
 
 #[test]
 fn the_optional_birth_state_selects_the_absent_case() {
-    scenario(NOTE, Some(("dossier", "note")));
+    scenario(NOTE, None);
+    scenario(&silent_at_stop(NOTE), Some(("dossier", "note")));
     let stopped = NOTE.replace("_ => stray = { id = data.id }", "_ => { stray = { id = data.id }; stop }")
         .replace("expect app.ended == nothing\n    advance duration(\"47h\")\n    expect app.ended == nothing\n    advance duration(\"2h\")", "");
     scenario(&stopped, None);
+    scenario(&silent_at_stop(&stopped), None);
+}
+
+fn silent_at_stop(source: &str) -> String {
+    source
+        .replace(
+            "on stop { ended = \"closed\" }",
+            "on stop { ended = nothing }",
+        )
+        .replace(
+            "expect app.ended == \"closed\"",
+            "expect app.ended == nothing",
+        )
+}
+
+#[test]
+fn a_stateless_session_can_wait_for_silence_to_emit_its_key() {
+    let source = r#"
+graph app : App {
+  input in: string; output ended: string
+  operator session {
+    input in: string; output ended: string
+    instance = { key = data }
+    lifetime = { kind = idle; max = duration("5m") }
+    on in { nothing }
+    on stop { ended = instance.key }
+  }
+  in -> session.in; session.ended -> ended
+}
+lab sessions { scenario closes_after_silence {
+  app.in = "account-1"
+  advance duration("4m59s")
+  expect app.ended == nothing
+  advance duration("1s")
+  expect app.ended == "account-1"
+} }"#;
+    scenario(source, None);
+}
+
+#[test]
+fn only_a_possible_delivery_at_close_exempts_the_owner() {
+    let source = NOTE.replace("on stop { ended = \"closed\" }", "on stop STOP_BODY");
+    for (body, expected) in [
+        ("{ ended = nothing }", 1),
+        ("{ (ended, stray) = (nothing, nothing) }", 1),
+        ("{ (ended, stray) = (instance.key, nothing) }", 0),
+        ("match { false => ended = instance.key\n _ => nothing }", 1),
+        (
+            "match { dossier is Open => ended = instance.key\n _ => nothing }",
+            0,
+        ),
+    ] {
+        assert_eq!(
+            warnings(&source.replace("STOP_BODY", body)).len(),
+            expected,
+            "{body}"
+        );
+    }
 }
 
 #[test]
@@ -181,7 +245,7 @@ fn a_consuming_filter_on_the_message_can_reject_at_birth() {
 }
 
 #[test]
-fn start_writes_or_stop_exempt_the_owner_but_on_stop_does_not() {
+fn a_start_write_or_stop_exempts_the_owner_but_a_write_at_close_does_not() {
     for clause in ["on start { n = 0 }", "on start { stop }"] {
         assert!(
             warnings(&operator(
@@ -233,7 +297,7 @@ fn only_the_first_reachable_leaf_in_source_order_is_reported() {
 
 #[test]
 fn different_triggers_on_the_same_owner_are_checked_separately() {
-    let source = NOTE.replace("on open { dossier = data }", "on open { nothing }");
+    let source = silent_at_stop(NOTE).replace("on open { dossier = data }", "on open { nothing }");
     let ws = warnings(&source);
     assert_eq!(ws.len(), 2);
     for (warning, trigger) in ws.iter().zip(["open", "note"]) {
@@ -243,7 +307,7 @@ fn different_triggers_on_the_same_owner_are_checked_separately() {
 
 #[test]
 fn an_invalid_sibling_does_not_hide_a_valid_owners_warning() {
-    let src = NOTE.replace(
+    let src = silent_at_stop(NOTE).replace(
         "operator dossier {",
         "operator invalid { input in: Open\n instance = { key = data.id }\n on in { nothing } }\n  open -> invalid.in\n  operator dossier {",
     );
@@ -264,7 +328,7 @@ fn an_invalid_sibling_does_not_hide_a_valid_owners_warning() {
 #[test]
 fn a_join_guard_does_not_create_a_consumed_rejection_leaf() {
     for (predicate, expected) in [("false", 0), ("true", 1), ("decision.data.approved", 1)] {
-        let source = JOIN.replace(
+        let source = silent_at_stop(JOIN).replace(
             "within duration(\"48h\") {",
             &format!("within duration(\"48h\") where {predicate} {{"),
         );

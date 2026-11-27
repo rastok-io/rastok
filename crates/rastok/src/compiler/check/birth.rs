@@ -8,7 +8,7 @@ use crate::compiler::{hir, syntax};
 use crate::diagnostics::{Bag, Diagnostic, Phase, Span};
 use crate::expr;
 use crate::node::{HandlerActivation, Lifecycle};
-use crate::plan::{Dispatch, DispatchStep};
+use crate::plan::{Dispatch, DispatchStep, EmitValue};
 use crate::value::Value;
 
 pub(super) fn check(node: &hir::Node, decl: &syntax::OperatorDecl, bag: &mut Bag) {
@@ -27,16 +27,37 @@ pub(super) fn check(node: &hir::Node, decl: &syntax::OperatorDecl, bag: &mut Bag
                 _ => None,
             }))
     };
-    if handlers().any(|(handler, source)| {
-        matches!(
-            handler.activation,
-            HandlerActivation::Lifecycle(Lifecycle::Start)
-        ) && source
-            .dispatch
-            .as_ref()
-            .is_some_and(|s| first_leaf(&handler.dispatch, s, s.span(), &birth, true).is_some())
-    }) {
-        return;
+    for (handler, source) in handlers() {
+        let Some(written) = &source.dispatch else {
+            continue;
+        };
+        let exempt = match handler.activation {
+            HandlerActivation::Lifecycle(Lifecycle::Start) => first_leaf(
+                &handler.dispatch,
+                written,
+                written.span(),
+                &birth,
+                writes_or_stops,
+            ),
+            // The key alone can make closure observable. By then the cells
+            // need not hold their initial values.
+            HandlerActivation::Lifecycle(Lifecycle::Stop) => first_leaf(
+                &handler.dispatch,
+                written,
+                written.span(),
+                &BTreeMap::new(),
+                |steps| {
+                    steps
+                        .iter()
+                        .flat_map(DispatchStep::emissions)
+                        .any(|(_, value)| !matches!(value, EmitValue::Nothing))
+                },
+            ),
+            _ => continue,
+        };
+        if exempt.is_some() {
+            return;
+        }
     }
     for (handler, source) in handlers() {
         let Some(written) = &source.dispatch else {
@@ -79,9 +100,11 @@ pub(super) fn check(node: &hir::Node, decl: &syntax::OperatorDecl, bag: &mut Bag
         } else {
             None
         };
-        if let Some(span) =
-            rejected.or_else(|| first_leaf(dispatch, written, written.span(), &birth, false))
-        {
+        if let Some(span) = rejected.or_else(|| {
+            first_leaf(dispatch, written, written.span(), &birth, |steps| {
+                !writes_or_stops(steps)
+            })
+        }) {
             let owner = &node.path;
             let message = if join {
                 format!("`{owner}` can keep an instance that retains nothing after `on {trigger}`")
@@ -113,24 +136,27 @@ fn birth_value(tree: &expr::Tree, birth: &BTreeMap<String, Value>) -> Option<Val
     expr::const_eval(tree, birth).ok()
 }
 
+fn writes_or_stops(steps: &[DispatchStep]) -> bool {
+    steps
+        .iter()
+        .any(|step| matches!(step, DispatchStep::SetVar { .. } | DispatchStep::Stop))
+}
+
 fn first_leaf(
     typed: &Dispatch,
     source: &syntax::Dispatch,
     span: Span,
     birth: &BTreeMap<String, Value>,
-    writes_or_stops: bool,
+    accepts: fn(&[DispatchStep]) -> bool,
 ) -> Option<Span> {
     if let Dispatch::Linear(steps) = typed {
-        let writes_or_stops_here = steps
-            .iter()
-            .any(|step| matches!(step, DispatchStep::SetVar { .. } | DispatchStep::Stop));
-        return (writes_or_stops_here == writes_or_stops).then_some(span);
+        return accepts(steps).then_some(span);
     }
     let syntax::Dispatch::Match { arms: written, .. } = source else {
         return None;
     };
     let descend = |branch: &Dispatch, arm: &syntax::MatchArm| {
-        first_leaf(branch, &arm.dispatch, arm.span, birth, writes_or_stops)
+        first_leaf(branch, &arm.dispatch, arm.span, birth, accepts)
     };
     match typed {
         Dispatch::OpenMatch { arms, fallback, .. } => {
