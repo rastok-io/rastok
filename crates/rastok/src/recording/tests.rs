@@ -105,6 +105,42 @@ fn incomplete_corrupt_and_wrong_version_files_refuse() {
 }
 
 #[test]
+fn recording_one_delegates_the_embedded_package_version_to_the_plan_reader() {
+    let compiled = compile("graph app : App { input in: int; output out: int; in -> out }");
+    let recording = Recording::capture(
+        &compiled,
+        &MemJournal::new(GraphVersion(1)),
+        crate::time::LogicalTime::ZERO,
+    )
+    .unwrap();
+    let bytes = recording.encode().unwrap();
+    Recording::decode(&bytes).unwrap();
+    let mut rest = bytes.strip_prefix(MAGIC).unwrap();
+    let mut header = read_frame(&mut rest, &mut [0; 32]).unwrap();
+    let Cbor::Array(items) = &mut header else {
+        panic!("recording header")
+    };
+    assert_eq!(items[0], Cbor::Uint(1));
+    let Cbor::Bytes(package) = &mut items[1] else {
+        panic!("packaged bytes")
+    };
+    let (mut envelope, _) =
+        canonical_cbor::decode(package.strip_prefix(&plan::MAGIC).unwrap()).unwrap();
+    let Cbor::Map(fields) = &mut envelope else {
+        panic!("package header")
+    };
+    assert_eq!(fields.insert(1, Cbor::Uint(1)), Some(Cbor::Uint(2)));
+    *package = plan::MAGIC.to_vec();
+    package.extend(canonical_cbor::encode(&envelope));
+    let mut old = MAGIC.to_vec();
+    old.extend(frame(&header, &mut [0; 32]).unwrap());
+    assert!(matches!(
+        Recording::decode(&old),
+        Err(Error::Plan(plan::DecodeError::UnsupportedVersion(1)))
+    ));
+}
+
+#[test]
 fn a_recording_is_not_allowed_to_promote_personal_memory_to_disk() {
     let compilation = compile(
         "graph g : App { input in: string @personal ; output out: string @personal ; in -> out }",

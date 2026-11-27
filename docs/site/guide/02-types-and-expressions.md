@@ -109,10 +109,9 @@ unchanged bytes. The alternative emits a boolean and never sends bytes to
 the writer. `size` on bytes counts bytes. The example's UTF-8 scenario
 therefore counts three bytes for `é` followed by a newline, not two characters.
 
-A port can carry a timestamp, duration or null alone: `out = duration("5s")`
-prints `5s` on a single-output App. A typed [HttpClient JSON
-response](../reference/connectors/http-client.md) decodes declared UTC timestamps
-at the boundary.
+Ports can carry timestamps, durations or null alone. `string(duration("5s"))`
+returns `"5s"`; `"id-" + string(42)` returns `"id-42"`. A typed
+[HttpClient response](../reference/connectors/http-client.md) decodes UTC timestamps.
 
 ## Understand the expression boundary
 

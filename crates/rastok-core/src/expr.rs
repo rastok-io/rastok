@@ -19,6 +19,7 @@
 use alloc::boxed::Box;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::{String, ToString};
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 use alloc::{format, vec};
 use core::fmt;
@@ -476,6 +477,9 @@ fn keyed_map_eq_by(
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Signature {
     names: BTreeMap<String, DataType>,
+    // Only the source checker supplies reduced lexical values. Independent
+    // plan validation needs the types, not a copy of the host's environment.
+    constants: Option<Arc<BTreeMap<String, EvalValue>>>,
     types: BTreeMap<String, NarrowType>,
     /// Positive path tests retain their conversion as well as their result
     /// type. `names` keeps the operand type for independent validation.
@@ -501,10 +505,25 @@ impl Signature {
     #[must_use]
     pub fn with(mut self, name: impl Into<String>, ty: DataType) -> Self {
         let name = name.into();
+        if let Some(constants) = &mut self.constants
+            && constants.contains_key(&name)
+        {
+            Arc::make_mut(constants).remove(&name);
+        }
         self.narrowed.remove(&name);
         self.selected_cases.remove(&name);
         self.names.insert(name, ty);
         self
+    }
+
+    /// Declares an immutable value already reduced by the source checker.
+    /// Its spelling in the expression tree is not substituted here.
+    #[must_use]
+    pub fn with_constant(self, name: String, ty: DataType, value: &Value) -> Self {
+        let mut signature = self.with(name.clone(), ty);
+        Arc::make_mut(signature.constants.get_or_insert_with(Arc::default))
+            .insert(name, EvalValue::from(value.clone()));
+        signature
     }
 
     /// Declares one exact metadata projection root. Its leaves are verified
@@ -1044,6 +1063,8 @@ pub enum Function {
     /// Final-member presence. The parser lowers `has(object.member)` to
     /// `[object, literal-member-name]`, never a potentially failing read.
     Has,
+    /// `string(x)`: canonical scalar rendering, never an implicit cast.
+    String,
 }
 
 impl fmt::Display for Function {
@@ -1056,6 +1077,7 @@ impl fmt::Display for Function {
             Self::Decimal => "decimal",
             Self::MediaType => "media_type",
             Self::Has => "has",
+            Self::String => "string",
         })
     }
 }
@@ -1134,7 +1156,17 @@ fn compile_contextual(
     let ty = check(&root, signature, Some(text)).map_err(|diagnostic| vec![diagnostic])?;
     resolve_narrowed_reads(&mut root, signature);
     // Resolved conversions also spend the transported expression budget.
-    let depth = structural_depth(&root);
+    let mut durations = Vec::new();
+    let depth = measure_depth(&root, |node| {
+        if let Expr::Call {
+            function: Function::Duration,
+            args,
+        } = node
+            && let [arg] = args.as_slice()
+        {
+            durations.push(arg);
+        }
+    });
     if depth > MAX_EXPRESSION_DEPTH {
         dismantle(root);
         return Err(vec![Diagnostic {
@@ -1142,6 +1174,18 @@ fn compile_contextual(
             message: String::from(
                 "the resolved expression exceeds the expression depth budget; compiler-added conversions count",
             ),
+            range: 0..text.len(),
+        }]);
+    }
+    // Inspect constants only after resolving conversions (notably float
+    // width in string(x)) and bounding the tree before evaluation.
+    if durations
+        .into_iter()
+        .any(|arg| has_subnanosecond_component(arg, signature))
+    {
+        return Err(vec![Diagnostic {
+            kind: DiagnosticKind::General,
+            message: String::from(DurationError::Subnanosecond.message()),
             range: 0..text.len(),
         }]);
     }
@@ -1404,6 +1448,25 @@ fn resolve_narrowed_reads(expr: &mut Expr, signature: &Signature) {
         } => {
             if let Some(base) = args.first_mut() {
                 resolve_projection_base(base, signature);
+            }
+        }
+        Expr::Call {
+            function: Function::String,
+            args,
+        } => {
+            if let [arg] = args.as_mut_slice() {
+                resolve_narrowed_reads(arg, signature);
+                // Both float widths travel in a double carrier. Keep the single
+                // width as an ordinary typed operand in the transported tree.
+                if check(arg, signature, None) == Ok(DataType::FLOAT) && !single_width(arg) {
+                    let inner = core::mem::replace(arg, Expr::Literal(Value::Null));
+                    *arg = Expr::As {
+                        expr: Box::new(inner),
+                        target: Box::new(NarrowTarget::Type(Box::new(NarrowType::new(
+                            DataType::FLOAT,
+                        )))),
+                    };
+                }
             }
         }
         Expr::Call { args, .. } | Expr::List(args) => {
@@ -2373,28 +2436,18 @@ impl<'a> ExprParser<'_, 'a> {
             return Ok(Expr::Path(vec![String::from(word)]));
         }
         self.pos += 1;
+        let function = Self::registered_call(word, range.clone())?;
+        let args = self.call_arguments()?;
+        Self::finish_call(function, args, range)
+    }
+
+    // Keep frames on the recursive argument path small. Function lookup and
+    // selector lowering do not need to stay on the stack while an argument parses.
+    fn registered_call(word: &str, range: Range<usize>) -> Result<Option<Function>, Diagnostic> {
         if word == "now" {
-            let mut args = Vec::new();
-            while self.peek() != Some(&Tok::RParen) {
-                args.push(self.ternary()?);
-                if !self.eat(&Tok::Comma) {
-                    break;
-                }
-            }
-            self.expect(&Tok::RParen, "`)`")?;
-            if !args.is_empty() {
-                return Err(Diagnostic {
-                    kind: DiagnosticKind::General,
-                    message: String::from("`now()` takes no arguments"),
-                    range,
-                });
-            }
-            // Context functions are bindings, not evaluator opcodes. This
-            // keeps the plan form unchanged and makes the host's explicit
-            // signature the sole authority for where logical time exists.
-            return Ok(Expr::Path(vec![String::from("now")]));
+            return Ok(None);
         }
-        let function = match word {
+        Ok(Some(match word {
             "asset" => Function::Asset,
             "duration" => Function::Duration,
             "timestamp" => Function::Timestamp,
@@ -2402,6 +2455,7 @@ impl<'a> ExprParser<'_, 'a> {
             "decimal" => Function::Decimal,
             "media_type" => Function::MediaType,
             "has" => Function::Has,
+            "string" => Function::String,
             "env" => {
                 return Err(Diagnostic {
                     kind: DiagnosticKind::General,
@@ -2434,7 +2488,10 @@ impl<'a> ExprParser<'_, 'a> {
                     range,
                 });
             }
-        };
+        }))
+    }
+
+    fn call_arguments(&mut self) -> Result<Vec<Expr>, Diagnostic> {
         let mut args = Vec::new();
         while self.peek() != Some(&Tok::RParen) {
             args.push(self.ternary()?);
@@ -2443,6 +2500,26 @@ impl<'a> ExprParser<'_, 'a> {
             }
         }
         self.expect(&Tok::RParen, "`)`")?;
+        Ok(args)
+    }
+
+    fn finish_call(
+        function: Option<Function>,
+        mut args: Vec<Expr>,
+        range: Range<usize>,
+    ) -> Result<Expr, Diagnostic> {
+        let Some(function) = function else {
+            if !args.is_empty() {
+                return Err(Diagnostic {
+                    kind: DiagnosticKind::General,
+                    message: String::from("`now()` takes no arguments"),
+                    range,
+                });
+            }
+            // Context functions are bindings: the host signature remains the
+            // authority for where time exists, without an evaluator opcode.
+            return Ok(Expr::Path(vec![String::from("now")]));
+        };
         if function == Function::Has {
             let [Expr::Path(path)] = args.as_slice() else {
                 return Err(Diagnostic {
@@ -2477,10 +2554,15 @@ impl<'a> ExprParser<'_, 'a> {
 /// passes. Containment inside literal values and types has separate bounds.
 #[must_use]
 pub fn structural_depth(root: &Expr) -> usize {
+    measure_depth(root, |_| {})
+}
+
+fn measure_depth<'a>(root: &'a Expr, mut visit: impl FnMut(&'a Expr)) -> usize {
     let mut max = 0;
     let mut stack = vec![(root, 1usize)];
     while let Some((expr, depth)) = stack.pop() {
         max = max.max(depth);
+        visit(expr);
         match expr {
             Expr::Literal(_) | Expr::Path(_) | Expr::Asset(_) => {}
             Expr::Unary { expr, .. } | Expr::Is { expr, .. } | Expr::As { expr, .. } => {
@@ -2637,76 +2719,7 @@ fn check(expr: &Expr, signature: &Signature, text: Option<&str>) -> Result<DataT
         Expr::Literal(value) => Ok(literal_type(value)),
         // Compiler-constructed only — expression source never spells one.
         Expr::Asset(_) => Ok(DataType::BYTES),
-        Expr::Path(segments) => {
-            let dotted = segments.join(".");
-            let mut resolved = None;
-            for length in (1..=segments.len()).rev() {
-                let prefix = segments[..length].join(".");
-                if let Some(ty) = signature.get(&prefix) {
-                    resolved = Some((ty.clone(), length));
-                    break;
-                }
-            }
-            let Some((mut current, consumed)) = resolved else {
-                if matches!(segments.as_slice(), [owner, key, ..] if owner == "instance" && key == "key")
-                {
-                    return Err(Diagnostic {
-                        kind: DiagnosticKind::MissingInstanceKey,
-                        message: String::from(
-                            "`instance.key` needs an owner that declares `instance = { key = … }`; a Graph passes its key to descendants through a `val`",
-                        ),
-                        range: whole.clone(),
-                    });
-                }
-                return Err(fail(format!("`{}` is not a visible name", segments[0])));
-            };
-            if consumed < segments.len()
-                && matches!(current, DataType::TaggedUnion(_))
-                && let Some(DataType::TaggedUnion(union)) = signature
-                    .selected_cases
-                    .get(&segments[..consumed].join("."))
-                && let [case] = union.cases()
-            {
-                current = DataType::Struct(case.payload().clone());
-            }
-            for (offset, segment) in segments[consumed..].iter().enumerate() {
-                current = match current {
-                    // Metadata paths are checked against their own sealed
-                    // sys/app/ext grid after expression collection. The
-                    // temporary `meta: variant` binding is not a payload
-                    // escape hatch; ordinary dynamic data must narrow first.
-                    DataType::Variant
-                        if signature.is_metadata_root(&segments[..consumed].join(".")) =>
-                    {
-                        DataType::Variant
-                    }
-                    DataType::Variant => {
-                        return Err(fail(format!(
-                            "`{dotted}` reaches variant; narrow it with `is` or `as` before member access"
-                        )));
-                    }
-                    DataType::Map(map) if map.key() == &DataType::Text => map.value().clone(),
-                    DataType::Struct(structure) => structure
-                        .fields()
-                        .iter()
-                        .find(|field| field.name() == segment)
-                        .map(|field| field.ty().clone())
-                        .ok_or_else(|| {
-                            fail(format!("`{dotted}` has no declared member `{segment}`"))
-                        })?,
-                    ref other => {
-                        return Err(fail(member_access_refusal(
-                            other,
-                            &segments[..consumed + offset],
-                            segment,
-                            &dotted,
-                            signature,
-                        )));
-                    }
-                };
-            }
-            Ok(current)
-        }
+        Expr::Path(segments) => check_path(segments, signature, whole),
         Expr::Unary { op, expr } => {
             let inner = check(expr, signature, text)?;
             if *op == UnaryOp::Neg
@@ -2792,70 +2805,7 @@ fn check(expr: &Expr, signature: &Signature, text: Option<&str>) -> Result<DataT
                 other => Err(fail(format!("`{other}` cannot be indexed"))),
             }
         }
-        Expr::Call { function, args } => match function {
-            Function::Has => {
-                let [receiver, Expr::Literal(Value::Text(_))] = args.as_slice() else {
-                    return Err(fail(String::from(
-                        "`has` requires an object and a literal member name",
-                    )));
-                };
-                match check(receiver, signature, text)? {
-                    DataType::Map(map) if map.key() == &DataType::Text => Ok(DataType::Bool),
-                    DataType::Struct(_) => Ok(DataType::Bool),
-                    _ => Err(fail(String::from(
-                        "`has` requires a resolved object; narrow variant to a text-keyed map or struct first",
-                    ))),
-                }
-            }
-            Function::Asset => {
-                if !(1..=2).contains(&args.len()) {
-                    return Err(Diagnostic {
-                        kind: DiagnosticKind::AssetCall,
-                        message: String::from("`asset` takes a path and an optional content type"),
-                        range: whole.clone(),
-                    });
-                }
-                for arg in args {
-                    if check(arg, signature, text)? != DataType::Text {
-                        return Err(Diagnostic {
-                            kind: DiagnosticKind::AssetCall,
-                            message: String::from("`asset` arguments must be strings"),
-                            range: whole.clone(),
-                        });
-                    }
-                }
-                Ok(DataType::BYTES)
-            }
-            Function::Duration | Function::Timestamp | Function::Decimal | Function::MediaType => {
-                if args.len() != 1 {
-                    return Err(fail(String::from("this function takes one argument")));
-                }
-                let arg = check(&args[0], signature, text)?;
-                if !matches!(arg, DataType::Text | DataType::Variant) {
-                    return Err(fail(String::from("the argument must be a string")));
-                }
-                Ok(match function {
-                    Function::Duration => DataType::DURATION,
-                    Function::Decimal => DataType::Number,
-                    Function::MediaType => DataType::MediaType,
-                    _ => DataType::TIMESTAMP,
-                })
-            }
-            Function::Size => {
-                if args.len() != 1 {
-                    return Err(fail(String::from("`size` takes one argument")));
-                }
-                let arg = check(&args[0], signature, text)?;
-                match arg {
-                    DataType::Text
-                    | DataType::BYTES
-                    | DataType::Array(_)
-                    | DataType::Map(_)
-                    | DataType::Variant => Ok(DataType::INT),
-                    other => Err(fail(format!("`size` does not accept `{other}`"))),
-                }
-            }
-        },
+        Expr::Call { function, args } => check_function(function, args, signature, text),
         Expr::List(items) => {
             let mut element = DataType::Variant;
             for (index, item) in items.iter().enumerate() {
@@ -2954,6 +2904,235 @@ fn check(expr: &Expr, signature: &Signature, text: Option<&str>) -> Result<DataT
             })
         }
     }
+}
+
+fn check_path(
+    segments: &[String],
+    signature: &Signature,
+    range: Range<usize>,
+) -> Result<DataType, Diagnostic> {
+    let fail = |message: String| Diagnostic {
+        kind: DiagnosticKind::General,
+        message,
+        range: range.clone(),
+    };
+
+    let dotted = segments.join(".");
+    let mut resolved = None;
+    for length in (1..=segments.len()).rev() {
+        let prefix = segments[..length].join(".");
+        if let Some(ty) = signature.get(&prefix) {
+            resolved = Some((ty.clone(), length));
+            break;
+        }
+    }
+    let Some((mut current, consumed)) = resolved else {
+        if matches!(segments, [owner, key, ..] if owner == "instance" && key == "key") {
+            return Err(Diagnostic {
+                kind: DiagnosticKind::MissingInstanceKey,
+                message: String::from(
+                    "`instance.key` needs an owner that declares `instance = { key = … }`; a Graph passes its key to descendants through a `val`",
+                ),
+                range: range.clone(),
+            });
+        }
+        return Err(fail(format!("`{}` is not a visible name", segments[0])));
+    };
+    if consumed < segments.len()
+        && matches!(current, DataType::TaggedUnion(_))
+        && let Some(DataType::TaggedUnion(union)) = signature
+            .selected_cases
+            .get(&segments[..consumed].join("."))
+        && let [case] = union.cases()
+    {
+        current = DataType::Struct(case.payload().clone());
+    }
+    for (offset, segment) in segments[consumed..].iter().enumerate() {
+        current = match current {
+            // Metadata paths are checked against their own sealed
+            // sys/app/ext grid after expression collection. The
+            // temporary `meta: variant` binding is not a payload
+            // escape hatch; ordinary dynamic data must narrow first.
+            DataType::Variant if signature.is_metadata_root(&segments[..consumed].join(".")) => {
+                DataType::Variant
+            }
+            DataType::Variant => {
+                return Err(fail(format!(
+                    "`{dotted}` reaches variant; narrow it with `is` or `as` before member access"
+                )));
+            }
+            DataType::Map(map) if map.key() == &DataType::Text => map.value().clone(),
+            DataType::Struct(structure) => structure
+                .fields()
+                .iter()
+                .find(|field| field.name() == segment)
+                .map(|field| field.ty().clone())
+                .ok_or_else(|| fail(format!("`{dotted}` has no declared member `{segment}`")))?,
+            ref other => {
+                return Err(fail(member_access_refusal(
+                    other,
+                    &segments[..consumed + offset],
+                    segment,
+                    &dotted,
+                    signature,
+                )));
+            }
+        };
+    }
+    Ok(current)
+}
+
+fn check_function(
+    function: &Function,
+    args: &[Expr],
+    signature: &Signature,
+    text: Option<&str>,
+) -> Result<DataType, Diagnostic> {
+    let whole = 0..text.map_or(0, str::len);
+    let fail = |message| Diagnostic {
+        kind: DiagnosticKind::General,
+        message,
+        range: whole.clone(),
+    };
+    match function {
+        Function::Has => {
+            let [receiver, Expr::Literal(Value::Text(_))] = args else {
+                return Err(fail(String::from(
+                    "`has` requires an object and a literal member name",
+                )));
+            };
+            match check(receiver, signature, text)? {
+                DataType::Map(map) if map.key() == &DataType::Text => Ok(DataType::Bool),
+                DataType::Struct(_) => Ok(DataType::Bool),
+                _ => Err(fail(String::from(
+                    "`has` requires a resolved object; narrow variant to a text-keyed map or struct first",
+                ))),
+            }
+        }
+        Function::Asset => {
+            if !(1..=2).contains(&args.len()) {
+                return Err(Diagnostic {
+                    kind: DiagnosticKind::AssetCall,
+                    message: String::from("`asset` takes a path and an optional content type"),
+                    range: whole.clone(),
+                });
+            }
+            for arg in args {
+                if check(arg, signature, text)? != DataType::Text {
+                    return Err(Diagnostic {
+                        kind: DiagnosticKind::AssetCall,
+                        message: String::from("`asset` arguments must be strings"),
+                        range: whole.clone(),
+                    });
+                }
+            }
+            Ok(DataType::BYTES)
+        }
+        Function::Duration | Function::Timestamp | Function::Decimal | Function::MediaType => {
+            if args.len() != 1 {
+                return Err(fail(String::from("this function takes one argument")));
+            }
+            let arg = check(&args[0], signature, text)?;
+            if !matches!(arg, DataType::Text | DataType::Variant) {
+                return Err(fail(String::from("the argument must be a string")));
+            }
+            Ok(match function {
+                Function::Duration => DataType::DURATION,
+                Function::Decimal => DataType::Number,
+                Function::MediaType => DataType::MediaType,
+                _ => DataType::TIMESTAMP,
+            })
+        }
+        Function::String => {
+            let [arg] = args else {
+                return Err(fail(String::from("`string` takes one argument")));
+            };
+            let ty = check(arg, signature, text)?;
+            use crate::datatype::{TemporalType, TimeZone};
+            match ty {
+                DataType::FLOAT if text.is_none() && !single_width(arg) => Err(fail(String::from(
+                    "a transported single-width render needs its float operand",
+                ))),
+                DataType::Text
+                | DataType::MediaType
+                | DataType::Bool
+                | DataType::Integer(_)
+                | DataType::Decimal(_)
+                | DataType::Number
+                | DataType::FLOAT
+                | DataType::DOUBLE
+                | DataType::Enum(_)
+                | DataType::Temporal(
+                    TemporalType::Duration(_)
+                    | TemporalType::Timestamp {
+                        zone: TimeZone::Utc,
+                        ..
+                    },
+                ) => Ok(DataType::Text),
+                DataType::Variant => Err(fail(String::from(
+                    "`string()` does not accept variant; narrow it with `is` or `as` first",
+                ))),
+                DataType::StructuralUnion(ref u) if u.branches().contains(&DataType::Null) => {
+                    Err(fail(String::from(
+                        "`string()` does not accept a value that may be absent; test it first",
+                    )))
+                }
+                _ => Err(fail(format!("`string()` does not accept {ty}"))),
+            }
+        }
+        Function::Size => {
+            if args.len() != 1 {
+                return Err(fail(String::from("`size` takes one argument")));
+            }
+            let arg = check(&args[0], signature, text)?;
+            match arg {
+                DataType::Text
+                | DataType::BYTES
+                | DataType::Array(_)
+                | DataType::Map(_)
+                | DataType::Variant => Ok(DataType::INT),
+                other => Err(fail(format!("`size` does not accept `{other}`"))),
+            }
+        }
+    }
+}
+
+fn render_scalar(value: &EvalValue, single: bool) -> Result<EvalValue, Error> {
+    let text = match value {
+        EvalValue::Text(s) | EvalValue::Enum(s) => s.clone(),
+        EvalValue::Bool(b) => b.to_string(),
+        EvalValue::Int(n) => n.to_string(),
+        EvalValue::Uint(n) => n.to_string(),
+        EvalValue::Double(n) if single => (*n as f32).to_string(),
+        EvalValue::Double(n) => n.to_string(),
+        EvalValue::Decimal { unscaled, scale } if *scale < 0 => {
+            format!("{unscaled}e{}", scale.unsigned_abs())
+        }
+        EvalValue::Decimal { unscaled, scale } => {
+            let mut s = String::new();
+            crate::json::write_decimal(*unscaled, *scale, &mut s)
+                .map_err(|err| fault(err.message))?;
+            s
+        }
+        EvalValue::Duration(n) => crate::time::Duration::from_nanoseconds(*n).to_string(),
+        EvalValue::Timestamp(t) => t.to_utc_string().ok_or_else(|| {
+            fault(String::from(
+                "a UTC timestamp outside years 0001 through 9999 has no string spelling",
+            ))
+        })?,
+        other => {
+            return Err(fault(format!(
+                "`string()` does not accept {}",
+                other.kind_name()
+            )));
+        }
+    };
+    Ok(EvalValue::Text(text))
+}
+
+fn single_width(arg: &Expr) -> bool {
+    matches!(arg, Expr::As { target, .. } if matches!(target.as_ref(),
+        NarrowTarget::Type(ty) if ty.ty() == &DataType::FLOAT))
 }
 
 /// Re-derives the result type of an already parsed expression against an
@@ -3347,79 +3526,7 @@ fn eval_expr(expr: &Expr, bindings: &dyn Bindings) -> Result<EvalValue, Error> {
                 ))),
             }
         }
-        Expr::Call { function, args } => {
-            let mut values = Vec::with_capacity(args.len());
-            for arg in args {
-                // A function consumes its argument's structure.
-                values.push(concrete(eval_expr(arg, bindings)?, bindings)?);
-            }
-            match (function, values.as_slice()) {
-                (Function::Has, [EvalValue::Map(map), EvalValue::Text(key)]) => {
-                    Ok(EvalValue::Bool(map.contains_key(key)))
-                }
-                (Function::Has, [EvalValue::Struct(fields), EvalValue::Text(key)]) => {
-                    Ok(EvalValue::Bool(fields.iter().any(|(name, _)| name == key)))
-                }
-                (Function::Has, [EvalValue::KeyedMap(entries), EvalValue::Text(key)]) => {
-                    Ok(EvalValue::Bool(entries.iter().any(
-                        |(name, _)| matches!(name, EvalValue::Text(name) if name == key),
-                    )))
-                }
-                (Function::Asset, _) => Err(fault(String::from(
-                    "an asset call reached evaluation before build-time binding",
-                ))),
-                (Function::Duration, [EvalValue::Text(text)]) => {
-                    parse_duration(text).map(EvalValue::Duration)
-                }
-                (Function::Timestamp, [EvalValue::Text(text)]) => {
-                    parse_timestamp(text).map(EvalValue::Timestamp)
-                }
-                (Function::Decimal, [EvalValue::Text(text)]) => {
-                    match crate::json::parse_declared_number(text) {
-                        Ok(crate::json::DeclaredNumber::Int(value)) => Ok(EvalValue::Int(value)),
-                        Ok(crate::json::DeclaredNumber::Decimal { unscaled, scale }) => {
-                            Ok(EvalValue::Decimal { unscaled, scale })
-                        }
-                        Err(reason) => Err(fault(alloc::format!(
-                            "the text is not an exact decimal: {reason}"
-                        ))),
-                    }
-                }
-                (Function::MediaType, [EvalValue::Text(text)]) => {
-                    crate::datatype::canonical_media_type(text)
-                        .map(EvalValue::Text)
-                        .map_err(|reason| {
-                            fault(alloc::format!(
-                                "the text is not a concrete media type: {reason}"
-                            ))
-                        })
-                }
-                (Function::Size, [EvalValue::Text(text)]) => {
-                    Ok(EvalValue::Int(text.chars().count() as i64))
-                }
-                (Function::Size, [EvalValue::Bytes(bytes)]) => {
-                    Ok(EvalValue::Int(bytes.len() as i64))
-                }
-                (Function::Size, [EvalValue::List(items)]) => {
-                    Ok(EvalValue::Int(items.len() as i64))
-                }
-                (Function::Size, [EvalValue::Map(map)]) => Ok(EvalValue::Int(map.len() as i64)),
-                (Function::Size, [EvalValue::KeyedMap(map)]) => {
-                    Ok(EvalValue::Int(map.len() as i64))
-                }
-                (Function::Size, [EvalValue::Struct(fields)]) => {
-                    Ok(EvalValue::Int(fields.len() as i64))
-                }
-                (function, values) => Err(fault(format!(
-                    "`{function}` does not accept [{}]",
-                    values
-                        .iter()
-                        .map(EvalValue::kind_name)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ))),
-            }
-        }
+        Expr::Call { function, args } => eval_call(function, args, bindings),
         Expr::List(items) => {
             let mut values = Vec::with_capacity(items.len());
             for item in items {
@@ -3555,6 +3662,103 @@ fn eval_binary(
         }
         Add | Sub | Mul | Div | Rem => arithmetic(op, lhs, rhs),
         And | Or => unreachable!("handled above"),
+    }
+}
+
+fn eval_call<'a>(
+    mut function: &'a Function,
+    mut args: &'a [Expr],
+    bindings: &dyn Bindings,
+) -> Result<EvalValue, Error> {
+    // A chain of scalar constructors/renderers has one input and no branches.
+    // Unwind it in evaluation order instead of spending one evaluator frame
+    // per conversion. The ordinary single call allocates no pending frames.
+    let mut pending = Vec::new();
+    while let [
+        Expr::Call {
+            function: inner,
+            args: operands,
+        },
+    ] = args
+    {
+        pending.push((function, args));
+        function = inner;
+        args = operands;
+    }
+    let mut values = Vec::with_capacity(args.len());
+    for arg in args {
+        values.push(concrete(eval_expr(arg, bindings)?, bindings)?);
+    }
+    let mut value = apply_function(function, args, &values)?;
+    for (function, args) in pending.into_iter().rev() {
+        value = apply_function(function, args, &[concrete(value, bindings)?])?;
+    }
+    Ok(value)
+}
+
+fn apply_function(
+    function: &Function,
+    args: &[Expr],
+    values: &[EvalValue],
+) -> Result<EvalValue, Error> {
+    match (function, values) {
+        (Function::String, [value]) => render_scalar(value, single_width(&args[0])),
+        (Function::Has, [EvalValue::Map(map), EvalValue::Text(key)]) => {
+            Ok(EvalValue::Bool(map.contains_key(key)))
+        }
+        (Function::Has, [EvalValue::Struct(fields), EvalValue::Text(key)]) => {
+            Ok(EvalValue::Bool(fields.iter().any(|(name, _)| name == key)))
+        }
+        (Function::Has, [EvalValue::KeyedMap(entries), EvalValue::Text(key)]) => {
+            Ok(EvalValue::Bool(entries.iter().any(
+                |(name, _)| matches!(name, EvalValue::Text(name) if name == key),
+            )))
+        }
+        (Function::Asset, _) => Err(fault(String::from(
+            "an asset call reached evaluation before build-time binding",
+        ))),
+        (Function::Duration, [EvalValue::Text(text)]) => parse_duration(text)
+            .map(EvalValue::Duration)
+            .map_err(|error| fault(String::from(error.message()))),
+        (Function::Timestamp, [EvalValue::Text(text)]) => {
+            parse_timestamp(text).map(EvalValue::Timestamp)
+        }
+        (Function::Decimal, [EvalValue::Text(text)]) => {
+            match crate::json::parse_declared_number(text) {
+                Ok(crate::json::DeclaredNumber::Int(value)) => Ok(EvalValue::Int(value)),
+                Ok(crate::json::DeclaredNumber::Decimal { unscaled, scale }) => {
+                    Ok(EvalValue::Decimal { unscaled, scale })
+                }
+                Err(reason) => Err(fault(alloc::format!(
+                    "the text is not an exact decimal: {reason}"
+                ))),
+            }
+        }
+        (Function::MediaType, [EvalValue::Text(text)]) => {
+            crate::datatype::canonical_media_type(text)
+                .map(EvalValue::Text)
+                .map_err(|reason| {
+                    fault(alloc::format!(
+                        "the text is not a concrete media type: {reason}"
+                    ))
+                })
+        }
+        (Function::Size, [EvalValue::Text(text)]) => {
+            Ok(EvalValue::Int(text.chars().count() as i64))
+        }
+        (Function::Size, [EvalValue::Bytes(bytes)]) => Ok(EvalValue::Int(bytes.len() as i64)),
+        (Function::Size, [EvalValue::List(items)]) => Ok(EvalValue::Int(items.len() as i64)),
+        (Function::Size, [EvalValue::Map(map)]) => Ok(EvalValue::Int(map.len() as i64)),
+        (Function::Size, [EvalValue::KeyedMap(map)]) => Ok(EvalValue::Int(map.len() as i64)),
+        (Function::Size, [EvalValue::Struct(fields)]) => Ok(EvalValue::Int(fields.len() as i64)),
+        (function, values) => Err(fault(format!(
+            "`{function}` does not accept [{}]",
+            values
+                .iter()
+                .map(EvalValue::kind_name)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ))),
     }
 }
 
@@ -3751,47 +3955,91 @@ fn narrowing_fault(reason: NarrowingFailure) -> Error {
 
 // ===== time parsing =====
 
-/// Parses the CEL/Go duration format: `ns`/`us`/`ms`/`s`/`m`/`h`,
-/// compound and fractional segments, optional leading sign. `min`,
-/// `d`, and `w` are not accepted.
-fn parse_duration(text: &str) -> Result<i64, Error> {
-    let bad = || fault(String::from("the text is not a valid duration"));
-    let (negative, rest) = match text.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, text),
-    };
-    if rest.is_empty() {
-        return Err(bad());
+#[derive(Debug, PartialEq, Eq)]
+enum DurationError {
+    Invalid,
+    Subnanosecond,
+}
+
+impl DurationError {
+    fn message(&self) -> &'static str {
+        match self {
+            Self::Invalid => "the text is not a valid duration",
+            Self::Subnanosecond => "each duration component must resolve to whole nanoseconds",
+        }
     }
-    let bytes = rest.as_bytes();
-    let mut pos = 0;
-    let mut total: i64 = 0;
-    while pos < bytes.len() {
-        let start = pos;
-        while pos < bytes.len() && (bytes[pos].is_ascii_digit() || bytes[pos] == b'.') {
-            pos += 1;
-        }
-        let number: f64 = rest[start..pos].parse().map_err(|_| bad())?;
-        let unit_start = pos;
-        while pos < bytes.len() && bytes[pos].is_ascii_alphabetic() {
-            pos += 1;
-        }
-        let scale: i64 = match &rest[unit_start..pos] {
+}
+
+fn has_subnanosecond_component(argument: &Expr, signature: &Signature) -> bool {
+    if let Expr::Literal(Value::Text(text)) = argument {
+        return parse_duration(text) == Err(DurationError::Subnanosecond);
+    }
+    let empty = BTreeMap::new();
+    let constants = signature.constants.as_deref().unwrap_or(&empty);
+    matches!(eval_expr(argument, constants), Ok(EvalValue::Text(text))
+        if parse_duration(&text) == Err(DurationError::Subnanosecond))
+}
+
+/// Reads each decimal component exactly before summing; the leading minus
+/// applies to the entire duration, including the magnitude of `i64::MIN`.
+fn parse_duration(text: &str) -> Result<i64, DurationError> {
+    use DurationError::{Invalid, Subnanosecond};
+    let (negative, mut rest) = text.strip_prefix('-').map_or((false, text), |s| (true, s));
+    if rest.is_empty() {
+        return Err(Invalid);
+    }
+    let mut total = 0u64;
+    while !rest.is_empty() {
+        let end = rest
+            .bytes()
+            .take_while(|b| b.is_ascii_digit() || *b == b'.')
+            .count();
+        let (number, suffix) = rest.split_at(end);
+        let end = suffix.bytes().take_while(u8::is_ascii_alphabetic).count();
+        let (unit, next) = suffix.split_at(end);
+        let scale: u64 = match unit {
             "ns" => 1,
             "us" => 1_000,
             "ms" => 1_000_000,
             "s" => 1_000_000_000,
             "m" => 60_000_000_000,
             "h" => 3_600_000_000_000,
-            _ => return Err(bad()),
+            _ => return Err(Invalid),
         };
-        let nanos = number * scale as f64;
-        if !nanos.is_finite() || nanos > i64::MAX as f64 {
-            return Err(bad());
+        let (whole, fraction) = number.split_once('.').unwrap_or((number, ""));
+        if (whole.is_empty() && fraction.is_empty())
+            || !fraction.bytes().all(|b| b.is_ascii_digit())
+        {
+            return Err(Invalid);
         }
-        total = total.checked_add(nanos as i64).ok_or_else(bad)?;
+        let units = if whole.is_empty() {
+            0
+        } else {
+            whole.parse::<u64>().map_err(|_| Invalid)?
+        };
+        // Multiply from the least significant decimal digit. Each discarded
+        // digit must be zero, and the carry stays smaller than one unit even
+        // for long fractions or units that are not powers of ten (m, h).
+        let mut nanos = 0;
+        for digit in fraction.bytes().rev() {
+            let product = u64::from(digit - b'0') * scale + nanos;
+            if !product.is_multiple_of(10) {
+                return Err(Subnanosecond);
+            }
+            nanos = product / 10;
+        }
+        total = units
+            .checked_mul(scale)
+            .and_then(|n| n.checked_add(nanos))
+            .and_then(|n| total.checked_add(n))
+            .ok_or(Invalid)?;
+        rest = next;
     }
-    Ok(if negative { -total } else { total })
+    if negative && total == i64::MIN.unsigned_abs() {
+        return Ok(i64::MIN);
+    }
+    let signed = i64::try_from(total).map_err(|_| Invalid)?;
+    Ok(if negative { -signed } else { signed })
 }
 
 /// Parses the one civil spelling shared with typed JSON responses.
@@ -3803,6 +4051,163 @@ fn parse_timestamp(text: &str) -> Result<crate::time::Timestamp, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scalar_text_recovers_declared_scales_instants_and_duration_extremes() {
+        let sig = Signature::new();
+        let empty = BTreeMap::new();
+        for (literal, expected) in [
+            ("decimal(\"2.50\")", "2.50"),
+            ("decimal(\"1e20\")", "1e20"),
+            (
+                "decimal(\"100000000000000000000\")",
+                "100000000000000000000",
+            ),
+            ("decimal(\"-0.0001\")", "-0.0001"),
+            (
+                "timestamp(\"0001-01-01T00:00:00Z\")",
+                "0001-01-01T00:00:00Z",
+            ),
+            (
+                "timestamp(\"9999-12-31T23:59:59.999999999Z\")",
+                "9999-12-31T23:59:59.999999999Z",
+            ),
+            ("duration(\"1m1ms\")", "60.001s"),
+        ] {
+            let rendered = compile(&format!("string({literal})"), &sig).unwrap();
+            assert_eq!(
+                eval(&rendered, &empty).unwrap(),
+                EvalValue::Text(expected.into())
+            );
+            let constructor = literal.split_once('(').unwrap().0;
+            let round_trip = compile(
+                &format!("{constructor}(string({literal})) == {literal}"),
+                &sig,
+            )
+            .unwrap();
+            assert_eq!(eval(&round_trip, &empty).unwrap(), EvalValue::Bool(true));
+        }
+        let sig = Signature::new().with("d", DataType::DURATION);
+        let tree = compile("duration(string(d))", &sig).unwrap();
+        for nanos in [i64::MIN, i64::MIN + 1, -1, 0, 1, i64::MAX - 1, i64::MAX] {
+            let bindings = BTreeMap::from([("d".into(), EvalValue::Duration(nanos))]);
+            assert_eq!(eval(&tree, &bindings).unwrap(), EvalValue::Duration(nanos));
+        }
+        let sig = Signature::new().with("t", DataType::TIMESTAMP);
+        let tree = compile("string(t)", &sig).unwrap();
+        let t = crate::time::Timestamp::parse_utc("0000-12-31T23:59:59Z").unwrap();
+        assert!(
+            eval(
+                &tree,
+                &BTreeMap::from([("t".into(), EvalValue::Timestamp(t))])
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn scalar_text_uses_declared_float_width_not_the_carrier() {
+        let single = compile("string(x)", &Signature::new().with("x", DataType::FLOAT)).unwrap();
+        let double = compile("string(x)", &Signature::new().with("x", DataType::DOUBLE)).unwrap();
+        let carrier = f64::from(2.1_f32);
+        let x = BTreeMap::from([("x".into(), EvalValue::Double(carrier))]);
+        assert_eq!(eval(&single, &x).unwrap(), EvalValue::Text("2.1".into()));
+        assert_eq!(
+            eval(&double, &x).unwrap(),
+            EvalValue::Text("2.0999999046325684".into())
+        );
+        for (n, text) in [
+            (f64::NAN, "NaN"),
+            (f64::INFINITY, "inf"),
+            (f64::NEG_INFINITY, "-inf"),
+            (-0.0, "-0"),
+        ] {
+            let x = BTreeMap::from([("x".into(), EvalValue::Double(n))]);
+            assert_eq!(eval(&single, &x).unwrap(), EvalValue::Text(text.into()));
+            assert_eq!(eval(&double, &x).unwrap(), EvalValue::Text(text.into()));
+        }
+    }
+
+    #[test]
+    fn scalar_text_has_no_quotes_integer_suffixes_or_enum_type_prefix() {
+        let status = crate::datatype::EnumType::new(vec![String::from("Cancelled")]).unwrap();
+        for (ty, value, expected) in [
+            (DataType::Text, EvalValue::Text("as is".into()), "as is"),
+            (
+                DataType::MediaType,
+                EvalValue::Text("image/png".into()),
+                "image/png",
+            ),
+            (DataType::Bool, EvalValue::Bool(false), "false"),
+            (
+                DataType::LONG,
+                EvalValue::Int(i64::MIN),
+                "-9223372036854775808",
+            ),
+            (
+                DataType::UINT,
+                EvalValue::Uint(u64::MAX),
+                "18446744073709551615",
+            ),
+            (
+                DataType::Enum(status),
+                EvalValue::Enum("Cancelled".into()),
+                "Cancelled",
+            ),
+        ] {
+            let tree = compile("string(x)", &Signature::new().with("x", ty)).unwrap();
+            assert_eq!(
+                eval(&tree, &BTreeMap::from([("x".into(), value)])).unwrap(),
+                EvalValue::Text(expected.into())
+            );
+        }
+    }
+
+    #[test]
+    fn scalar_text_refuses_unsupported_types_even_in_a_transported_call() {
+        use crate::datatype::{DateUnit, IntervalUnit, TemporalType, TimeUnit, TimeZone};
+        let args = vec![Expr::Path(vec![String::from("x")])];
+        let call = Expr::Call {
+            function: Function::String,
+            args,
+        };
+        for ty in [
+            DataType::Null,
+            DataType::Variant,
+            DataType::BYTES,
+            DataType::Uuid,
+            DataType::Text.optional().unwrap(),
+            DataType::array(DataType::Text),
+            DataType::Temporal(TemporalType::Date(DateUnit::Day)),
+            DataType::Temporal(TemporalType::Time(TimeUnit::Second)),
+            DataType::Temporal(TemporalType::TimestampNtz(TimeUnit::Second)),
+            DataType::Temporal(TemporalType::Interval(IntervalUnit::DayTime)),
+            DataType::Temporal(TemporalType::Timestamp {
+                unit: TimeUnit::Second,
+                zone: TimeZone::named("Europe/Paris").unwrap(),
+            }),
+        ] {
+            let sig = Signature::new().with("x", ty);
+            assert!(compile("string(x)", &sig).is_err());
+            assert_eq!(rederive_type(&call, &sig), None);
+        }
+        // Omitting the width witness would render a genuine float as a double.
+        assert_eq!(
+            rederive_type(&call, &Signature::new().with("x", DataType::FLOAT)),
+            None
+        );
+    }
+
+    #[test]
+    fn scalar_text_nests_within_the_existing_expression_budget() {
+        let sig = Signature::new().with("x", DataType::Text);
+        let count = MAX_EXPRESSION_DEPTH - 1;
+        let source = format!("{}x{}", "string(".repeat(count), ")".repeat(count));
+        let tree = compile(&source, &sig).unwrap();
+        let x = BTreeMap::from([("x".into(), EvalValue::Text("ok".into()))]);
+        assert_eq!(eval(&tree, &x).unwrap(), EvalValue::Text("ok".into()));
+        assert!(compile(&format!("string({source})"), &sig).is_err());
+    }
 
     #[test]
     fn lazy_structural_reads_agree_with_state_and_preserve_union_carriers() {
@@ -5797,6 +6202,49 @@ mod tests {
             let actual = eval(&compile_ok("has(data.usage)", &signature), &bindings).unwrap();
             assert_eq!(actual, EvalValue::Bool(expected));
             assert_eq!(actual, oracle_value(oracle));
+        }
+    }
+
+    #[test]
+    fn duration_components_keep_exact_nanoseconds_in_every_unit() {
+        for (left, right) in [
+            ("4.1s", "4100ms"),
+            ("4.1ms", "4100us"),
+            ("1m4.1s", "64100ms"),
+            ("-1h2.5m4.1ms", "-3750004100000ns"),
+            ("0.001us", "1.00000000000000000000ns"),
+            (".00000000005m", "3ns"),
+            ("0.000000000005h", "18ns"),
+            ("9223372036s854.775807ms", "9223372036854775807ns"),
+            ("-9223372036s854.775808ms", "-9223372036854775808ns"),
+        ] {
+            assert_eq!(
+                eval_const(&format!(r#"duration("{left}") == duration("{right}")"#)),
+                EvalValue::Bool(true),
+                "{left} must equal {right}"
+            );
+        }
+    }
+
+    #[test]
+    fn duration_components_never_round_or_saturate_at_execution() {
+        let dynamic = compile("duration(x)", &Signature::new().with("x", DataType::Text)).unwrap();
+        for text in ["0.1ns", "0.0000001ms", "1s0.5ns0.5ns", ".000000000001m"] {
+            let input = BTreeMap::from([("x".into(), EvalValue::Text(text.into()))]);
+            let error = eval(&dynamic, &input).unwrap_err();
+            assert!(
+                error.message.contains("whole nanoseconds"),
+                "{text}: {error}"
+            );
+        }
+        for text in [
+            "9223372036854775808ns",
+            "-9223372036854775809ns",
+            "1.2.3s",
+            ".s",
+        ] {
+            let input = BTreeMap::from([("x".into(), EvalValue::Text(text.into()))]);
+            assert!(eval(&dynamic, &input).is_err(), "{text}");
         }
     }
 

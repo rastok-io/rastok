@@ -19,6 +19,20 @@ carry their own number. Every changelog entry states them.
 
 ## Unreleased
 
+`string(x)` renders a scalar explicitly, including exact decimals, UTC
+timestamps, durations and enum symbols. A float renders at its declared
+width. Optional values must be narrowed first; `as` and `+` do not convert.
+Plan packages now require format 2 for function code 8, even for an old
+program. Diagnostic recording framing remains 1; replay independently
+checks its embedded package version.
+
+Duration components are now read exactly in every unit, including compound
+durations: `4.1s` is 4,100,000,000 ns, not 4,099,999,999 ns.
+A component finer than one nanosecond refuses at check for a constant and
+faults for a runtime string instead of being truncated. The semantic hash
+changes when a previously misread duration contributes its reduced value to
+the plan. Every duration satisfies `duration(string(d)) == d`.
+
 Keyed owners can read `instance.key` in their handlers, immutable values
 and instance-bound Connector settings. A Graph can pass its key through
 a named value. The key cannot be assigned or read from an ancestor.
@@ -56,8 +70,8 @@ Rust hosts that inspect individual port deliveries call
 `Execution::enable_envelope_views()` before driving execution. By default,
 the core delivers the same App outputs and commits the same journal records
 without retaining a second history of routed envelopes. The Lab and debugger
-enable that history, including when inspecting a recording. The package and
-recording formats remain 1; all six standard Connector Contracts remain at `@1`.
+enable that history, including when inspecting a recording. All six
+standard Connector Contracts remain at `@1`.
 
 ## v0.1.1-alpha (18 November 2026)
 

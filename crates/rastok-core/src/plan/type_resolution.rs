@@ -1125,7 +1125,7 @@ fn expression_requirement(expr: &expr::Expr, expected: &DataType) -> Option<Type
                 | expr::Function::Timestamp
                 | expr::Function::Decimal
                 | expr::Function::MediaType => Some(DataType::Text),
-                expr::Function::Size | expr::Function::Has => None,
+                expr::Function::Size | expr::Function::Has | expr::Function::String => None,
             }?;
             args.first()
                 .and_then(|expr| expression_requirement(expr, &argument))
@@ -1272,6 +1272,7 @@ pub(super) fn resolved_expression_type(expr: &expr::Expr, input: &DataType) -> O
             expr::Function::Decimal => DataType::Number,
             expr::Function::MediaType => DataType::MediaType,
             expr::Function::Has => DataType::Bool,
+            expr::Function::String => DataType::Text,
         }),
         expr::Expr::List(items) => {
             let mut element = None;
@@ -1346,6 +1347,7 @@ fn intrinsic_expression_type(expr: &expr::Expr) -> Option<DataType> {
             expr::Function::Decimal => DataType::Number,
             expr::Function::MediaType => DataType::MediaType,
             expr::Function::Has => DataType::Bool,
+            expr::Function::String => DataType::Text,
         }),
         expr::Expr::List(items) => {
             let mut element = None;

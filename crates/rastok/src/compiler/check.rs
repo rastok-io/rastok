@@ -3125,7 +3125,10 @@ impl Checker<'_, '_> {
             consts.insert(name.clone(), constant.value.clone());
             (constant.tree, Some(constant.value), ty)
         };
-        *signature = signature.clone().with(name.clone(), ty);
+        *signature = match &resolved {
+            Some(value) => signature.clone().with_constant(name.clone(), ty, value),
+            None => signature.clone().with(name.clone(), ty),
+        };
         Some(Val {
             name,
             tree,
@@ -3195,7 +3198,7 @@ impl Checker<'_, '_> {
                 if signature.get(name).is_some() {
                     signature
                 } else {
-                    signature.with(name.clone(), value.tree.ty.clone())
+                    signature.with_constant(name.clone(), value.tree.ty.clone(), &value.value)
                 }
             })
     }
@@ -8610,7 +8613,10 @@ fn expression_reads_data(expr: &expr::Expr) -> bool {
     expression_reads_path(expr, |path| path.first().is_some_and(|root| root == "data"))
 }
 
-fn expression_reads_path(expr: &expr::Expr, matches: impl Fn(&[String]) -> bool) -> bool {
+pub(super) fn expression_reads_path(
+    expr: &expr::Expr,
+    matches: impl Fn(&[String]) -> bool,
+) -> bool {
     let mut stack = vec![expr];
     while let Some(expr) = stack.pop() {
         match expr {

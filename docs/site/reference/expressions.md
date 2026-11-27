@@ -82,13 +82,19 @@ and list elements may contain an empty map.
 | `size(string \| bytes \| array<T> \| map<K,V> \| variant)` | `int` | Unicode character count for text, byte count for bytes, entry count otherwise |
 | `has(object.member)` | `bool` | Final-member presence on a closed struct or string-keyed map; present null is true; only dotted selection |
 | `now()` | `timestamp` | One transaction-fixed civil instant, derived from the run origin and logical time; handler context only |
-| `duration(string)` | `duration` | Signed units `h`, `m`, `s`, `ms`, `us`, `ns`; combined or fractional quantities; no `min`, `d` or `w` |
+| `duration(string)` | `duration` | Units `h`, `m`, `s`, `ms`, `us`, `ns`, with an optional leading minus. Components can be combined and fractional, but each must resolve to whole nanoseconds. No `min`, `d` or `w`. |
 | `timestamp(string)` | `timestamp` | RFC 3339 UTC spelling ending in `Z`; other offsets refuse in this constructor |
 | `decimal(string)` | `number` | Exact decimal at its written scale, with no binary-float conversion |
+| `string(x)` | `string` | Renders a string, media type, bool, integer, exact number, float, UTC timestamp, duration or enum symbol. Narrow optional and variant values first. |
 | `media_type(string)` | `media_type` | Concrete media type; malformed syntax, duplicates and wildcard ranges refuse |
 | `asset(path)` or `asset(path, content_type)` | `bytes` | Build-time file contents; the second argument is for a whole-payload position and sets its content type |
 | `env(name)` | Boot reference | Admitted at the HttpClient URL setting, resolved by the deployment profile |
 | `secret(name)` | Boot reference | Admitted at HttpClient `auth_bearer`; no raw secret value in graph data |
+
+`duration("4.1ms")` and `duration("4100us")` are equal. A fraction such as
+`0.1ns` is refused at check for a constant and faults for a runtime string.
+For a declared decimal type `Price`, use `decimal(string(x)) as Price` to
+recover the same value and type.
 
 `env` and `secret` are references, not evaluator functions. Other sites refuse.
 `has` does not establish the value's type: use `is` before reading it as a

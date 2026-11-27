@@ -69,6 +69,9 @@ An invalid or offset date ends the Call with `DecodeFailed` and no `out`
 delivery. To inspect the original value, receive it as a string or leave
 the response untyped.
 
+A request URL can include a numeric identifier: `url = "https://example.test/jobs/" + string(data.id)`.
+The number becomes a string explicitly; the JSON request codec does not change.
+
 | Mode | Setting | Domain | Presence / default | Latest phase |
 |---|---|---|---|---|
 | all | `auth_bearer` | `string` | optional | invocation |

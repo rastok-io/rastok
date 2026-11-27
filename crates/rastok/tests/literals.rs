@@ -9,6 +9,171 @@ use rastok::compiler::compile;
 use rastok::connector::contract::ContractCatalog;
 
 #[test]
+fn scalar_rendering_folds_constants_and_preserves_dynamic_width_on_transport() {
+    use rastok::expr::{Expr, Function};
+    use rastok::plan::{Dispatch, DispatchStep, EmitValue, NodeKind};
+    let src = r#"graph app : App {
+      input in: float
+      output fixed: string
+      output variable: string
+      val n = 42
+      operator render {
+        input in: float; output fixed: string; output variable: string
+        on in { fixed = string(n); variable = string(data) }
+      }
+      in -> render; render.fixed -> fixed; render.variable -> variable
+    }"#;
+    let built = compile(&[src], &ContractCatalog::try_m0().unwrap()).unwrap();
+    let (plan, hash) =
+        rastok::plan::decode(&rastok::plan::encode(&built.plan, &built.hash)).unwrap();
+    assert_eq!(hash, built.hash);
+    let NodeKind::Operator(op) = &plan.nodes[1].body else {
+        panic!("operator")
+    };
+    let Dispatch::Linear(steps) = &op.handlers[0].dispatch else {
+        panic!("linear")
+    };
+    let [
+        DispatchStep::Emit {
+            value: EmitValue::Data(fixed),
+            ..
+        },
+        DispatchStep::Emit {
+            value: EmitValue::Data(variable),
+            ..
+        },
+    ] = steps.as_slice()
+    else {
+        panic!("two emissions: {steps:?}")
+    };
+    assert_eq!(
+        fixed.root,
+        Expr::Literal(rastok::value::Value::Text("42".into()))
+    );
+    assert!(matches!(
+        variable.root,
+        Expr::Call {
+            function: Function::String,
+            ..
+        }
+    ));
+    let input = std::collections::BTreeMap::from([(
+        "data".into(),
+        rastok::expr::EvalValue::Double(f64::from(2.1_f32)),
+    )]);
+    assert_eq!(
+        rastok::expr::eval(variable, &input).unwrap(),
+        rastok::expr::EvalValue::Text("2.1".into())
+    );
+}
+
+#[test]
+fn duration_precision_is_checked_for_constants_and_faults_only_for_bad_input() {
+    let catalog = ContractCatalog::try_m0().unwrap();
+    let source = r#"
+val spelling = "0.1ns"
+graph app : App {
+  input in: string; output out: duration
+  operator read { input in: string; output out: duration
+    on in { out = duration(data) } }
+  in -> read -> out
+}
+lab durations {
+  scenario exact {
+    app.in = "1m4.1s"
+    expect app.out == duration("64100ms")
+  }
+  scenario too_precise { app.in = "0.1ns" }
+}
+"#;
+    for invalid in [
+        source.replace("graph app", "val invalid = duration(spelling)\ngraph app"),
+        source.replace("duration(data)", r#"duration("0.1ns")"#),
+        source.replace("duration(data)", "duration(spelling)"),
+        source
+            .replace("operator read", "val part = \"0.1\"\n  operator read")
+            .replace("duration(data)", r#"duration(part + "ns")"#),
+    ] {
+        let bag = compile(&[&invalid], &catalog).unwrap_err();
+        assert!(
+            bag.diagnostics()
+                .iter()
+                .any(|d| d.code().as_str() == "E-EXPR"
+                    && d.phase() == rastok::diagnostics::Phase::Check
+                    && d.message().contains("whole nanoseconds")),
+            "{bag:?}"
+        );
+    }
+    let compiled = compile(&[source], &catalog).unwrap();
+    let (plan, hash) =
+        rastok::plan::decode(&rastok::plan::encode(&compiled.plan, &compiled.hash)).unwrap();
+    let runs = rastok::lab::run_program(
+        &plan,
+        hash,
+        rastok::plan::GraphVersion(1),
+        &compiled.labs[0],
+        None,
+    );
+    assert_eq!(runs.len(), 2);
+    assert!(runs[0].report.passed(), "{:?}", runs[0].report);
+    assert!(
+        runs[1]
+            .report
+            .failures
+            .iter()
+            .any(|f| f.contains("whole nanoseconds")),
+        "{:?}",
+        runs[1].report
+    );
+    // The duration checker must use the same float-width witness as the
+    // evaluator. Rendering the widened carrier would invent subnanoseconds.
+    let from_single = source
+        .replace(
+            "graph app",
+            "val part: float = 4.099999904632568359375 as float\ngraph app",
+        )
+        .replace("duration(data)", r#"duration(string(part) + "ms")"#)
+        .replace("64100ms", "4100us");
+    let compiled = compile(&[&from_single], &catalog).unwrap();
+    let runs = rastok::lab::run_program(
+        &compiled.plan,
+        compiled.hash,
+        rastok::plan::GraphVersion(1),
+        &compiled.labs[0],
+        None,
+    );
+    assert!(runs[0].report.passed(), "{:?}", runs[0].report);
+}
+
+#[test]
+fn a_declared_decimal_reads_back_at_its_declared_type() {
+    let source = r#"type Price = decimal(5,0)
+graph app : App {
+  input in: Price; output rendered: string; output same: bool
+  operator render { input in: Price; output rendered: string; output same: bool
+    on in { rendered = string(data); same = (decimal(string(data)) as Price) == data } }
+  in -> render; render.rendered -> rendered; render.same -> same
+}
+lab prices { scenario zero_scale {
+  app.in = 42 as Price
+  expect app.rendered == "42"
+  expect app.same == true
+} }"#;
+    let compiled = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap();
+    let (plan, hash) =
+        rastok::plan::decode(&rastok::plan::encode(&compiled.plan, &compiled.hash)).unwrap();
+    let runs = rastok::lab::run_program(
+        &plan,
+        hash,
+        rastok::plan::GraphVersion(1),
+        &compiled.labs[0],
+        None,
+    );
+    assert_eq!(runs.len(), 1);
+    assert!(runs[0].report.passed(), "{:?}", runs[0].report);
+}
+
+#[test]
 fn optional_map_values_keep_their_types_through_the_package() {
     let source = include_str!("fixtures/alpha_0_1_1/N-map-into-an-optional-map.rkg");
     let compilation = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap();

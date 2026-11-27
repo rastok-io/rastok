@@ -953,6 +953,25 @@ fn substitute_tree(
 ) -> expr::Tree {
     expr::Tree {
         root: super::constants::substitute(&tree.root, &|expression| {
+            if matches!(
+                expression,
+                expr::Expr::Call {
+                    function: expr::Function::String,
+                    ..
+                }
+            ) && !super::check::expression_reads_path(expression, |p| {
+                p.first().is_none_or(|name| !consts.contains_key(name))
+            }) {
+                let rendered = expr::Tree {
+                    root: expression.clone(),
+                    ty: DataType::Text,
+                };
+                // Leave a fault on its original execution path; folding must
+                // not execute an otherwise unreachable handler at build time.
+                if let Ok(value) = expr::const_eval(&rendered, consts) {
+                    return Some(expr::Expr::Literal(value));
+                }
+            }
             let expr::Expr::Path(segments) = expression else {
                 return None;
             };
@@ -1937,6 +1956,7 @@ impl Writer<'_> {
                     expr::Function::Decimal => 4,
                     expr::Function::MediaType => 6,
                     expr::Function::Has => 7,
+                    expr::Function::String => 8,
                 });
                 self.count(args.len());
                 for arg in args {

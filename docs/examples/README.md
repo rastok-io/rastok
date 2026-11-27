@@ -1,6 +1,7 @@
 # Checked examples and historical sketches
 
-The checkout uses **format-1 / diagnostic-recording-1**. Its
+The checkout uses **format-2 / diagnostic-recording-1**. The [package inventory](../architecture/language-0.2-identity.md#gate-3-rendering-and-the-package-version)
+records the new function tag and the unchanged example identities. The
 [time-carrier inventory](../architecture/time-carriers-identity.md) records
 the relative timeline, wide civil values and immutable run origin, with
 witness regeneration approved on 24 October after review and the public
