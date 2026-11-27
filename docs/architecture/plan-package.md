@@ -453,6 +453,11 @@ discriminator := [field (text), [[external (text), case (text)]*]]
 struct_type  := type constrained to discriminant 11
 ```
 
+For `string` (function 8), an outer `as float` marks a binary32 operand:
+the reader checks that the enclosed expression already has type `float`.
+The renderer rounds its result to binary32. An assertion written by the
+author stays inside that marker and is evaluated normally.
+
 Every sequence that is semantically unordered is constructor-canonical before
 encoding: struct fields, enum symbols, tagged cases and resolved-port rows are
 sorted by their declared keys; structural-union branches use the canonical

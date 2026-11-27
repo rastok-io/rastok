@@ -305,11 +305,11 @@ limit on either fixed workload does not merge.
 | 0 heap pass, opt-in observations and bounded preparation | 920,044 (+816) | 83,332 (-28,352) | 989,612 (-1,360) | 68,044 (-61,224) |
 | 1, source spellings (26 November 2026) | 920,056 (+12) | 83,332 (0) | 989,632 (+20) | 68,044 (0) |
 | 2, authored keyed lifetimes and birth-state checks | 920,056 (0) | 83,332 (0) | 989,632 (0) | 68,044 (0) |
-| 3, owner key reads, scalar text, exact durations and UTC responses | 916,424 (-3,632) | 83,332 (0) | 985,880 (-3,752) | 68,044 (0) |
+| 3, owner key reads, scalar text, exact durations and UTC responses | 916,412 (-3,644) | 83,332 (0) | 985,876 (-3,756) | 68,044 (0) |
 
 Gate 3: both fixed Cortex-M33 workloads report `SPIKE_OK`, with the same
-67 and 17 records. Echo leaves 132,152 B of code and 47,740 B of heap;
-Retry leaves 62,696 B of code and 63,028 B of heap after recovery.
+67 and 17 records. Echo leaves 132,164 B of code and 47,740 B of heap;
+Retry leaves 62,700 B of code and 63,028 B of heap after recovery.
 
 Gates 1 and 2: both fixed images report `SPIKE_OK` (67 Echo records and 17 Retry
 records). Echo leaves 128,520 B of code and 47,740 B of heap; Retry leaves

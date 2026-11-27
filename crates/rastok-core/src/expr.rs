@@ -1456,9 +1456,9 @@ fn resolve_narrowed_reads(expr: &mut Expr, signature: &Signature) {
         } => {
             if let [arg] = args.as_mut_slice() {
                 resolve_narrowed_reads(arg, signature);
-                // Both float widths travel in a double carrier. Keep the single
-                // width as an ordinary typed operand in the transported tree.
-                if check(arg, signature, None) == Ok(DataType::FLOAT) && !single_width(arg) {
+                // The outer marker records the rendering width, not a
+                // narrowing assertion. Keep any authored cast inside it.
+                if check(arg, signature, None) == Ok(DataType::FLOAT) {
                     let inner = core::mem::replace(arg, Expr::Literal(Value::Null));
                     *arg = Expr::As {
                         expr: Box::new(inner),
@@ -3047,12 +3047,20 @@ fn check_function(
             let [arg] = args else {
                 return Err(fail(String::from("`string` takes one argument")));
             };
-            let ty = check(arg, signature, text)?;
+            let ty = if text.is_none() {
+                let operand = single_width_operand(arg);
+                let ty = check(operand.unwrap_or(arg), signature, text)?;
+                if operand.is_some() != (ty == DataType::FLOAT) {
+                    return Err(fail(String::from(
+                        "a single-width render requires an operand of type float",
+                    )));
+                }
+                ty
+            } else {
+                check(arg, signature, text)?
+            };
             use crate::datatype::{TemporalType, TimeZone};
             match ty {
-                DataType::FLOAT if text.is_none() && !single_width(arg) => Err(fail(String::from(
-                    "a transported single-width render needs its float operand",
-                ))),
                 DataType::Text
                 | DataType::MediaType
                 | DataType::Bool
@@ -3130,9 +3138,13 @@ fn render_scalar(value: &EvalValue, single: bool) -> Result<EvalValue, Error> {
     Ok(EvalValue::Text(text))
 }
 
-fn single_width(arg: &Expr) -> bool {
-    matches!(arg, Expr::As { target, .. } if matches!(target.as_ref(),
-        NarrowTarget::Type(ty) if ty.ty() == &DataType::FLOAT))
+fn single_width_operand(arg: &Expr) -> Option<&Expr> {
+    match arg {
+        Expr::As { expr, target } if matches!(target.as_ref(), NarrowTarget::Type(ty) if ty.ty() == &DataType::FLOAT) => {
+            Some(expr)
+        }
+        _ => None,
+    }
 }
 
 /// Re-derives the result type of an already parsed expression against an
@@ -3687,6 +3699,11 @@ fn eval_call<'a>(
     }
     let mut values = Vec::with_capacity(args.len());
     for arg in args {
+        let arg = if *function == Function::String {
+            single_width_operand(arg).unwrap_or(arg)
+        } else {
+            arg
+        };
         values.push(concrete(eval_expr(arg, bindings)?, bindings)?);
     }
     let mut value = apply_function(function, args, &values)?;
@@ -3702,7 +3719,9 @@ fn apply_function(
     values: &[EvalValue],
 ) -> Result<EvalValue, Error> {
     match (function, values) {
-        (Function::String, [value]) => render_scalar(value, single_width(&args[0])),
+        (Function::String, [value]) => {
+            render_scalar(value, single_width_operand(&args[0]).is_some())
+        }
         (Function::Has, [EvalValue::Map(map), EvalValue::Text(key)]) => {
             Ok(EvalValue::Bool(map.contains_key(key)))
         }
@@ -4126,6 +4145,36 @@ mod tests {
             assert_eq!(eval(&single, &x).unwrap(), EvalValue::Text(text.into()));
             assert_eq!(eval(&double, &x).unwrap(), EvalValue::Text(text.into()));
         }
+    }
+
+    #[test]
+    fn rendering_width_never_waives_an_authored_float_assertion() {
+        let sig = Signature::new()
+            .with("x", DataType::FLOAT)
+            .with("wide", DataType::DOUBLE);
+        let values = BTreeMap::from([
+            ("x".into(), EvalValue::Double(0.5)),
+            ("wide".into(), EvalValue::Double(0.1)),
+        ]);
+        for source in [
+            "string((x / (5.0 as float)) as float)",
+            "string(wide as float)",
+        ] {
+            let tree = compile(source, &sig).unwrap();
+            assert_eq!(rederive_type(&tree.root, &sig), Some(DataType::Text));
+            assert!(
+                matches!(
+                    eval(&tree, &values).unwrap_err().kind,
+                    ErrorKind::Narrowing(_)
+                ),
+                "{source}"
+            );
+        }
+        let width = compile("string(x)", &sig).unwrap();
+        assert_eq!(
+            rederive_type(&width.root, &Signature::new().with("x", DataType::DOUBLE)),
+            None
+        );
     }
 
     #[test]

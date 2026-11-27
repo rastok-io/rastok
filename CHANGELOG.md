@@ -20,8 +20,9 @@ carry their own number. Every changelog entry states them.
 ## Unreleased
 
 `string(x)` renders a scalar explicitly, including exact decimals, UTC
-timestamps, durations and enum symbols. A float renders at its declared
-width. Optional values must be narrowed first; `as` and `+` do not convert.
+timestamps, durations and enum symbols. A computed `float` rounds to
+binary32 for display; an explicit `as float` still checks its input.
+Optional values must be narrowed first; `as` and `+` do not convert.
 Plan packages now require format 2 for function code 8, even for an old
 program. Diagnostic recording framing remains 1; replay independently
 checks its embedded package version.

@@ -177,6 +177,11 @@ determines the spelling; it is not a debug printer or a JSON serializer.
 | `enum` | The declared symbol, with its case preserved |
 | `float`, `double` | The shortest decimal spelling that reads back at the declared width, without exponent or chosen precision; `NaN`, `inf`, `-inf` for nonfinite values |
 
+For a computed `float`, rendering rounds the evaluated value to the nearest
+binary32 before choosing its spelling. For example, a `float` of 0.5 divided
+by a `float` of 5 renders as `"0.1"`. This rounding is local to `string()`;
+an explicit `as float` in its argument is still a checked assertion.
+
 Timestamps and durations omit a zero fraction and drop only trailing
 fractional zeros. For every duration, `duration(string(d)) == d`.
 `duration` reads each component in `ns`, `us`, `ms`, `s`, `m` or `h`
