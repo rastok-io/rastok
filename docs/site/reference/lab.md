@@ -235,6 +235,11 @@ masked while the comparison still uses the canonical bytes. A golden trace
 is distinct from the diagnostic recording produced by `run --record`:
 `replay` reconstructs recorded facts without calling a Driver again.
 
+A timestamp, duration or null can already travel as a whole payload in the
+Lab. For example, `expect app.wait == duration("5s")` compares the duration,
+not its printed spelling. A typed HttpClient mock supplies the decoded
+value; use `exit = DecodeFailed {}` to model an invalid response body.
+
 ## Specified, not shipped
 
 | Item | Specification |

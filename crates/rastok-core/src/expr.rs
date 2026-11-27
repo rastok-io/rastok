@@ -3768,82 +3768,10 @@ fn parse_duration(text: &str) -> Result<i64, Error> {
     Ok(if negative { -total } else { total })
 }
 
-/// Parses an RFC 3339 UTC timestamp (`Z` suffix only) to a normalized civil pair.
+/// Parses the one civil spelling shared with typed JSON responses.
 fn parse_timestamp(text: &str) -> Result<crate::time::Timestamp, Error> {
-    let bad = || fault(String::from("the text is not a valid UTC timestamp"));
-    // RFC 3339 has fixed widths; checking them first also bounds every
-    // component before any arithmetic, so nothing below can overflow.
-    let field = |part: Option<&str>, width: usize| -> Result<i64, Error> {
-        let part = part.ok_or_else(bad)?;
-        if part.len() != width || !part.bytes().all(|byte| byte.is_ascii_digit()) {
-            return Err(bad());
-        }
-        part.parse().map_err(|_| bad())
-    };
-    let rest = text.strip_suffix('Z').ok_or_else(bad)?;
-    let (date, time) = rest.split_once('T').ok_or_else(bad)?;
-    let mut date_parts = date.splitn(3, '-');
-    let year = field(date_parts.next(), 4)?;
-    let month = field(date_parts.next(), 2)?;
-    let day = field(date_parts.next(), 2)?;
-    let (clock, fraction) = match time.split_once('.') {
-        Some((clock, fraction)) => (clock, Some(fraction)),
-        None => (time, None),
-    };
-    let mut clock_parts = clock.splitn(3, ':');
-    let hour = field(clock_parts.next(), 2)?;
-    let minute = field(clock_parts.next(), 2)?;
-    let second = field(clock_parts.next(), 2)?;
-    if !(1..=12).contains(&month)
-        || !(0..24).contains(&hour)
-        || !(0..60).contains(&minute)
-        || !(0..60).contains(&second)
-    {
-        return Err(bad());
-    }
-    // A timestamp-shaped string is not yet a timestamp: the calendar
-    // must agree (no February 31st).
-    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-    let days_in_month = match month {
-        4 | 6 | 9 | 11 => 30,
-        2 => {
-            if leap {
-                29
-            } else {
-                28
-            }
-        }
-        _ => 31,
-    };
-    if !(1..=days_in_month).contains(&day) {
-        return Err(bad());
-    }
-    let nanos_fraction: i64 = match fraction {
-        None => 0,
-        Some(digits) => {
-            if digits.is_empty() || digits.len() > 9 || !digits.bytes().all(|b| b.is_ascii_digit())
-            {
-                return Err(bad());
-            }
-            let value: i64 = digits.parse().map_err(|_| bad())?;
-            value * 10_i64.pow(9 - digits.len() as u32)
-        }
-    };
-    let days = days_from_civil(year, month, day);
-    let seconds = days * 86_400 + hour * 3_600 + minute * 60 + second;
-    crate::time::Timestamp::try_new(seconds, nanos_fraction as u32).map_err(|_| bad())
-}
-
-/// Days since 1970-01-01 for a proleptic-Gregorian civil date
-/// (Howard Hinnant's `days_from_civil`).
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let adjusted_year = if month <= 2 { year - 1 } else { year };
-    let era = adjusted_year.div_euclid(400);
-    let year_of_era = adjusted_year - era * 400;
-    let month_shifted = if month > 2 { month - 3 } else { month + 9 };
-    let day_of_year = (153 * month_shifted + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    era * 146_097 + day_of_era - 719_468
+    crate::time::Timestamp::parse_utc(text)
+        .ok_or_else(|| fault(String::from("the text is not a valid UTC timestamp")))
 }
 
 #[cfg(test)]

@@ -7171,13 +7171,6 @@ impl Checker<'_, '_> {
                     }
                     None => tree,
                 };
-                if matches!(
-                    tree.ty,
-                    DataType::DURATION | DataType::TIMESTAMP | DataType::Null
-                ) {
-                    self.deferred("a duration, timestamp, or null emission", expr.span);
-                    return None;
-                }
                 Some(match content_type {
                     Some(content_type) => EmitValue::FreshData(vec![
                         FieldWrite {

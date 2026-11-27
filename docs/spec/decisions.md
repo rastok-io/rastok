@@ -5,6 +5,23 @@
 > evidence. Companion to [`errata.md`](errata.md) (defects found);
 > git history carries the full context of each entry.
 
+## D-2026-11-27-1: Read a declared UTC timestamp at the JSON response boundary
+
+A typed HttpClient response decodes a UTC timestamp field from the same
+RFC 3339 string as `timestamp(s)`. The declaration opts in: a string field
+stays a string and an untyped body stays a `variant`. Malformed text refuses
+the whole body: the Call ends in the existing `DecodeFailed` case, with no
+`out` delivery, just as for an integer outside its declared width. An author
+who needs to inspect the rejected text can receive it without converting it.
+
+This changes neither the request writer nor the six standard Contract ids.
+Bytes, floats, other temporal types and tagged unions still have no response
+profile. A timestamp, duration or null may also be an entire payload inside
+the graph; it need not be wrapped in a record.
+
+**Rejected:** a per-field format option and a lenient date reader. Offsets
+and local times are not the UTC spelling the constructor accepts.
+
 ## D-2026-11-26-3: A keyed owner writes its lifetime; an instance that retains nothing is reported
 
 **A key requires a lifetime.** A Graph, Operator or Connector that declares

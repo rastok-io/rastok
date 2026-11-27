@@ -193,7 +193,9 @@ fn the_independent_validator_rechecks_projected_json_restrictions() {
 fn unsupported_json_target_encodings_refuse_at_check() {
     for ty in [
         "bytes",
-        "timestamp",
+        "date",
+        "duration",
+        "timestamp_ntz",
         "float",
         "uuid",
         "union { A { x: int }, B }",
@@ -210,6 +212,115 @@ fn unsupported_json_target_encodings_refuse_at_check() {
                     && d.message().contains("JSON deserialization")),
             "{bag:?}"
         );
+    }
+}
+
+#[test]
+fn complete_temporal_payloads_and_null_travel_through_the_plan() {
+    let program = r#"graph app : App {
+  input in: string
+  output at: timestamp
+  output wait: duration
+  output absent: null
+  operator clock {
+    input in: string
+    output at: timestamp
+    output wait: duration
+    output absent: null
+    on in { at = now(); wait = duration("5s"); absent = null }
+  }
+  in -> clock
+  clock.at -> at
+  clock.wait -> wait
+  clock.absent -> absent
+}
+lab check_time {
+  scenario emitted_alone {
+    origin = timestamp("1969-12-31T23:59:59.75Z")
+    app.in = "go"
+    expect app.at == timestamp("1969-12-31T23:59:59.75Z")
+    expect app.wait == duration("5s")
+    expect app.absent == null
+  }
+}"#;
+    let built = checked(program).expect("typed whole emissions");
+    let (plan, hash) = rastok::plan::decode(&rastok::plan::encode(&built.plan, &built.hash))
+        .expect("whole values already have portable representations");
+    let runs = rastok::lab::run_program(
+        &plan,
+        hash,
+        rastok::plan::GraphVersion(1),
+        &built.labs[0],
+        None,
+    );
+    assert_eq!(runs.len(), 1);
+    assert!(runs[0].report.passed(), "{:?}", runs[0].report);
+}
+
+#[test]
+fn a_typed_response_delivers_a_timestamp_or_just_the_decode_failure() {
+    let program = r#"
+type Row = struct { id: string, due: timestamp }
+graph app : App {
+  input in: string
+  output day: string
+  output end: string
+  connector rows : HttpClient {
+    url = "https://rows.example.test/row"
+    method = "POST"
+    codec = json
+    json_profile = projected
+    output out: Row
+    timeout = duration("5s")
+    behavior = deterministic
+  }
+  operator read {
+    input in: Row
+    output out: string
+    on in { out = data.due < now() ? "past" : "future" }   // a date, no conversion, nothing to test again
+  }
+  operator ended {
+    input in: HttpClientExit
+    output out: string
+    on in { out = data is DecodeFailed ? "unreadable" : "ended" }
+  }
+  in -> rows
+  rows.out -> read -> day
+  rows.exit -> ended -> end
+}
+lab L {
+  mock rows {
+    on in where data == "bad" { exit = DecodeFailed {} }
+    on in {
+      out = { id = "r-1"; due = timestamp("1969-07-20T20:17:40Z") }
+      exit = Completed { status = 200 }
+    }
+  }
+  scenario a_well_formed_date_enters_as_a_date {
+    app.in = "good"
+    expect app.day == "past"
+    expect app.end == "ended"
+  }
+  scenario a_malformed_date_ends_the_call_as_decode_failed {
+    app.in = "bad"
+    expect app.end == "unreadable"
+    expect app.day == nothing
+  }
+}
+"#;
+    let built = checked(program).expect("declared UTC timestamp response");
+    let (plan, hash) = rastok::plan::decode(&rastok::plan::encode(&built.plan, &built.hash))
+        .expect("the independent reader accepts the declared response");
+    let runs = rastok::lab::run_program(
+        &plan,
+        hash,
+        rastok::plan::GraphVersion(1),
+        &built.labs[0],
+        None,
+    );
+    assert_eq!(runs.len(), 2);
+    for run in runs {
+        assert!(run.report.passed(), "{:?}", run.report);
     }
 }
 

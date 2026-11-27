@@ -63,6 +63,12 @@ contains a [value without a JSON form](../types.md#json-request-values), using
 `E-TYPE-INVALID`. A `variant` producer is checked at execution instead: an
 unencodable request ends the Call with `DecodeFailed` before it is sent.
 
+For a typed JSON **response**, a `timestamp` field reads a UTC string such
+as `"2026-01-05T08:30:00.25Z"`. A `timestamp?` also admits `null`.
+An invalid or offset date ends the Call with `DecodeFailed` and no `out`
+delivery. To inspect the original value, receive it as a string or leave
+the response untyped.
+
 | Mode | Setting | Domain | Presence / default | Latest phase |
 |---|---|---|---|---|
 | all | `auth_bearer` | `string` | optional | invocation |
