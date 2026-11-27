@@ -110,8 +110,13 @@ the instance holds it. The firing leaf is evaluated the same way and is
 reported when it assigns no `var` and does not `stop`, because once the
 candidates are consumed the instance may hold nothing.
 
-`on stop` is not evaluated. One report is emitted per owner and trigger, at
-the first such leaf in source order.
+An `on stop` that can emit exempts the Operator: keeping even a stateless
+instance open can be how it reports the end of a session, using
+`instance.key` after an idle timeout. Closure is not a birth trigger.
+Its guards are not decided from state initializers: state may have changed
+by then. A branch that only writes state or emits `nothing` does not
+produce a delivery. For other Operators, one report is emitted per
+trigger, at the first such leaf in source order.
 
 **A warning, not a refusal.** An undecided guard is assumed both ways, so the
 report can be a false alarm. The remedy is `stop` on that leaf, or

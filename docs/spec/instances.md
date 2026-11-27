@@ -488,8 +488,10 @@ to be true at birth. A join holds its candidates, so only its firing is tested.
 If a reachable leaf neither writes a `var` nor executes `stop`, the first
 such leaf in source order gets `W-EMPTY-INSTANCE`, once per trigger. Even
 writing the original value counts. An `on start` that can write state or
-stop exempts the Operator; `on stop` is never a birth trigger. The warning
-does not close an instance or change admission.
+stop exempts the Operator. So does an `on stop` that can emit: the instance
+may be waiting to report its key after a period of silence. A state write
+or an output assigned `nothing` at close does not count as an emission.
+The warning does not close an instance or change admission.
 
 Parent/child lifecycle is not shared memory. Each child `l:start` opens a
 runtime lifecycle obligation toward its parent generation by carrying that

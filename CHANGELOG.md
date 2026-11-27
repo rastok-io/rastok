@@ -58,7 +58,9 @@ lifetime (`E-LIFETIME-REQUIRED`). Writing `lifetime = { kind = persistent }`
 preserves the previous behavior and semantic hash. Without a key, omission
 still means a persistent singleton. Check also reports `W-EMPTY-INSTANCE`
 when a keyed Operator can finish its first reaction without writing state or
-stopping. The warning does not close an instance or change its plan.
+stopping. An `on stop` that can emit exempts the Operator: a stateless session
+can wait for silence before reporting its key. The warning does not close an
+instance or change its plan.
 
 Two examples change their plans: expense approval closes a request as soon
 as it is decided, and the webhook releases its delivery instance after five

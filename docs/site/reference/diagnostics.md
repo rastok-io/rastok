@@ -122,7 +122,7 @@ Independent plan validation can also surface these semantic refusals.
 
 | Code | When it fires | What the author changes | Example message excerpt |
 |---|---|---|---|
-| `W-EMPTY-INSTANCE` | A keyed Operator can take a branch from its initial state that writes no state and does not stop. For a join, this check applies when it fires, not while it holds a candidate. | End that branch with `stop` if its work is finished, or choose `once` if each generation should accept only one arrival. | “`dossier` can open an instance that retains nothing on `note`” |
+| `W-EMPTY-INSTANCE` | A keyed Operator can take a branch from its initial state that writes no state and does not stop. A join is checked when it fires. An Operator whose `on stop` can emit is not warned. | End that branch with `stop` if its work is finished, or choose `once` if each generation should accept only one arrival. | “`dossier` can open an instance that retains nothing on `note`” |
 
 ### Join warnings
 
