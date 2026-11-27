@@ -2117,17 +2117,12 @@ fn an_admission_lifecycle_requires_a_causal_input() {
 }
 
 #[test]
-fn unrepresentable_emissions_refuse_at_check_not_at_runtime() {
-    let source = "graph g : App {\n  operator o {\n    on in { out = duration(\"3s\") }\n  }\n  in -> o -> out\n}\n";
-    let (_, bag) = check_source(source);
-    assert!(
-        bag.diagnostics().iter().any(|diagnostic| {
-            diagnostic.code() == E_CHECK_DEFERRED
-                && diagnostic.fields()[0].1 == "a duration, timestamp, or null emission"
-        }),
-        "an accepted plan must not fault on a normal emission: {:#?}",
-        bag.diagnostics()
-    );
+fn timestamp_duration_and_null_are_entire_payloads() {
+    for value in ["now()", "duration(\"3s\")", "null"] {
+        check_clean(&format!(
+            "graph g : App {{\n  operator o {{\n    on in {{ out = {value} }}\n  }}\n  in -> o -> out\n}}\n"
+        ));
+    }
 }
 
 #[test]

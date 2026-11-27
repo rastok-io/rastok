@@ -109,10 +109,10 @@ unchanged bytes. The alternative emits a boolean and never sends bytes to
 the writer. `size` on bytes counts bytes. The example's UTF-8 scenario
 therefore counts three bytes for `é` followed by a newline, not two characters.
 
-The shipped examples also use checked literals: `duration("2s")` for a
-deadline budget, `base64!` for byte fixtures and `decimal("0.02")` for an
-exact quantity. A codec changes external representation; changing the
-logical payload type requires an explicit, supported conversion.
+A port can carry a timestamp, duration or null alone: `out = duration("5s")`
+prints `5s` on a single-output App. A typed [HttpClient JSON
+response](../reference/connectors/http-client.md) decodes declared UTC timestamps
+at the boundary.
 
 ## Understand the expression boundary
 

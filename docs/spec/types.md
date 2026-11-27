@@ -476,8 +476,12 @@ struct fields by name, recursively. The supported schema includes arrays,
 string-keyed maps, enums, exact integers/decimals, `number`, string, bool, null,
 `variant` and nullable forms. Integer widths and decimal precision/scale are
 checked without rounding. All declared fields must exist, including nullable
-fields; extra fields refuse. There is no implicit date, byte, float or tagged
-union encoding. Such a target refuses at check, as do output refinements on
+fields; extra fields refuse. A declared UTC timestamp reads a JSON string in
+the same UTC spelling as `timestamp(s)`, with a trailing `Z`. An invalid
+date, offset or local time rejects the whole response. A nullable timestamp
+also accepts JSON null. No date is inferred from an untyped string. Other
+temporal types, bytes, floats and tagged unions still lack a JSON decoding
+profile. Such a target refuses at check, as do output refinements on
 the other M1 codec profiles.
 
 A declared or OpenAPI-derived schema is an expectation, not proof that the

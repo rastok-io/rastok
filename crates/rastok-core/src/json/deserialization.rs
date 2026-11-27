@@ -4,7 +4,9 @@ use alloc::boxed::Box;
 use alloc::string::ToString;
 use alloc::vec::Vec;
 
-use crate::datatype::{ConformanceReason, ConformanceViolation, DataType, IntegerType};
+use crate::datatype::{
+    ConformanceReason, ConformanceViolation, DataType, IntegerType, TemporalType, TimeZone,
+};
 use crate::value::{Value, ValueKind, ValuePathSegment};
 
 /// Struct-member policy chosen by a validated codec, never by response contents.
@@ -19,7 +21,7 @@ pub enum DeserializationPolicy {
 }
 
 /// Whether the exact JSON deserialization profile defines this entire schema.
-/// No byte, temporal, float or discriminator convention is guessed.
+/// A declared UTC timestamp has one spelling; no convention is guessed.
 #[must_use]
 pub fn supports_type(ty: &DataType) -> bool {
     fn supported(ty: &DataType) -> bool {
@@ -31,6 +33,10 @@ pub fn supports_type(ty: &DataType) -> bool {
             | DataType::Number
             | DataType::Text
             | DataType::Enum(_)
+            | DataType::Temporal(TemporalType::Timestamp {
+                zone: TimeZone::Utc,
+                ..
+            })
             | DataType::Variant => true,
             DataType::Struct(record) => record.fields().iter().all(|field| supported(field.ty())),
             DataType::Array(array) => supported(array.element()),
@@ -190,6 +196,16 @@ fn deserialize_at(
             }
         }
         (DataType::Enum(_), Value::Text(symbol)) => Value::Enum(symbol),
+        (
+            DataType::Temporal(TemporalType::Timestamp {
+                zone: TimeZone::Utc,
+                ..
+            }),
+            Value::Text(text),
+        ) => Value::Timestamp(
+            crate::time::Timestamp::parse_utc(&text)
+                .ok_or_else(|| refusal(ConformanceReason::TypeMismatch))?,
+        ),
         (DataType::Integer(IntegerType::Unsigned(_)), Value::Int(number)) => Value::Uint(
             u64::try_from(number).map_err(|_| refusal(ConformanceReason::TypeMismatch))?,
         ),
@@ -249,6 +265,36 @@ mod tests {
         let (value, consumed) = crate::json::parse_value(text).unwrap();
         assert_eq!(consumed, text.len());
         deserialize(ty, value)
+    }
+
+    #[test]
+    fn a_declared_utc_timestamp_converts_only_a_valid_utc_string() {
+        let ty = record(vec![("due", DataType::TIMESTAMP)]);
+        let value = read(&ty, r#"{"due":"1969-12-31T23:59:59.75Z"}"#).unwrap();
+        assert_eq!(
+            value,
+            Value::Struct(vec![(
+                "due".into(),
+                Value::Timestamp(crate::time::Timestamp::try_new(-1, 750_000_000).unwrap())
+            )])
+        );
+        for body in [
+            r#"{"due":"not a date"}"#,
+            r#"{"due":"2026-02-30T00:00:00Z"}"#,
+            r#"{"due":"2026-01-01T01:00:00+01:00"}"#,
+            r#"{"due":null}"#,
+        ] {
+            assert!(read(&ty, body).is_err(), "{body}");
+        }
+        let optional = DataType::TIMESTAMP.optional().unwrap();
+        assert!(
+            matches!(read(&optional, "null").unwrap(), Value::StructuralUnion { value, .. } if *value == Value::Null)
+        );
+        assert_eq!(
+            read(&DataType::Variant, r#""1970-01-01T00:00:00Z""#).unwrap(),
+            Value::Text("1970-01-01T00:00:00Z".into())
+        );
+        assert!(!supports_type(&DataType::DURATION));
     }
 
     #[test]

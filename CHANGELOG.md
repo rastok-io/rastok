@@ -19,6 +19,11 @@ carry their own number. Every changelog entry states them.
 
 ## Unreleased
 
+An entire port payload may be a timestamp, duration or null. The terminal
+renders UTC timestamps and signed seconds directly. A typed JSON response
+can declare UTC timestamp fields: malformed text refuses the whole body
+with the existing `DecodeFailed` outcome.
+
 | 0.1 source | New source | Scope |
 |---|---|---|
 | `text` | `string` | The Unicode string type. Type declarations, casts and type tests use the same spelling. The type tag and semantic hash are unchanged. |

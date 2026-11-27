@@ -6,6 +6,8 @@
 //! A run's immutable civil origin relates the two only when time is observed
 //! or a tumbling instance's civil start is identified.
 
+use alloc::string::String;
+use core::fmt;
 use core::ops::{Add, Sub};
 
 const NANOS_PER_SECOND: i64 = 1_000_000_000;
@@ -67,6 +69,30 @@ impl Duration {
     }
 }
 
+fn write_fraction(f: &mut impl fmt::Write, mut nanos: u32) -> fmt::Result {
+    if nanos != 0 {
+        let mut width = 9;
+        while nanos.is_multiple_of(10) {
+            nanos /= 10;
+            width -= 1;
+        }
+        write!(f, ".{nanos:0width$}")?;
+    }
+    Ok(())
+}
+
+impl fmt::Display for Duration {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let magnitude = self.0.unsigned_abs();
+        if self.0 < 0 {
+            f.write_str("-")?;
+        }
+        write!(f, "{}", magnitude / 1_000_000_000)?;
+        write_fraction(f, (magnitude % 1_000_000_000) as u32)?;
+        f.write_str("s")
+    }
+}
+
 impl Add<Duration> for LogicalTime {
     type Output = Self;
 
@@ -107,6 +133,105 @@ pub enum TimestampError {
 }
 
 impl Timestamp {
+    /// Reads a UTC civil date with a required `Z` and up to nine fractional digits.
+    pub fn parse_utc(text: &str) -> Option<Self> {
+        // RFC 3339 has fixed widths; checking them first also bounds every
+        // component before any arithmetic, so nothing below can overflow.
+        let field = |part: Option<&str>, width: usize| -> Option<i64> {
+            let part = part?;
+            if part.len() != width || !part.bytes().all(|byte| byte.is_ascii_digit()) {
+                return None;
+            }
+            part.parse().ok()
+        };
+        let rest = text.strip_suffix('Z')?;
+        let (date, time) = rest.split_once('T')?;
+        let mut date_parts = date.splitn(3, '-');
+        let year = field(date_parts.next(), 4)?;
+        let month = field(date_parts.next(), 2)?;
+        let day = field(date_parts.next(), 2)?;
+        let (clock, fraction) = match time.split_once('.') {
+            Some((clock, fraction)) => (clock, Some(fraction)),
+            None => (time, None),
+        };
+        let mut clock_parts = clock.splitn(3, ':');
+        let hour = field(clock_parts.next(), 2)?;
+        let minute = field(clock_parts.next(), 2)?;
+        let second = field(clock_parts.next(), 2)?;
+        if !(1..=12).contains(&month)
+            || !(0..24).contains(&hour)
+            || !(0..60).contains(&minute)
+            || !(0..60).contains(&second)
+        {
+            return None;
+        }
+        // A timestamp-shaped string is not yet a timestamp: the calendar
+        // must agree (no February 31st).
+        let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+        let days_in_month = match month {
+            4 | 6 | 9 | 11 => 30,
+            2 => {
+                if leap {
+                    29
+                } else {
+                    28
+                }
+            }
+            _ => 31,
+        };
+        if !(1..=days_in_month).contains(&day) {
+            return None;
+        }
+        let nanos_fraction: i64 = match fraction {
+            None => 0,
+            Some(digits) => {
+                if digits.is_empty()
+                    || digits.len() > 9
+                    || !digits.bytes().all(|b| b.is_ascii_digit())
+                {
+                    return None;
+                }
+                let value: i64 = digits.parse().ok()?;
+                value * 10_i64.pow(9 - digits.len() as u32)
+            }
+        };
+        let days = days_from_civil(year, month, day);
+        let seconds = days * 86_400 + hour * 3_600 + minute * 60 + second;
+        Self::try_new(seconds, nanos_fraction as u32).ok()
+    }
+
+    /// Canonical UTC spelling, or none when the year is outside 0001–9999.
+    pub fn to_utc_string(self) -> Option<String> {
+        use core::fmt::Write as _;
+        let days = self.seconds.div_euclid(86_400);
+        if !(days_from_civil(1, 1, 1)..days_from_civil(10_000, 1, 1)).contains(&days) {
+            return None;
+        }
+        // Inverse of days_from_civil: count complete March-based Gregorian eras.
+        let z = days + 719_468;
+        let era = z.div_euclid(146_097);
+        let doe = z.rem_euclid(146_097);
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let day = doy - (153 * mp + 2) / 5 + 1;
+        let month = if mp < 10 { mp + 3 } else { mp - 9 };
+        let year = era * 400 + yoe + i64::from(month <= 2);
+        let second = self.seconds.rem_euclid(86_400);
+        let mut text = String::new();
+        write!(
+            &mut text,
+            "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}",
+            second / 3600,
+            second / 60 % 60,
+            second % 60
+        )
+        .ok()?;
+        write_fraction(&mut text, self.nanoseconds).ok()?;
+        text.push('Z');
+        Some(text)
+    }
+
     /// 1970-01-01T00:00:00Z, the Lab's default civil origin.
     pub const UNIX_EPOCH: Self = Self {
         seconds: 0,
@@ -201,9 +326,37 @@ impl Timestamp {
     }
 }
 
+/// Days since 1970-01-01 for a proleptic-Gregorian civil date
+/// (Howard Hinnant's `days_from_civil`).
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let adjusted_year = if month <= 2 { year - 1 } else { year };
+    let era = adjusted_year.div_euclid(400);
+    let year_of_era = adjusted_year - era * 400;
+    let month_shifted = if month > 2 { month - 3 } else { month + 9 };
+    let day_of_year = (153 * month_shifted + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn utc_text_round_trips_across_epoch_leap_days_and_calendar_bounds() {
+        for spelling in [
+            "0001-01-01T00:00:00Z",
+            "1900-03-01T00:00:00Z",
+            "1969-12-31T23:59:59.999999999Z",
+            "2000-02-29T08:30:00.25Z",
+            "9999-12-31T23:59:59.999999999Z",
+        ] {
+            let instant = Timestamp::parse_utc(spelling).unwrap();
+            assert_eq!(instant.to_utc_string().as_deref(), Some(spelling));
+        }
+        assert!(Timestamp::MIN.to_utc_string().is_none());
+        assert!(Timestamp::MAX.to_utc_string().is_none());
+    }
 
     #[test]
     fn logical_arithmetic_saturates_at_both_signed_bounds() {

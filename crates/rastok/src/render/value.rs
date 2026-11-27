@@ -8,7 +8,7 @@ use crate::schema_annotation::{AnnotationTable, SchemaPath, SchemaPathSegment};
 use serde_json::{Map, Value as JsonValue, json};
 
 /// Renders an App output with the Lab's policy-safe JSON projection, except
-/// text, which remains bare. Unmaterialized raw payloads keep their existing
+/// bare text, UTC instants and durations. Unmaterialized raw payloads keep their existing
 /// byte-to-text rendering; classified encoded data is never decoded for display.
 #[must_use]
 pub fn render_data(data: &Data, annotations: Option<&AnnotationTable>) -> String {
@@ -16,6 +16,14 @@ pub fn render_data(data: &Data, annotations: Option<&AnnotationTable>) -> String
     let annotations = annotations.unwrap_or(&empty);
     let redacted = crate::data_policy::requires_redaction(annotations);
     match data {
+        Data::Materialized(Value::Timestamp(instant)) if !redacted => {
+            if let Some(text) = instant.to_utc_string() {
+                return text;
+            }
+        }
+        Data::Materialized(Value::Duration(nanos)) if !redacted => {
+            return crate::time::Duration::from_nanoseconds(*nanos).to_string();
+        }
         Data::Materialized(Value::Text(text)) if !redacted => {
             return text.trim_end_matches('\n').to_string();
         }
@@ -246,6 +254,25 @@ mod tests {
     use super::*;
     use crate::envelope::Encoding;
     use crate::schema_annotation::{AnnotationSet, DataAnnotation};
+
+    #[test]
+    fn terminal_time_values_use_utc_and_signed_seconds() {
+        use crate::time::Timestamp;
+        for (value, expected) in [
+            (
+                Value::Timestamp(Timestamp::UNIX_EPOCH),
+                "1970-01-01T00:00:00Z",
+            ),
+            (
+                Value::Timestamp(Timestamp::try_new(-1, 750_000_000).unwrap()),
+                "1969-12-31T23:59:59.75Z",
+            ),
+            (Value::Duration(-1), "-0.000000001s"),
+            (Value::Duration(60_001_000_000), "60.001s"),
+        ] {
+            assert_eq!(render_data(&Data::materialized(value), None), expected);
+        }
+    }
 
     #[test]
     fn terminal_values_share_the_lab_projection_without_debug_shapes() {
