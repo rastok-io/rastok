@@ -68,6 +68,48 @@ fn scalar_rendering_folds_constants_and_preserves_dynamic_width_on_transport() {
 }
 
 #[test]
+fn a_computed_float_renders_at_its_own_width_after_package_decode() {
+    let source = r#"
+type Reading = struct { f: float }
+graph app : App {
+  input compute: Reading
+  input read: Reading
+  output out: string
+  operator divide { input in: Reading; output out: string
+    on in { out = string(data.f / (5.0 as float)) } }
+  operator display { input in: Reading; output out: string
+    on in { out = string(data.f) } }
+  compute -> divide -> out
+  read -> display -> out
+}
+lab widths {
+  scenario computed {
+    app.compute = { f = 0.5 as float }
+    expect app.out == "0.1"
+  }
+  scenario read {
+    app.read = { f = 0.5 as float }
+    expect app.out == "0.5"
+  }
+}
+"#;
+    let built = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap();
+    let (plan, hash) =
+        rastok::plan::decode(&rastok::plan::encode(&built.plan, &built.hash)).unwrap();
+    let runs = rastok::lab::run_program(
+        &plan,
+        hash,
+        rastok::plan::GraphVersion(1),
+        &built.labs[0],
+        None,
+    );
+    assert_eq!(runs.len(), 2);
+    for run in runs {
+        assert!(run.report.passed(), "{:?}", run.report.failures);
+    }
+}
+
+#[test]
 fn duration_precision_is_checked_for_constants_and_faults_only_for_bad_input() {
     let catalog = ContractCatalog::try_m0().unwrap();
     let source = r#"

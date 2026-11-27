@@ -131,6 +131,15 @@ Both witnesses compiled on gate 2 but failed their equality scenarios;
 both now pass. A duration parsed from runtime input changes its value when
 the old reader was wrong, not the hash of the unchanged expression.
 
+Within gate 3, rounding a computed `float` at rendering time leaves the
+division witness at `c18a2113e2a946b7e2635b2925333c8b4434a350568ed6f7abd3b8625b1ee5f8`.
+An explicit assertion must remain distinct from that rounding: for a
+single `double` input rendered by `string(data as float)`, the witness
+changes from `aba03d8476711bead107fe17b0967ef34c04588ef39e3926fe778b39d71d41ce`
+to `e1c6712d414bf24ded6d973d4ebc115f49f4b8bad4541f79e019d8ac1c4bd5c1`.
+Its checked assertion stays inside the render-width marker. Neither
+witness was accepted on gate 2, which had no `string()` function.
+
 For each package witness the independent reader recovers the original
 semantic hash and the body compares byte for byte. The package version,
 which is covered by its checksum, goes from 1 to 2. These are the stored
