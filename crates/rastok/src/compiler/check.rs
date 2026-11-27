@@ -266,6 +266,82 @@ pub fn check(
     bag: &mut Bag,
     asset_root: Option<&std::path::Path>,
 ) -> Option<Hir> {
+    // Admission types depend on the whole graph (including metadata writes).
+    // Recheck reads only if a previously unavailable owner key was resolved.
+    // No tentative diagnostics or executable tree escape the discovery pass.
+    let initial = bag.diagnostics().to_vec();
+    let mut keys = BTreeMap::new();
+    loop {
+        let mut needs_key = false;
+        let hir = check_with_keys(unit, registry, bag, asset_root, &keys, &mut needs_key);
+        if needs_key && let Some(hir) = &hir {
+            let before = keys.len();
+            let inferred = collect_key_types(&hir.app, &mut keys);
+            // A route may supply an otherwise unconstrained input. Only the
+            // ordinary port solver can close that key; never invent a type
+            // from its use in a reaction.
+            if inferred
+                && let Ok((plan, _)) = super::lower::lower(hir)
+                && let Ok(plan) = crate::plan::ValidatedExecutionPlan::try_from_lowered(plan)
+            {
+                for owner in &plan.nodes {
+                    if let Some(key) = &owner.instance.key {
+                        keys.insert(owner.path.clone(), key.ty.clone());
+                    }
+                }
+            }
+            if keys.len() > before {
+                *bag = Bag::new();
+                for diagnostic in &initial {
+                    bag.push(diagnostic.clone());
+                }
+                continue;
+            }
+        }
+        return hir;
+    }
+}
+
+fn collect_key_types(graph: &Graph, keys: &mut BTreeMap<node::OwnerPath, DataType>) -> bool {
+    let mut inferred = false;
+    if let Some(key) = graph
+        .instance
+        .as_ref()
+        .and_then(|policy| policy.key.as_ref())
+    {
+        if key.ty.is_instance_key() {
+            keys.insert(graph.path.clone(), key.ty.clone());
+        } else {
+            inferred = true;
+        }
+    }
+    for node in &graph.nodes {
+        if let Some(key) = node
+            .instance
+            .as_ref()
+            .and_then(|policy| policy.key.as_ref())
+        {
+            if key.ty.is_instance_key() {
+                keys.insert(node::OwnerPath::from(&node.path), key.ty.clone());
+            } else {
+                inferred = true;
+            }
+        }
+    }
+    for child in &graph.graphs {
+        inferred |= collect_key_types(child, keys);
+    }
+    inferred
+}
+
+fn check_with_keys(
+    unit: &Unit,
+    registry: &contract::ContractCatalog,
+    bag: &mut Bag,
+    asset_root: Option<&std::path::Path>,
+    keys: &BTreeMap<node::OwnerPath, DataType>,
+    needs_key: &mut bool,
+) -> Option<Hir> {
     let mut apps = Vec::new();
     for (_, tree) in &unit.files {
         for decl in &tree.decls {
@@ -316,6 +392,10 @@ pub fn check(
     let mut checker = Checker {
         bag,
         registry,
+        key_types: keys,
+        needs_key,
+        checking_key: false,
+        instance_bindings: BTreeSet::new(),
         ext_fields: std::collections::BTreeSet::new(),
         app_writes: Vec::new(),
         meta_reads: Vec::new(),
@@ -482,6 +562,10 @@ pub fn check(
 struct Checker<'bag, 'registry> {
     bag: &'bag mut Bag,
     registry: &'registry contract::ContractCatalog,
+    key_types: &'registry BTreeMap<node::OwnerPath, DataType>,
+    needs_key: &'bag mut bool,
+    checking_key: bool,
+    instance_bindings: BTreeSet<(node::OwnerPath, String)>,
     /// The `ext` vocabulary the instantiated connectors' sheets
     /// declare — standard external-context leaves are always known.
     ext_fields: std::collections::BTreeSet<String>,
@@ -665,11 +749,20 @@ impl Checker<'_, '_> {
             }
             Err(diagnostics) => {
                 let base = source.span.range().start;
-                for diagnostic in diagnostics {
+                for mut diagnostic in diagnostics {
                     // The registry owns the codes, and the expression chain's
                     // typed kind chooses them — never the human text,
                     // which is free to change.
                     let code = match diagnostic.kind {
+                        expr::DiagnosticKind::MissingInstanceKey => {
+                            if self.checking_key {
+                                diagnostic.message =
+                                    String::from("`instance.key` cannot read itself");
+                            } else {
+                                *self.needs_key = true;
+                            }
+                            E_EXPR
+                        }
                         expr::DiagnosticKind::DuplicateMapKey => E_DUP_KEY,
                         expr::DiagnosticKind::AssetCall => E_ASSET,
                         // The depth gate: the same named refusal the
@@ -1767,6 +1860,9 @@ impl Checker<'_, '_> {
         };
         let mut consts = inherited_consts.clone();
         let mut signature = inherited_signature.clone();
+        if let Some(ty) = self.key_types.get(&path) {
+            signature = signature.with("instance.key", ty.clone());
+        }
         let mut edges = Vec::new();
         let mut handlers = Vec::new();
         let mut children = Vec::new();
@@ -1778,7 +1874,7 @@ impl Checker<'_, '_> {
                 GraphItem::Attribute(attribute) => Some(attribute),
                 _ => None,
             }),
-            &signature,
+            inherited_signature,
             &consts,
             decl.span,
         ) {
@@ -1933,20 +2029,8 @@ impl Checker<'_, '_> {
                     }
                 }
                 GraphItem::Val(val) => {
-                    if self.bindable(&val.name, &signature)
-                        && let Some((value, annotations)) =
-                            self.graph_val(val, &signature, &consts)
-                    {
-                        let Some(ty) = self.constant_binding_type(&value, val.span) else {
-                            continue;
-                        };
-                        signature = signature.with(val.name.text.clone(), ty);
-                        consts.insert(val.name.text.clone(), value.value.clone());
-                        graph.vals.push(Val {
-                            name: val.name.text.clone(),
-                            value,
-                            annotations,
-                        });
+                    if let Some(value) = self.owner_val(val, &path, &mut signature, &mut consts) {
+                        graph.vals.push(value);
                     }
                 }
                 GraphItem::Var(var) => self.bag.push(
@@ -1963,7 +2047,7 @@ impl Checker<'_, '_> {
                     // Resolve the Graph's complete boundary and Loop entry
                     // before checking descendant handlers. Preserve each
                     // declaration's lexical constant environment.
-                    children.push((item, signature.clone(), consts.clone()));
+                    children.push((item, signature.clone().without_instance_key(), consts.clone()));
                 }
                 GraphItem::Edge(edge) => edges.push(edge),
                 GraphItem::RemovedPartition(partition) => self.instance_refusal(
@@ -2541,13 +2625,16 @@ impl Checker<'_, '_> {
             let key = match &pending.key {
                 Some(source) => {
                     let signature = signature_for(input_type);
-                    let Some(key_tree) = self.typed_value_tree(
+                    self.checking_key = true;
+                    let key_tree = self.typed_value_tree(
                         source,
                         &signature,
                         None,
                         pending.span,
                         "instance.key",
-                    ) else {
+                    );
+                    self.checking_key = false;
+                    let Some(key_tree) = key_tree else {
                         continue;
                     };
                     let reads_data = expression_reads_data(&key_tree.root);
@@ -2803,7 +2890,14 @@ impl Checker<'_, '_> {
                 );
                 continue;
             }
-            let site = forced_site.unwrap_or_else(|| expression_evaluation_site(&tree.root));
+            let site = forced_site.unwrap_or_else(|| {
+                let base = expression_evaluation_site(&tree.root);
+                if self.reads_instance_value(&tree.root, &node::OwnerPath::from(&pending.node)) {
+                    base.max(crate::plan::EvaluationSite::Instance)
+                } else {
+                    base
+                }
+            });
             if !pending.latest_site.admits(site) {
                 self.bag.push(
                     Diagnostic::new(
@@ -2938,12 +3032,11 @@ impl Checker<'_, '_> {
         );
     }
 
-    fn graph_val(
+    fn binding_tree(
         &mut self,
         val: &ValDecl,
         signature: &expr::Signature,
-        consts: &BTreeMap<String, crate::value::Value>,
-    ) -> Option<(Const, AnnotationTable)> {
+    ) -> Option<(expr::Tree, AnnotationTable)> {
         let (expected, annotations) = match &val.ty {
             Some(ty) => {
                 let schema = self.resolve_executable_schema(ty)?;
@@ -2958,8 +3051,87 @@ impl Checker<'_, '_> {
             val.span,
             &val.name.text,
         )?;
-        self.reduce_constant(tree, val.span, consts)
-            .map(|value| (value, annotations))
+        Some((tree, annotations))
+    }
+
+    fn constant_val(
+        &mut self,
+        val: &ValDecl,
+        signature: &expr::Signature,
+        consts: &BTreeMap<String, crate::value::Value>,
+    ) -> Option<(Const, AnnotationTable)> {
+        let (tree, annotations) = self.binding_tree(val, signature)?;
+        Some((self.reduce_constant(tree, val.span, consts)?, annotations))
+    }
+
+    fn instance_path(&self, path: &[String], owner: &node::OwnerPath) -> bool {
+        if matches!(path, [root, key, ..] if root == "instance" && key == "key") {
+            return true;
+        }
+        let Some(name) = path.first() else {
+            return false;
+        };
+        let mut cursor = Some(owner.clone());
+        while let Some(path) = cursor {
+            if self
+                .instance_bindings
+                .contains(&(path.clone(), name.clone()))
+            {
+                return true;
+            }
+            cursor = path.parent();
+        }
+        false
+    }
+
+    fn reads_instance_value(&self, tree: &expr::Expr, owner: &node::OwnerPath) -> bool {
+        expression_reads_path(tree, |path| self.instance_path(path, owner))
+    }
+
+    fn owner_val(
+        &mut self,
+        val: &ValDecl,
+        owner: &node::OwnerPath,
+        signature: &mut expr::Signature,
+        consts: &mut BTreeMap<String, crate::value::Value>,
+    ) -> Option<Val> {
+        if !self.bindable(&val.name, signature) {
+            return None;
+        }
+        let (tree, annotations) = self.binding_tree(val, signature)?;
+        let name = val.name.text.clone();
+        let (tree, resolved, ty) = if self.reads_instance_value(&tree.root, owner) {
+            // A partially dynamic expression still cannot capture mutable state
+            // or a message. Each free path must name an immutable dependency.
+            if expression_reads_path(&tree.root, |path| {
+                !self.instance_path(path, owner)
+                    && path.first().is_none_or(|root| !consts.contains_key(root))
+            }) {
+                let detail =
+                    "an instance binding can read only immutable values and its owner's key";
+                self.bag.push(
+                    Diagnostic::new(E_EXPR, Phase::Check, detail)
+                        .with_span(val.span)
+                        .with_field("detail", detail),
+                );
+                return None;
+            }
+            self.instance_bindings.insert((owner.clone(), name.clone()));
+            let ty = tree.ty.clone();
+            (tree, None, ty)
+        } else {
+            let constant = self.reduce_constant(tree, val.span, consts)?;
+            let ty = self.constant_binding_type(&constant, val.span)?;
+            consts.insert(name.clone(), constant.value.clone());
+            (constant.tree, Some(constant.value), ty)
+        };
+        *signature = signature.clone().with(name.clone(), ty);
+        Some(Val {
+            name,
+            tree,
+            resolved,
+            annotations,
+        })
     }
 
     fn check_unit_constants(&mut self, unit: &Unit) {
@@ -2988,7 +3160,7 @@ impl Checker<'_, '_> {
                     continue;
                 }
                 let Some((mut value, annotations)) =
-                    self.graph_val(val, &signature, &BTreeMap::new())
+                    self.constant_val(val, &signature, &BTreeMap::new())
                 else {
                     continue;
                 };
@@ -3806,6 +3978,11 @@ impl Checker<'_, '_> {
                         Some(format!("the value does not fit the {domain:?} domain"))
                     }
                 }
+                (domain, AttrValue::Expr { site, tree })
+                    if domain.admits_type(&tree.ty) && spec.latest_site.admits(*site) =>
+                {
+                    None
+                }
                 (domain, _) => Some(format!("the value does not fit the {domain:?} domain")),
             };
             if let Some(detail) = fault {
@@ -4048,6 +4225,9 @@ impl Checker<'_, '_> {
         owner_span: Span,
     ) {
         let mut signature = graph_signature.clone();
+        if let Some(ty) = self.key_types.get(&node::OwnerPath::from(&node.path)) {
+            signature = signature.with("instance.key", ty.clone());
+        }
         let mut consts = graph_consts.clone();
         // Duplicate attributes are a SYNTACTIC property: a name
         // written twice refuses even when its first value failed to
@@ -4114,19 +4294,13 @@ impl Checker<'_, '_> {
                     }
                 }
                 OperatorItem::Val(val) => {
-                    if self.bindable(&val.name, &signature)
-                        && let Some((value, annotations)) = self.graph_val(val, &signature, &consts)
-                    {
-                        let Some(ty) = self.constant_binding_type(&value, val.span) else {
-                            continue;
-                        };
-                        signature = signature.with(val.name.text.clone(), ty);
-                        consts.insert(val.name.text.clone(), value.value.clone());
-                        node.vals.push(Val {
-                            name: val.name.text.clone(),
-                            value,
-                            annotations,
-                        });
+                    if let Some(value) = self.owner_val(
+                        val,
+                        &node::OwnerPath::from(&node.path),
+                        &mut signature,
+                        &mut consts,
+                    ) {
+                        node.vals.push(value);
                     }
                 }
                 OperatorItem::Var(var) => {
@@ -4207,6 +4381,7 @@ impl Checker<'_, '_> {
                         &consts,
                         attribute.span,
                         expression_setting,
+                        &node::OwnerPath::from(&node.path),
                     ) && let NodeSemantics::Connector { attributes, .. } =
                         &mut node.semantics
                     {
@@ -5504,6 +5679,7 @@ impl Checker<'_, '_> {
         consts: &BTreeMap<String, crate::value::Value>,
         span: Span,
         expression_setting: bool,
+        owner: &node::OwnerPath,
     ) -> Option<AttrValue> {
         match value {
             // The parser already spoke for its recovery form.
@@ -5514,16 +5690,26 @@ impl Checker<'_, '_> {
             {
                 Some(AttrValue::Word(expr.text.clone()))
             }
-            SynValue::Expr(expr) => self.constant(expr, signature, consts).map(AttrValue::Const),
-            SynValue::BracedMap(entries) => {
-                let tree = self.map_value_tree(entries, signature, span, None)?;
-                self.reduce_constant(tree, span, consts)
-                    .map(AttrValue::Const)
-            }
-            SynValue::Frontend(_) => {
-                let tree = self.nested_value_tree(value, signature, span)?;
-                self.reduce_constant(tree, span, consts)
-                    .map(AttrValue::Const)
+            SynValue::Expr(_)
+            | SynValue::BracedMap(_)
+            | SynValue::Frontend(_)
+            | SynValue::List { .. } => {
+                let tree = match value {
+                    SynValue::Expr(expr) => self.expr(expr, signature)?,
+                    SynValue::BracedMap(entries) => {
+                        self.map_value_tree(entries, signature, span, None)?
+                    }
+                    _ => self.nested_value_tree(value, signature, span)?,
+                };
+                if self.reads_instance_value(&tree.root, owner) {
+                    Some(AttrValue::Expr {
+                        site: crate::plan::EvaluationSite::Instance,
+                        tree,
+                    })
+                } else {
+                    self.reduce_constant(tree, span, consts)
+                        .map(AttrValue::Const)
+                }
             }
             SynValue::Tagged { case, .. }
                 if crate::compiler::parser::is_dead_initializer_tag(&case.text) =>
@@ -8205,14 +8391,14 @@ fn remap_graph_assets(graph: &mut Graph, remap: &[u32]) {
             }
         }
         for val in &mut node.vals {
-            expr(&mut val.value.tree.root, remap);
+            expr(&mut val.tree.root, remap);
         }
         for handler in &mut node.handlers {
             remap_handler(handler, remap);
         }
     }
     for val in &mut graph.vals {
-        expr(&mut val.value.tree.root, remap);
+        expr(&mut val.tree.root, remap);
     }
     for nested in &mut graph.graphs {
         remap_graph_assets(nested, remap);

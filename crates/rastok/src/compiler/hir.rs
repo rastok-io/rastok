@@ -125,13 +125,15 @@ pub struct Const {
     pub value: crate::value::Value,
 }
 
-/// One constant binding.
+/// An immutable owner binding, reduced at plan time or at instance birth.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Val {
     /// The binding name.
     pub name: String,
-    /// The bound constant.
-    pub value: Const,
+    /// Authored expression; evaluation time does not erase its identity.
+    pub tree: expr::Tree,
+    /// A closed plan value. Per-instance expressions have no such value.
+    pub resolved: Option<crate::value::Value>,
     /// Policy attached to the binding's explicit resolved type, empty when
     /// the binding was inferred or unannotated.
     pub annotations: AnnotationTable,

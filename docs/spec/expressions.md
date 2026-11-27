@@ -58,7 +58,7 @@ currently admitted member is `instance.key`, available only while checking or
 running a Node that declares `instance.key`. It denotes that owner's local
 selected key; it never searches an ancestor and never becomes null. An
 enclosing Graph passes such context to descendants through an immutable
-lexical `val`.
+lexical `val`. An assignment under `instance` refuses at check.
 
 Expression availability is phase-checked. The target phase model gives
 unit/App boot `val`s and effective settings bound at boot exact `env()` /

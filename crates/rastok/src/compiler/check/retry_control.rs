@@ -30,21 +30,6 @@ fn body_has_retry(body: &[OperatorItem]) -> bool {
 }
 
 impl Checker<'_, '_> {
-    fn retry_val(
-        &mut self,
-        val: &ValDecl,
-        signature: &mut expr::Signature,
-        consts: &mut BTreeMap<String, crate::value::Value>,
-    ) {
-        if self.bindable(&val.name, signature)
-            && let Some((value, _)) = self.graph_val(val, signature, consts)
-            && let Some(ty) = self.constant_binding_type(&value, val.span)
-        {
-            *signature = signature.clone().with(val.name.text.clone(), ty);
-            consts.insert(val.name.text.clone(), value.value);
-        }
-    }
-
     pub(super) fn retry_connector(
         &mut self,
         decl: &ConnectorDecl,
@@ -154,12 +139,16 @@ impl Checker<'_, '_> {
         };
         let fixed_guarantee = id.as_str() == crate::connector::stdlib::FILE_CONNECTOR_ID;
         let mut idempotent = fixed_guarantee;
+        let owner = node::OwnerPath::from(path);
         let mut signature = inherited_signature.clone();
+        if let Some(ty) = self.key_types.get(&owner) {
+            signature = signature.with("instance.key", ty.clone());
+        }
         let mut consts = inherited_consts.clone();
         for item in &decl.body {
             let attribute = match item {
                 OperatorItem::Val(val) => {
-                    self.retry_val(val, &mut signature, &mut consts);
+                    self.owner_val(val, &owner, &mut signature, &mut consts);
                     continue;
                 }
                 OperatorItem::Attribute(attribute) => attribute,

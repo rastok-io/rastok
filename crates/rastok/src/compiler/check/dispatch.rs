@@ -618,6 +618,16 @@ impl Checker<'_, '_> {
                     }
                 }
                 SynStatement::Assign { target, ty, value } => {
+                    if matches!(target.segments.as_slice(), [root, _, ..] if root.text == "instance")
+                    {
+                        let detail = "`instance.key` is read-only";
+                        self.bag.push(
+                            Diagnostic::new(E_EXPR, Phase::Check, detail)
+                                .with_span(target.span)
+                                .with_field("detail", detail),
+                        );
+                        continue;
+                    }
                     if ty.is_some() {
                         self.deferred("a typed assignment", target.span);
                     }

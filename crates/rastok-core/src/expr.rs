@@ -537,6 +537,13 @@ impl Signature {
             .or_else(|| self.names.get(name))
     }
 
+    /// Enter a lexical child. Immutable names remain visible; the parent's
+    /// contextual key is never the child's key.
+    pub fn without_instance_key(mut self) -> Self {
+        self.names.remove("instance.key");
+        self
+    }
+
     /// Records the closed type selected by a match arm. Unlike a positive
     /// `is`, selection keeps the tagged value rather than extracting its
     /// payload, and does not replace the path's declared type.
@@ -793,6 +800,8 @@ impl Bindings for BTreeMap<String, EvalValue> {
 pub enum DiagnosticKind {
     /// Any fault without a dedicated kind yet.
     General,
+    /// A read of the owner-local key before its type is available.
+    MissingInstanceKey,
     /// A static map literal carrying the same key twice.
     DuplicateMapKey,
     /// A malformed build-time `asset(…)` call. The source compiler adapts
@@ -2639,6 +2648,16 @@ fn check(expr: &Expr, signature: &Signature, text: Option<&str>) -> Result<DataT
                 }
             }
             let Some((mut current, consumed)) = resolved else {
+                if matches!(segments.as_slice(), [owner, key, ..] if owner == "instance" && key == "key")
+                {
+                    return Err(Diagnostic {
+                        kind: DiagnosticKind::MissingInstanceKey,
+                        message: String::from(
+                            "`instance.key` needs an owner that declares `instance = { key = … }`; a Graph passes its key to descendants through a `val`",
+                        ),
+                        range: whole.clone(),
+                    });
+                }
                 return Err(fail(format!("`{}` is not a visible name", segments[0])));
             };
             if consumed < segments.len()
@@ -3213,10 +3232,17 @@ fn eval_expr(expr: &Expr, bindings: &dyn Bindings) -> Result<EvalValue, Error> {
             if let Some(value) = bindings.get(&dotted)? {
                 return Ok(value);
             }
+            // A structured key is bound at `instance.key`, not at `instance`.
+            let (root, fields) = match segments.as_slice() {
+                [instance, key, tail @ ..] if instance == "instance" && key == "key" => {
+                    ("instance.key", tail)
+                }
+                _ => (segments[0].as_str(), &segments[1..]),
+            };
             let mut value = bindings
-                .get(&segments[0])?
-                .ok_or_else(|| fault(format!("`{}` is not bound", segments[0])))?;
-            for segment in &segments[1..] {
+                .get(root)?
+                .ok_or_else(|| fault(format!("`{root}` is not bound")))?;
+            for segment in fields {
                 // A member access IS the structural demand.
                 value = concrete(value, bindings)?;
                 match value {

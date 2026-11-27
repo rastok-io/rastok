@@ -67,7 +67,7 @@ pub fn semantic_hash(hir: &Hir) -> SemanticHash {
     writer.count(vals.len());
     for val in vals {
         writer.str(&val.name);
-        writer.expr(&val.value.tree.root);
+        writer.expr(&val.tree.root);
         writer.annotations(&val.annotations);
     }
     let mut nodes: Vec<_> = sorted_nodes(hir);
@@ -110,7 +110,7 @@ pub fn semantic_hash(hir: &Hir) -> SemanticHash {
             writer.count(vals.len());
             for val in vals {
                 writer.str(&val.name);
-                writer.expr(&val.value.tree.root);
+                writer.expr(&val.tree.root);
                 writer.annotations(&val.annotations);
             }
         }
@@ -536,9 +536,9 @@ pub fn lower(hir: &Hir) -> Result<(ExecutionPlan, SymbolTable), LowerError> {
             }
             CheckedOwner::Node(node) => {
                 constants.extend(
-                    node.vals
-                        .iter()
-                        .map(|value| (value.name.clone(), value.value.value.clone())),
+                    node.vals.iter().filter_map(|value| {
+                        value.resolved.clone().map(|v| (value.name.clone(), v))
+                    }),
                 );
                 let (body, ports) = lower_executor_body(hir, node, &graph_path);
                 (
@@ -599,8 +599,10 @@ pub fn lower(hir: &Hir) -> Result<(ExecutionPlan, SymbolTable), LowerError> {
             })?;
         let mut consts = graph_runtime_constant_environment(hir, &graph_path);
         for val in &hir_node.vals {
-            if val.annotations.is_empty() {
-                consts.insert(val.name.clone(), val.value.value.clone());
+            if val.annotations.is_empty()
+                && let Some(resolved) = &val.resolved
+            {
+                consts.insert(val.name.clone(), resolved.clone());
             }
         }
         let subst = |tree: &expr::Tree| substitute_tree(tree, &consts);
@@ -634,7 +636,7 @@ fn lower_executor_body(
             .vals
             .iter()
             .filter(|value| value.annotations.is_empty())
-            .map(|value| (value.name.clone(), value.value.value.clone())),
+            .filter_map(|value| value.resolved.clone().map(|v| (value.name.clone(), v))),
     );
     let mut ports = hir_node.ports.clone();
     ports.sort_by(|a, b| a.key().cmp(&b.key()));
@@ -708,9 +710,13 @@ fn lower_owner_values(values: &[crate::compiler::hir::Val]) -> Vec<OwnerValue> {
         .iter()
         .map(|value| OwnerValue {
             name: value.name.clone(),
-            site: EvaluationSite::Plan,
-            expr: value.value.tree.clone(),
-            resolved: Some(value.value.value.clone()),
+            site: if value.resolved.is_some() {
+                EvaluationSite::Plan
+            } else {
+                EvaluationSite::Instance
+            },
+            expr: value.tree.clone(),
+            resolved: value.resolved.clone(),
             annotations: value.annotations.clone(),
         })
         .collect();
@@ -1024,7 +1030,7 @@ fn graph_constant_environment(
                 graph
                     .vals
                     .iter()
-                    .map(|value| (value.name.clone(), value.value.value.clone())),
+                    .filter_map(|value| value.resolved.clone().map(|v| (value.name.clone(), v))),
             );
         }
     }
@@ -1054,7 +1060,7 @@ fn graph_runtime_constant_environment(
                     .vals
                     .iter()
                     .filter(|value| value.annotations.is_empty())
-                    .map(|value| (value.name.clone(), value.value.value.clone())),
+                    .filter_map(|value| value.resolved.clone().map(|v| (value.name.clone(), v))),
             );
         }
     }
@@ -1570,7 +1576,7 @@ impl Writer<'_> {
         self.count(vals.len());
         for val in vals {
             self.str(&val.name);
-            self.tree(&val.value.tree);
+            self.tree(&val.tree);
             self.annotations(&val.annotations);
         }
         let mut attributes: Vec<_> = node.attributes().iter().collect();

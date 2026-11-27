@@ -1436,13 +1436,8 @@ fn handler_signature(
     for value in &node.vals {
         signature = signature.with(&value.name, value.expr.ty.clone());
     }
-    let mut owner = Some(slot);
-    while let Some(slot) = owner {
-        if let Some(key) = &plan.nodes[slot.index()].instance.key {
-            signature = signature.with("instance.key", key.ty.clone());
-            break;
-        }
-        owner = plan.nodes[slot.index()].parent;
+    if let Some(key) = &node.instance.key {
+        signature = signature.with("instance.key", key.ty.clone());
     }
     for var in node.vars() {
         signature = signature.with(&var.name, var.ty.clone());
