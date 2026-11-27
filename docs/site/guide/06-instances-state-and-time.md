@@ -41,10 +41,10 @@ deadlines. The journal records that exact destination generation.
 
 ## Values and mutable state
 
-A `val` is immutable in its lexical scope. A handler-local value is computed
-for that transaction; a Node-level value is derived for the instance and may
-be used by descendants. It is useful for shared constants and settings, not
-for a counter that changes on each arrival.
+A handler-local `val` lasts one transaction. A Node-level `val` can read
+that owner's `instance.key`, as can its handlers (including `on stop`) and
+instance-bound settings. A Graph can pass its key to children through a
+named `val`; the children never inherit `instance.key`.
 
 A `var` belongs to one Operator instance. In `examples/sensor-alarm.rkg`,
 lines 19–21, each sensor keeps its own alarm state, even across a silent period:

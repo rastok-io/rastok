@@ -5,6 +5,22 @@
 > evidence. Companion to [`errata.md`](errata.md) (defects found);
 > git history carries the full context of each entry.
 
+## D-2026-11-27-2: Read the owner's selected key at each instance site
+
+`instance.key` denotes this owner's resolved key, including its fields
+when the key is a struct. The owner can read it in every handler, including
+`on start` and `on stop`, in per-instance immutable bindings, and in
+Connector settings whose Contract admits that site. A Graph can pass a
+derived `val` to its descendants. A child cannot read the Graph's key as
+its own, nor can a key expression read the key it is defining.
+
+The key is read-only. Assignment under `instance` refuses at check:
+another key is another instance, not a mutation of the current one.
+This implements the local contextual root already specified in
+expressions.md and grammar.md. **Rejected:** copying the key to a state
+cell on the first message (there is no such input during stop), and
+introducing an ancestor-key path.
+
 ## D-2026-11-27-1: Read a declared UTC timestamp at the JSON response boundary
 
 A typed HttpClient response decodes a UTC timestamp field from the same

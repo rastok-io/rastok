@@ -741,6 +741,49 @@ graph file_path : App {
 }
 
 #[test]
+fn a_recovered_idle_owner_reads_its_selected_key_without_an_input() {
+    let source = r#"graph app : App {
+  input in: int
+  output out: int
+  operator counter {
+    input in: int
+    output out: int
+    instance = { key = data }
+    lifetime = { kind = idle; max = duration("1s") }
+    val selected = instance.key
+    on in { }
+    on stop { out = selected + instance.key }
+  }
+  in -> counter -> out
+}"#;
+    let built = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap();
+    let version = GraphVersion(1);
+    let mut journal = MemJournal::new(version);
+    {
+        let mut original = Execution::new(&built.plan, version);
+        original
+            .accept_input(&mut journal, int_submission(21))
+            .unwrap();
+        original.run_ready(&mut journal).unwrap();
+        assert!(original.outputs().is_empty());
+    }
+    let mut restored = Execution::new(&built.plan, version);
+    restored.recover_from_journal(&journal).unwrap();
+    restored
+        .advance_to(
+            &mut journal,
+            &mut CallDriver(&mut EchoWorld::default()),
+            rastok::time::LogicalTime::from_nanoseconds(1_000_000_000),
+        )
+        .unwrap();
+    assert_eq!(restored.outputs().len(), 1);
+    assert_eq!(
+        restored.outputs()[0].envelope.data(),
+        &Data::materialized(Value::Int(42))
+    );
+}
+
+#[test]
 fn the_m0_probe_runs_end_to_end() {
     let (journal, outputs) = run_probe();
     // The whole mechanical chain, in causal order: birth, the

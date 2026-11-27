@@ -168,7 +168,7 @@ applications outside the spatial DAG.
 | `meta.sys.id`, `parent_id`, `origin_id`, `graph_version` | Runtime identity and version fields | Runtime only, including in the Lab |
 | `meta.app.*` | Fields inferred from graph-authored writes | Declared-by-use application metadata; conflicting types refuse |
 | `meta.ext.*` | Contract-declared boundary context | Declared fields only; the payload/content-type coupling remains enforced |
-| `instance.key` | Local selected key of the declaring Node | Never assigned |
+| `instance.key` | Selected key of this owner, with fields for a struct key | Read-only in handlers, owner bindings and instance-bound settings; not in its own definition or an unkeyed child |
 | `Loop.state` | Envelope admitted to the current Loop application | Replaced through a manager command, not mutated directly |
 | `<port>.data`, `<port>.meta` | Named inputs in a join | Emissions select a named source explicitly |
 

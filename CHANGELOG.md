@@ -19,6 +19,10 @@ carry their own number. Every changelog entry states them.
 
 ## Unreleased
 
+Keyed owners can read `instance.key` in their handlers, immutable values
+and instance-bound Connector settings. A Graph can pass its key through
+a named value. The key cannot be assigned or read from an ancestor.
+
 An entire port payload may be a timestamp, duration or null. The terminal
 renders UTC timestamps and signed seconds directly. A typed JSON response
 can declare UTC timestamp fields: malformed text refuses the whole body
