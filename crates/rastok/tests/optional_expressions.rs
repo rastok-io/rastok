@@ -57,3 +57,72 @@ lab L {
 fn string_member_functions_compare_strings_in_a_decoded_package() {
     assert_roundtrip_scenarios(include_str!("fixtures/language_0_2/string-search.rkg"), 2);
 }
+
+#[test]
+fn integer_literals_take_the_declared_type_without_changing_the_suffixed_plan() {
+    let source = include_str!("fixtures/language_0_2/integer-destinations.rkg");
+    let compilation = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap();
+    // Measured on the same program with explicit unsigned literals.
+    assert_eq!(
+        compilation.hash.to_string(),
+        "22a15fa20702d2128c6110108cd1fafb51166c31fd22e511c5ce172d6002de13"
+    );
+    assert_roundtrip_scenarios(source, 1);
+}
+
+#[test]
+fn integer_limits_apply_to_the_literal_not_to_a_computed_value() {
+    let catalog = ContractCatalog::try_m0().unwrap();
+    for (ty, low, high, below, above) in [
+        (
+            "int",
+            "-2147483648",
+            "2147483647",
+            "-2147483649",
+            "2147483648",
+        ),
+        (
+            "long",
+            "-9223372036854775808",
+            "9223372036854775807",
+            "-9223372036854775809",
+            "9223372036854775808",
+        ),
+        (
+            "uint",
+            "0",
+            "18446744073709551615",
+            "-1",
+            "18446744073709551616",
+        ),
+    ] {
+        let graph = |literal: &str| {
+            format!(
+                "graph app : App {{ input in: int; output out: {ty}; operator pick {{ input in: int; output out: {ty}; var n: {ty} = {literal}; on in {{ n = {literal}; out = n }} }}; in -> pick -> out }}"
+            )
+        };
+        for good in [low, high] {
+            let plan = compile(&[&graph(good)], &catalog).unwrap();
+            rastok::plan::decode(&rastok::plan::encode(&plan.plan, &plan.hash)).unwrap();
+        }
+        for bad in [below, above] {
+            let errors = compile(&[&graph(bad)], &catalog).unwrap_err();
+            assert!(
+                errors
+                    .diagnostics()
+                    .iter()
+                    .any(|d| d.code().to_string() == "E-PORT-TYPE"
+                        && [bad, low, high].iter().all(|s| d.message().contains(s))),
+                "{errors:?}"
+            );
+        }
+    }
+    let bad = "graph app : App { input in: int; output out: uint; operator o { input in: int; output out: uint; on in { out = data + 1 } }; in -> o -> out }";
+    let errors = compile(&[bad], &catalog).unwrap_err();
+    assert!(
+        errors
+            .diagnostics()
+            .iter()
+            .any(|d| d.code().to_string() == "E-PORT-TYPE")
+    );
+}

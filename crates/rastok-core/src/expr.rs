@@ -819,6 +819,8 @@ impl Bindings for BTreeMap<String, EvalValue> {
 pub enum DiagnosticKind {
     /// Any fault without a dedicated kind yet.
     General,
+    /// A literal does not fit its declared integer destination.
+    IntegerRange(IntegerType),
     /// A read of the owner-local key before its type is available.
     MissingInstanceKey,
     /// A static map literal carrying the same key twice.
@@ -1125,7 +1127,10 @@ fn compile_contextual(
     signature: &Signature,
     expected: Option<&DataType>,
 ) -> Result<Tree, Vec<Diagnostic>> {
-    let tokens = lex(text)?;
+    let mut tokens = lex(text)?;
+    if let Some(expected) = expected {
+        contextual_integer_tokens(&mut tokens, text, expected).map_err(|error| vec![error])?;
+    }
     let mut parser = ExprParser {
         tokens: &tokens,
         pos: 0,
@@ -1664,6 +1669,8 @@ pub(crate) fn value_bindings(values: &BTreeMap<String, Value>) -> BTreeMap<Strin
 enum Tok<'a> {
     Int(i64),
     Uint(u64),
+    IntegerOverflow,
+    FoldedSign,
     Double(f64),
     Str(String),
     Ident(&'a str),
@@ -1700,6 +1707,121 @@ enum Tok<'a> {
 struct Spanned<'a> {
     tok: Tok<'a>,
     range: Range<usize>,
+}
+
+/// Apply the destination only to a whole literal. A computed operand inside
+/// a collection (such as `data + 1`) retains its own expression types.
+/// Work on tokens before converting magnitudes: i64::MIN and u64::MAX
+/// cannot both be represented by the default signed literal carrier.
+fn contextual_integer_tokens(
+    tokens: &mut Vec<Spanned<'_>>,
+    text: &str,
+    expected: &DataType,
+) -> Result<(), Diagnostic> {
+    let mut work = vec![(0..tokens.len(), expected)];
+    let mut folded_sign = false;
+    while let Some((range, mut ty)) = work.pop() {
+        if let DataType::StructuralUnion(union) = ty
+            && let [DataType::Null, inner] | [inner, DataType::Null] = union.branches()
+        {
+            ty = inner;
+        }
+        let slice = &tokens[range.clone()];
+        let (Some(first), Some(last)) = (slice.first(), slice.last()) else {
+            continue;
+        };
+        if first.tok == Tok::LParen && last.tok == Tok::RParen {
+            work.push((range.start + 1..range.end - 1, ty));
+            continue;
+        }
+        if let DataType::Integer(integer) = ty {
+            let negative = match slice {
+                [_] => false,
+                [sign, _] if sign.tok == Tok::Minus => true,
+                _ => continue,
+            };
+            if !matches!(last.tok, Tok::Int(_) | Tok::Uint(_) | Tok::IntegerOverflow) {
+                continue;
+            }
+            let digits = text[last.range.clone()].trim_end_matches('u');
+            let number = digits
+                .parse::<i128>()
+                .ok()
+                .map(|n| if negative { -n } else { n });
+            let (min, max) = match integer {
+                IntegerType::Signed(w) => {
+                    (-(1i128 << (w.bits() - 1)), (1i128 << (w.bits() - 1)) - 1)
+                }
+                IntegerType::Unsigned(w) => (0, (1i128 << w.bits()) - 1),
+            };
+            let Some(n) = number.filter(|n| (min..=max).contains(n)) else {
+                let range = first.range.start..last.range.end;
+                return Err(Diagnostic {
+                    kind: DiagnosticKind::IntegerRange(*integer),
+                    message: format!(
+                        "this destination requires {ty}; integer literal `{}` falls outside {min} to {max}",
+                        &text[range.clone()]
+                    ),
+                    range,
+                });
+            };
+            // Retain the original unary node for a signed literal that
+            // already fit: its shape is part of the semantic identity.
+            let replacement = match integer {
+                IntegerType::Signed(_) if negative && n != i128::from(i64::MIN) => {
+                    Tok::Int((-n) as i64)
+                }
+                IntegerType::Signed(_) => Tok::Int(n as i64),
+                IntegerType::Unsigned(_) => Tok::Uint(n as u64),
+            };
+            if negative
+                && (n == i128::from(i64::MIN) || matches!(integer, IntegerType::Unsigned(_)))
+            {
+                tokens[range.start].tok = Tok::FoldedSign;
+                folded_sign = true;
+            }
+            tokens[range.end - 1].tok = replacement;
+            continue;
+        }
+        // Only a literal container passes its element expectation inward.
+        // Brackets belonging to indices, calls or compound expressions do not.
+        let (element, map) = match (ty, &first.tok, &last.tok) {
+            (DataType::Array(a), Tok::LBrack, Tok::RBrack) => (a.element(), false),
+            (DataType::Map(m), Tok::LBrace, Tok::RBrace) => (m.value(), true),
+            _ => continue,
+        };
+        let mut nesting = 0usize;
+        let mut start = range.start + 1;
+        let mark = work.len();
+        for i in range.start + 1..range.end {
+            let token = &tokens[i].tok;
+            if nesting == 0 && (token == &Tok::Comma || i + 1 == range.end) {
+                let value = if map { start + 2 } else { start };
+                if value < i
+                    && (!map
+                        || matches!(tokens[start].tok, Tok::Str(_))
+                            && tokens[start + 1].tok == Tok::Colon)
+                {
+                    work.push((value..i, element));
+                }
+                start = i + 1;
+            } else {
+                match token {
+                    Tok::LBrace | Tok::LBrack | Tok::LParen => nesting += 1,
+                    Tok::RBrace | Tok::RBrack | Tok::RParen if nesting == 0 => {
+                        work.truncate(mark);
+                        break;
+                    }
+                    Tok::RBrace | Tok::RBrack | Tok::RParen => nesting -= 1,
+                    _ => {}
+                }
+            }
+        }
+    }
+    if folded_sign {
+        tokens.retain(|token| token.tok != Tok::FoldedSign);
+    }
+    Ok(())
 }
 
 fn lex(text: &str) -> Result<Vec<Spanned<'_>>, Vec<Diagnostic>> {
@@ -1755,15 +1877,11 @@ fn lex(text: &str) -> Result<Vec<Spanned<'_>>, Vec<Diagnostic>> {
                     pos += 1;
                 }
                 if pos < bytes.len() && bytes[pos] == b'u' {
-                    let value = text[start..pos].parse().map_err(|_| {
-                        vec![Diagnostic {
-                            kind: DiagnosticKind::General,
-                            message: String::from("uint literal out of range"),
-                            range: start..pos,
-                        }]
-                    })?;
+                    let value = text[start..pos]
+                        .parse()
+                        .map_or(Tok::IntegerOverflow, Tok::Uint);
                     pos += 1;
-                    Tok::Uint(value)
+                    value
                 } else if pos + 1 < bytes.len()
                     && bytes[pos] == b'.'
                     && bytes[pos + 1].is_ascii_digit()
@@ -1781,14 +1899,9 @@ fn lex(text: &str) -> Result<Vec<Spanned<'_>>, Vec<Diagnostic>> {
                     })?;
                     Tok::Double(value)
                 } else {
-                    let value = text[start..pos].parse().map_err(|_| {
-                        vec![Diagnostic {
-                            kind: DiagnosticKind::General,
-                            message: String::from("int literal out of range"),
-                            range: start..pos,
-                        }]
-                    })?;
-                    Tok::Int(value)
+                    text[start..pos]
+                        .parse()
+                        .map_or(Tok::IntegerOverflow, Tok::Int)
                 }
             }
             quote @ (b'"' | b'\'') => {
@@ -2377,6 +2490,15 @@ impl<'a> ExprParser<'_, 'a> {
         match token.tok {
             Tok::Int(value) => Ok(Expr::Literal(Value::Int(value))),
             Tok::Uint(value) => Ok(Expr::Literal(Value::Uint(value))),
+            Tok::IntegerOverflow => Err(Diagnostic {
+                kind: DiagnosticKind::General,
+                message: String::from(if self.text[token.range.clone()].ends_with('u') {
+                    "uint literal out of range"
+                } else {
+                    "int literal out of range"
+                }),
+                range: token.range,
+            }),
             Tok::Double(value) => Ok(Expr::Literal(Value::Double(value))),
             Tok::Str(value) => Ok(Expr::Literal(Value::Text(value))),
             Tok::True => Ok(Expr::Literal(Value::Bool(true))),

@@ -666,7 +666,7 @@ impl Checker<'_, '_> {
                                             source,
                                             signature,
                                             false,
-                                            Some(&var.ty),
+                                            Some((&var.ty, &var.name)),
                                         )
                                         .and_then(|(tree, _)| {
                                             self.inline_unit_constants(tree, signature, source.span)

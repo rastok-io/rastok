@@ -118,6 +118,11 @@ owns constraints such as integer and float width, fixed collection length,
 decimal precision, temporal unit and timestamp timezone. An envelope does not
 repeat that tree merely because its payload is materialized.
 
+Where a declaration, field, collection element, port, Lab step or Connector
+setting expects an integer, an integer literal takes that type if its signed
+value fits. Otherwise `E-PORT-TYPE` gives the literal and both bounds.
+A computed integer does not gain an implicit conversion.
+
 The materialized carriers are consequently smaller than the type algebra:
 
 - signed integers use one `i64` carrier and unsigned integers one `u64`
