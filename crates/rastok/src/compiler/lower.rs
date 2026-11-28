@@ -1958,6 +1958,9 @@ impl Writer<'_> {
                     expr::Function::Has => 7,
                     expr::Function::String => 8,
                     expr::Function::Member => 9,
+                    expr::Function::Contains => 10,
+                    expr::Function::StartsWith => 11,
+                    expr::Function::EndsWith => 12,
                 });
                 self.count(args.len());
                 for arg in args {

@@ -79,6 +79,9 @@ and list elements may contain an empty map.
 
 | Signature | Result | Availability and constraints |
 |---|---|---|
+| `s.contains(t)` | `bool` | Tests whether the string `t` occurs in the string `s` |
+| `s.startsWith(t)` | `bool` | Tests the exact prefix, including an empty one |
+| `s.endsWith(t)` | `bool` | Tests the exact suffix, without case folding |
 | `size(string \| bytes \| array<T> \| map<K,V> \| variant)` | `int` | Unicode character count for text, byte count for bytes, entry count otherwise |
 | `has(object.member)` | `bool` | Final-member presence on a closed struct or string-keyed map; present null is true; only dotted selection |
 | `now()` | `timestamp` | One transaction-fixed civil instant, derived from the run origin and logical time; handler context only |
@@ -211,6 +214,7 @@ position.
 
 | Item | Specification |
 |---|---|
+| Regular expression matching (`s.matches(pattern)`) | Not part of the three string predicates in D-2026-11-28-1 |
 | Per-item fan-out (`foreach` is reserved); `for item in` is not accepted | `docs/spec/grammar.md`, reserved-keyword section |
 | Expression macros `exists`, `exists_one`, `all`, `map`, `filter`, optional-access syntax and the `in` operator | `docs/spec/grammar.md`, expression production; current subset in `docs/spec/expressions.md` §1.1 |
 | jq, SQL and additional registered guest-language implementations | `docs/spec/expressions.md` §§2–3 |

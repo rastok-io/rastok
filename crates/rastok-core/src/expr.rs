@@ -1068,6 +1068,12 @@ pub enum Function {
     /// Field selection on a computed receiver. The second operand is a
     /// literal member name; this has no standalone source function.
     Member,
+    /// `s.contains(t)`, a scalar-sequence substring.
+    Contains,
+    /// `s.startsWith(t)`, a scalar-sequence prefix.
+    StartsWith,
+    /// `s.endsWith(t)`, a scalar-sequence suffix.
+    EndsWith,
 }
 
 impl fmt::Display for Function {
@@ -1082,6 +1088,9 @@ impl fmt::Display for Function {
             Self::Has => "has",
             Self::String => "string",
             Self::Member => ".",
+            Self::Contains => "contains",
+            Self::StartsWith => "startsWith",
+            Self::EndsWith => "endsWith",
         })
     }
 }
@@ -2236,24 +2245,7 @@ impl<'a> ExprParser<'_, 'a> {
         let mut expr = self.primary()?;
         loop {
             if self.eat(&Tok::Dot) {
-                let Some(Tok::Ident(member)) = self.peek().cloned() else {
-                    return Err(self.fail("expected a member name after `.`"));
-                };
-                self.pos += 1;
-                if self.peek() == Some(&Tok::LParen) {
-                    return Err(self.fail(format!(
-                        "method call `.{member}()` is outside this build's subset"
-                    )));
-                }
-                match &mut expr {
-                    Expr::Path(segments) => segments.push(String::from(member)),
-                    _ => {
-                        expr = Expr::Call {
-                            function: Function::Member,
-                            args: vec![expr, Expr::Literal(Value::Text(String::from(member)))],
-                        }
-                    }
-                }
+                expr = self.select_member(expr)?;
             } else if self.eat(&Tok::LBrack) {
                 let index = self.ternary()?;
                 self.expect(&Tok::RBrack, "`]`")?;
@@ -2267,6 +2259,41 @@ impl<'a> ExprParser<'_, 'a> {
                 return Ok(expr);
             }
         }
+    }
+
+    fn select_member(&mut self, mut receiver: Expr) -> Result<Expr, Diagnostic> {
+        let Some(Tok::Ident(member)) = self.peek().cloned() else {
+            return Err(self.fail("expected a member name after `.`"));
+        };
+        self.pos += 1;
+        if self.peek() != Some(&Tok::LParen) {
+            if let Expr::Path(segments) = &mut receiver {
+                segments.push(String::from(member));
+                return Ok(receiver);
+            }
+            return Ok(Expr::Call {
+                function: Function::Member,
+                args: vec![receiver, Expr::Literal(Value::Text(String::from(member)))],
+            });
+        }
+        self.member_call(receiver, member)
+    }
+
+    fn member_call(&mut self, receiver: Expr, member: &str) -> Result<Expr, Diagnostic> {
+        let function = match member {
+            "contains" => Function::Contains,
+            "startsWith" => Function::StartsWith,
+            "endsWith" => Function::EndsWith,
+            _ => {
+                return Err(self.fail(format!(
+                    "method call `.{member}()` is outside this build's subset"
+                )));
+            }
+        };
+        self.pos += 1;
+        let mut args = self.call_arguments()?;
+        args.insert(0, receiver);
+        Ok(Expr::Call { function, args })
     }
 
     // Keep narrowing's resolved `DataType` locals out of the recursive hot
@@ -3009,6 +3036,21 @@ fn check_function(
         range: whole.clone(),
     };
     match function {
+        Function::Contains | Function::StartsWith | Function::EndsWith => {
+            if args.len() != 2 {
+                return Err(fail(format!("`.{function}()` takes one string argument")));
+            }
+            args.iter().try_for_each(|arg| {
+                if check(arg, signature, text)? == DataType::Text {
+                    Ok(())
+                } else {
+                    Err(fail(format!(
+                        "`.{function}()` requires a string receiver and argument"
+                    )))
+                }
+            })?;
+            Ok(DataType::Bool)
+        }
         Function::Member => {
             let [receiver, Expr::Literal(Value::Text(member))] = args else {
                 return Err(fail(String::from(
@@ -3744,6 +3786,15 @@ fn apply_function(
     values: &[EvalValue],
 ) -> Result<EvalValue, Error> {
     match (function, values) {
+        (Function::Contains, [EvalValue::Text(s), EvalValue::Text(t)]) => {
+            Ok(EvalValue::Bool(s.contains(t)))
+        }
+        (Function::StartsWith, [EvalValue::Text(s), EvalValue::Text(t)]) => {
+            Ok(EvalValue::Bool(s.starts_with(t)))
+        }
+        (Function::EndsWith, [EvalValue::Text(s), EvalValue::Text(t)]) => {
+            Ok(EvalValue::Bool(s.ends_with(t)))
+        }
         (Function::Member, [EvalValue::Struct(fields), EvalValue::Text(key)]) => fields
             .iter()
             .find(|(name, _)| name == key)
@@ -5498,6 +5549,12 @@ mod tests {
             "[1, 2, 3][1]",
             "{\"a\": 1, \"b\": 2}[\"b\"]",
             "size([1, 2, 3])",
+            r#""éclair".contains("cl")"#,
+            r#""a界".startsWith("界")"#,
+            r#""a界".endsWith("界")"#,
+            r#""".contains("")"#,
+            r#""abc".startsWith("")"#,
+            r#""abc".endsWith("")"#,
         ];
         let context = cel_interpreter::Context::default();
         for source in compatible {
@@ -5511,6 +5568,24 @@ mod tests {
                 "compatible CEL drift for {source:?}"
             );
         }
+    }
+
+    #[test]
+    fn string_methods_require_one_string_argument_and_no_regex() {
+        for source in [
+            r#""abc".contains(1)"#,
+            r#"1.startsWith("")"#,
+            r#""abc".endsWith()"#,
+            r#""a".contains("a","b")"#,
+        ] {
+            assert!(compile(source, &Signature::new()).is_err(), "{source}");
+        }
+        let errors = compile(r#""abc".matches("abc")"#, &Signature::new()).unwrap_err();
+        assert!(
+            errors[0]
+                .message
+                .contains("method call `.matches()` is outside")
+        );
     }
 
     #[test]

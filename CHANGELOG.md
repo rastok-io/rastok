@@ -19,6 +19,9 @@ carry their own number. Every changelog entry states them.
 
 ## Unreleased
 
+Strings support `contains`, `startsWith` and `endsWith` as exact,
+case-sensitive tests. Regex matching is not implemented.
+
 `string(x)` renders a scalar explicitly, including exact decimals, UTC
 timestamps, durations and enum symbols. A computed `float` rounds to
 binary32 for display; an explicit `as float` still checks its input.

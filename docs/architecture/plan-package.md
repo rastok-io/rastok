@@ -435,7 +435,8 @@ expr       := [1, tagged_value]                   — literal
             | [5, expr, expr, expr]               — ternary
             | [6, expr, expr]                     — index
             | [7, fn (uint), [expr*]]             — call    (1 duration · 2 timestamp · 3 size · 4 decimal ·
-                                                  //   5 asset · 6 media_type · 7 has · 8 string · 9 computed member;
+                                                  //   5 asset · 6 media_type · 7 has · 8 string · 9 computed member ·
+                                                  //   10 contains · 11 startsWith · 12 endsWith;
                                                   //   member takes a receiver and a literal field name; asset is a decoder-recognized pre-binding
                                                   //   form that validation refuses)
             | [8, [expr*]]                        — list literal

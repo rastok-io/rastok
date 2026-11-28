@@ -5,6 +5,14 @@
 > evidence. Companion to [`errata.md`](errata.md) (defects found);
 > git history carries the full context of each entry.
 
+## D-2026-11-28-1: Test a string for a substring, prefix or suffix
+
+`s.contains(t)`, `s.startsWith(t)` and `s.endsWith(t)` take two strings and
+return a boolean. They compare the Unicode scalar sequences exactly, with
+no case folding or normalization. An empty string matches at any position.
+The spelling and results follow CEL. Regular-expression matching, search by
+pattern and replacement are not part of this decision.
+
 ## D-2026-11-27-3: Render a scalar with `string(x)`; keep `as` a checked assertion
 
 Use a pure function, in any expression phase, to turn an admitted value

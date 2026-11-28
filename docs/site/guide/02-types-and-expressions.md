@@ -86,6 +86,10 @@ and `var dossier: Open? = null`, an unchecked `dossier.title` is refused.
 A match can use `dossier is Open => out = dossier.title` and the absence
 branch `_ => out = "No dossier is open"`.
 
+A string can be tested directly: `subject.startsWith("RE:")` checks a
+prefix, `subject.contains("urgent")` a substring, and
+`filename.endsWith(".csv")` a suffix. All three return a boolean.
+
 ## Keep bytes and text distinct
 
 File reads produce `bytes`. Its inspection Operator, from
