@@ -291,6 +291,17 @@ fn derive(
             derive(left, environment, signature)?.annotations,
             derive(right, environment, signature)?.annotations,
         ])?,
+        Expr::Call {
+            function: expr::Function::Member,
+            args,
+        } if let [base, Expr::Literal(Value::Text(name))] = args.as_slice() => {
+            let base = derive(base, environment, signature)?;
+            project_members(
+                &Binding::new(base.ty, base.annotations),
+                core::slice::from_ref(name),
+            )?
+            .annotations
+        }
         Expr::Call { args, .. } => {
             let inputs = args
                 .iter()

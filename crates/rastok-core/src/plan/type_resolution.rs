@@ -19,6 +19,7 @@ use crate::plan::{
     Dispatch, DispatchStep, EmitValue, Endpoint, ExecutionPlan, PlanValidationError,
 };
 use crate::schema_annotation::AnnotationTable;
+use crate::value::Value;
 
 /// Why one effective port type holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1125,7 +1126,10 @@ fn expression_requirement(expr: &expr::Expr, expected: &DataType) -> Option<Type
                 | expr::Function::Timestamp
                 | expr::Function::Decimal
                 | expr::Function::MediaType => Some(DataType::Text),
-                expr::Function::Size | expr::Function::Has | expr::Function::String => None,
+                expr::Function::Size
+                | expr::Function::Has
+                | expr::Function::String
+                | expr::Function::Member => None,
             }?;
             args.first()
                 .and_then(|expr| expression_requirement(expr, &argument))
@@ -1264,7 +1268,13 @@ pub(super) fn resolved_expression_type(expr: &expr::Expr, input: &DataType) -> O
             DataType::Variant => Some(DataType::Variant),
             _ => None,
         },
-        expr::Expr::Call { function, .. } => Some(match function {
+        expr::Expr::Call { function, args } => Some(match function {
+            expr::Function::Member => {
+                let [receiver, expr::Expr::Literal(Value::Text(name))] = args.as_slice() else {
+                    return None;
+                };
+                expr::member_type(&resolved_expression_type(receiver, input)?, name)?.clone()
+            }
             expr::Function::Asset => DataType::BYTES,
             expr::Function::Duration => DataType::DURATION,
             expr::Function::Timestamp => DataType::TIMESTAMP,
@@ -1339,7 +1349,13 @@ fn intrinsic_expression_type(expr: &expr::Expr) -> Option<DataType> {
                 join_produced(&left, &right).ok()
             }
         },
-        expr::Expr::Call { function, .. } => Some(match function {
+        expr::Expr::Call { function, args } => Some(match function {
+            expr::Function::Member => {
+                let [receiver, expr::Expr::Literal(Value::Text(name))] = args.as_slice() else {
+                    return None;
+                };
+                expr::member_type(&intrinsic_expression_type(receiver)?, name)?.clone()
+            }
             expr::Function::Asset => DataType::BYTES,
             expr::Function::Duration => DataType::DURATION,
             expr::Function::Timestamp => DataType::TIMESTAMP,

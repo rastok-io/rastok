@@ -1957,6 +1957,7 @@ impl Writer<'_> {
                     expr::Function::MediaType => 6,
                     expr::Function::Has => 7,
                     expr::Function::String => 8,
+                    expr::Function::Member => 9,
                 });
                 self.count(args.len());
                 for arg in args {

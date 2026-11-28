@@ -33,6 +33,10 @@ An expression:
 The admitted CEL-compatible core includes literals, paths,
 member/index access, arithmetic, comparisons, short-circuit logic,
 ternary expressions, lists, maps and the existing bounded functions.
+Member selection does not require a binding. A computed receiver is
+evaluated once; selecting its declared field gives the same value and type
+as naming the receiver in a local `val` and selecting the field there.
+The selection does not prove that an earlier index or narrowing succeeds.
 Rastok-owned extensions include exact `decimal(...)`, canonical
 `media_type(...)`, the rendering domain of `string(...)`, checked `as`,
 type/case tests through `is`, structs, tagged unions and the
