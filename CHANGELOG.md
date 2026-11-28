@@ -41,7 +41,10 @@ The same rule applies to an optional default, either side of an integer
 comparison and either arm of a conditional. For a `uint` holding 7,
 `u == 7` now returns true. Equality and inequality between computed
 signed and unsigned integers are check errors rather than constant
-answers based on their carriers. Arithmetic is unchanged.
+answers based on their carriers. This also holds when either operand is
+optional, for binary floats against integers, and for `number` against
+`uint`. With a `uint?` holding seven, `u == 7` is true; if it is null,
+the comparison is false. Arithmetic is unchanged.
 
 Strings support `contains`, `startsWith` and `endsWith` as exact,
 case-sensitive tests. Regex matching is not implemented.

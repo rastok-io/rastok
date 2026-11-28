@@ -1,0 +1,17 @@
+type T = struct { u: uint, ou: uint? }
+graph app : App {
+  input in: T
+  output out: bool
+  operator o {
+    input in: T
+    output out: bool
+    on in { out = data.ou == 7 }
+  }
+  in -> o -> out
+}
+lab L {
+  scenario optional_uint_meets_a_literal {
+    app.in = { u = 7; ou = 7u }
+    expect app.out == true
+  }
+}

@@ -49,7 +49,11 @@ the literal takes the other operand's integer type if it fits. The rule
 also applies across the arms of a conditional: for a `long` named `n`,
 `ready ? n : 1` and `ready ? 1 : n` both return a `long`. Comparing a
 calculated `int` or `long` with a calculated `uint` is a check error,
-including for `==` and `!=`. Write an explicit conversion when intended.
+including for `==` and `!=`. With `u: uint?`, `u == 7` still tests for
+seven; it is false when `u` is null. A binary float against an integer,
+or a `number` against a `uint`, is a check error even if one is optional.
+Different floating widths, different signed widths, and `number` against
+a signed integer still compare without a conversion.
 
 `value as T` with `T` a declared `decimal(p,s)` (for example
 `type Price = decimal(18,2)`) accepts `int`, `long`, `uint` and `number`.

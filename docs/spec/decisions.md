@@ -71,8 +71,11 @@ The present type supplies the destination in `.orValue(d)`. In `==`, `!=`,
 a literal on the other side. Either arm of a conditional can do the same:
 if `n` is a `long`, `ok ? n : 1` and `ok ? 1 : n` both return a `long`.
 Equality between computed signed and unsigned integers refuses at check,
-as ordering does. It must not silently report unequal values on the sole
-basis of their carriers. Arithmetic is unchanged.
+as ordering does. A nullable operand does not make incompatible numeric
+families comparable; a literal compared for equality takes the present
+integer type. Binary floats cannot be compared with exact numbers or
+integers, nor can a `number` with a `uint`. Equality between a `number`
+and a signed integer remains valid. Arithmetic is unchanged.
 
 ## D-2026-11-28-1: Test a string for a substring, prefix or suffix
 

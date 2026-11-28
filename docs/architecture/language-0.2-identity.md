@@ -209,3 +209,14 @@ Its semantic hash changes from
 `a9df7fca05a64552a8a9d4f861b6de9fcfb58887b4343a0f23a588419ee78dce` to
 `da5d23cc489d37fce44a9414f76eec05f6ea91f00850ede515322b3991284d5a`.
 Neither the operator codes nor the package and recording versions change.
+
+Against `2579708a`, all 151 previously tracked `.rkg` sources keep their
+check verdict, each accepted hash and all 128 scenario verdicts. The 118
+causal traces from 58 successfully simulated sources are byte-identical.
+The new optional-integer witness changes from
+`61fefd6a3014df7f32df93c36f93002757e93431393c9367a0f691115a02cab7` to
+`bf754839f45da763ddfdde2207b9abd7d180934996ee0fe45fa2d9500e796d5c`:
+the literal in `data.ou == 7` is now unsigned, exactly as in `data.ou == 7u`.
+Its scenario changes from fail to pass. The graph-field witness previously
+had no accepted plan; its hash is
+`40e0dd4e677c96248f6d87aec82ac1d19da2d5a6e0e72d2da05f69a04d214b20`.

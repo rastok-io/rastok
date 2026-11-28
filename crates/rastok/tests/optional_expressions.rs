@@ -301,6 +301,90 @@ lab L { scenario selected {
 }
 
 #[test]
+fn an_optional_integer_meets_a_literal_in_a_decoded_package() {
+    let source = include_str!("fixtures/language_0_2/optional-integer-peer.rkg");
+    assert_roundtrip_scenarios(source, 1);
+    let catalog = ContractCatalog::try_m0().unwrap();
+    for (comparison, present, absent) in [
+        ("data.ou == 7", true, false),
+        ("7 == data.ou", true, false),
+        ("data.ou != 7", false, true),
+        ("7 != data.ou", false, true),
+    ] {
+        let source = source.replace("data.ou == 7", comparison).replace(
+            "expect app.out == true",
+            &format!("expect app.out == {present}\n    app.in = {{ u = 7; ou = null }}\n    expect app.out == {absent}"),
+        );
+        assert_roundtrip_scenarios(&source, 1);
+        let suffixed = source.replace(comparison, &comparison.replace('7', "7u"));
+        let plain = compile(&[&source], &catalog).unwrap();
+        assert_eq!(plain.plan, compile(&[&suffixed], &catalog).unwrap().plan);
+    }
+}
+
+#[test]
+fn mixed_numeric_equality_refuses_in_both_directions_at_check() {
+    use rastok::{datatype::DataType, expr};
+    let sig = expr::Signature::new()
+        .with("i", DataType::INT)
+        .with("u", DataType::UINT)
+        .with("ou", DataType::UINT.optional().unwrap())
+        .with("oi", DataType::INT.optional().unwrap())
+        .with("f", DataType::DOUBLE)
+        .with("n", DataType::Number);
+    for (left, right) in [
+        ("ou", "i"),
+        ("oi", "u"),
+        ("f", "i"),
+        ("f", "7"),
+        ("f", "u"),
+        ("n", "u"),
+        ("ou", "oi"),
+    ] {
+        for (a, b) in [(left, right), (right, left)] {
+            for op in ["==", "!="] {
+                let source = format!("{a} {op} {b}");
+                let err = expr::compile(&source, &sig).expect_err(&source);
+                assert!(
+                    err.iter()
+                        .any(|d| d.message.contains(&format!("`{op}` does not accept"))),
+                    "{source}: {err:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn numeric_equality_preserves_compatible_widths_and_exact_numbers() {
+    use rastok::{datatype::DataType, expr};
+    let sig = expr::Signature::new()
+        .with("d", DataType::DOUBLE)
+        .with("f", DataType::FLOAT)
+        .with("l", DataType::LONG)
+        .with("i", DataType::INT)
+        .with("n", DataType::Number);
+    let values = std::collections::BTreeMap::from([
+        ("f".into(), expr::EvalValue::Double(7.0)),
+        ("d".into(), expr::EvalValue::Double(7.0)),
+        ("l".into(), expr::EvalValue::Int(7)),
+        ("i".into(), expr::EvalValue::Int(7)),
+        ("n".into(), expr::EvalValue::Int(7)),
+    ]);
+    for (a, b) in [("d", "f"), ("l", "i"), ("n", "i"), ("n", "l")] {
+        for (left, right) in [(a, b), (b, a)] {
+            for (op, expected) in [("==", true), ("!=", false)] {
+                let tree = expr::compile(&format!("{left} {op} {right}"), &sig).unwrap();
+                assert_eq!(
+                    expr::eval(&tree, &values).unwrap(),
+                    expr::EvalValue::Bool(expected)
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn integer_comparisons_contextualize_only_whole_literals_on_either_side() {
     use rastok::{datatype::DataType, expr};
     let sig = expr::Signature::new()

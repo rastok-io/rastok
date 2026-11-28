@@ -126,9 +126,19 @@ literal and both bounds. A computed integer does not gain an implicit
 conversion: a `uint` destination does not retype `c ? 1 : 2`.
 
 An optional default and the opposite operand of an integer comparison or
-arm of a conditional also supply an expected integer type. With a `uint`
-holding seven, `u == 7` is true. With a computed signed integer in place
-of the literal, both equality and ordering refuse at check.
+arm of a conditional also supply an expected integer type. Equality uses
+the present type of an optional integer: if `u: uint?` holds seven,
+`u == 7` is true; if it is null, the comparison is false. `!=` is the
+complement in both cases. A computed signed integer cannot stand in for
+the literal: equality and ordering both refuse it against a `uint`.
+
+For numeric equality, signed widths compare with signed widths, unsigned
+with unsigned, and binary floating widths with one another. A binary
+float cannot be compared with an integer or an exact number. A `number`
+can be compared with a signed integer or an exact decimal, but not with
+a `uint`. Making either operand optional does not permit a mixed pair;
+comparison with `null` itself is unchanged. Equality does not introduce
+decimal arithmetic or ordering.
 
 The materialized carriers are consequently smaller than the type algebra:
 
