@@ -3344,7 +3344,15 @@ fn check_node(
             Ok(join_types(&then_ty, &else_ty))
         }
         Expr::Index { base, index } => {
-            let base_ty = check_node(base, signature, child)?;
+            // The lowerer can inline a closed owner struct. Check its actual
+            // fields, not an unconstrained variant or the claimed result type.
+            let base_ty = match (pass, base.as_ref()) {
+                (CheckPass::Package(_), Expr::Literal(value @ Value::Struct(_))) => {
+                    literal_struct_type(value)
+                        .ok_or_else(|| fail(String::from("invalid literal struct")))?
+                }
+                _ => check_node(base, signature, child)?,
+            };
             let index_ty = check_node(index, signature, child)?;
             match base_ty {
                 DataType::Variant => Err(fail(String::from(
@@ -4140,6 +4148,36 @@ fn check_narrowing_compatibility(
             }
         }
     }
+}
+
+/// The closed shape a package reader can recover from a materialized
+/// struct alone. A declared width, enum or collection schema not witnessed
+/// by the literals must come from the owner binding instead.
+#[must_use]
+pub fn literal_struct_type(value: &Value) -> Option<DataType> {
+    use crate::datatype::{MAX_TYPE_MEMBERS, MAX_TYPE_NESTING, MAX_TYPE_NODES};
+    fn shape(value: &Value, depth: usize, left: &mut usize) -> Option<DataType> {
+        *left = left.checked_sub(1)?;
+        if depth > MAX_TYPE_NESTING {
+            return None;
+        }
+        let Value::Struct(fields) = value else {
+            return Some(literal_type(value));
+        };
+        if fields.len() > MAX_TYPE_MEMBERS || fields.len() > *left {
+            return None;
+        }
+        let mut typed = Vec::with_capacity(fields.len());
+        for (name, value) in fields {
+            typed.push(TypeField::new(name.clone(), shape(value, depth + 1, left)?));
+        }
+        StructType::new(typed).ok().map(DataType::Struct)
+    }
+    if !matches!(value, Value::Struct(_)) {
+        return None;
+    }
+    let mut left = MAX_TYPE_NODES;
+    shape(value, 1, &mut left).filter(|ty| ty.check_bounds().is_ok())
 }
 
 fn literal_type(value: &Value) -> DataType {
@@ -6061,6 +6099,25 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn a_package_projection_checks_the_literal_field_not_the_claim() {
+        let field = |name: &str| Expr::Index {
+            base: Box::new(Expr::Literal(Value::Struct(vec![(
+                "a".into(),
+                Value::Int(7),
+            )]))),
+            index: Box::new(Expr::Literal(Value::Text(name.into()))),
+        };
+        let sig = Signature::new().with("v", DataType::Variant);
+        assert_eq!(rederive_type(&field("a"), &sig), Some(DataType::INT));
+        assert_eq!(rederive_type(&field("absent"), &sig), None);
+        let dynamic = Expr::Index {
+            base: Box::new(Expr::Path(vec!["v".into()])),
+            index: Box::new(Expr::Literal(Value::Text("a".into()))),
+        };
+        assert_eq!(rederive_type(&dynamic, &sig), None);
     }
 
     #[test]

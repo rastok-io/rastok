@@ -1,0 +1,18 @@
+type P = struct { a: int }
+graph app : App {
+  input in: int
+  output out: int
+  val d: P = { a = 7 }
+  operator o {
+    input in: int
+    output out: int
+    on in { out = d.a }
+  }
+  in -> o -> out
+}
+lab L {
+  scenario graph_struct_field {
+    app.in = 1
+    expect app.out == 7
+  }
+}

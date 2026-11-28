@@ -535,11 +535,7 @@ pub fn lower(hir: &Hir) -> Result<(ExecutionPlan, SymbolTable), LowerError> {
                 )
             }
             CheckedOwner::Node(node) => {
-                constants.extend(
-                    node.vals.iter().filter_map(|value| {
-                        value.resolved.clone().map(|v| (value.name.clone(), v))
-                    }),
-                );
+                constants.extend(&node.vals);
                 let (body, ports) = lower_executor_body(hir, node, &graph_path);
                 (
                     body,
@@ -598,13 +594,7 @@ pub fn lower(hir: &Hir) -> Result<(ExecutionPlan, SymbolTable), LowerError> {
                 detail: "an executable Node cannot own the root Graph path",
             })?;
         let mut consts = graph_runtime_constant_environment(hir, &graph_path);
-        for val in &hir_node.vals {
-            if val.annotations.is_empty()
-                && let Some(resolved) = &val.resolved
-            {
-                consts.insert(val.name.clone(), resolved.clone());
-            }
-        }
+        consts.extend(hir_node.vals.iter().filter(|v| v.annotations.is_empty()));
         let subst = |tree: &expr::Tree| substitute_tree(tree, &consts);
         // Declaration order between handlers carries no semantics and
         // no identity (identity.md): they ship sorted by their
@@ -635,8 +625,7 @@ fn lower_executor_body(
         hir_node
             .vals
             .iter()
-            .filter(|value| value.annotations.is_empty())
-            .filter_map(|value| value.resolved.clone().map(|v| (value.name.clone(), v))),
+            .filter(|value| value.annotations.is_empty()),
     );
     let mut ports = hir_node.ports.clone();
     ports.sort_by(|a, b| a.key().cmp(&b.key()));
@@ -726,7 +715,7 @@ fn lower_owner_values(values: &[crate::compiler::hir::Val]) -> Vec<OwnerValue> {
 
 fn lower_loop_spec(
     spec: &crate::compiler::hir::LoopSpec,
-    constants: &std::collections::BTreeMap<String, crate::value::Value>,
+    constants: &LowerConstants,
 ) -> PlanLoopSpec {
     let constant = |value: &crate::compiler::hir::Const| PlanConstant {
         expr: substitute_tree(&value.tree, constants),
@@ -744,7 +733,7 @@ fn lower_loop_spec(
 
 fn lower_delay(
     delay: Option<&crate::compiler::hir::DelayPolicy>,
-    constants: &std::collections::BTreeMap<String, crate::value::Value>,
+    constants: &LowerConstants,
 ) -> Option<DelayPolicy> {
     let constant = |value: &crate::compiler::hir::Const| PlanConstant {
         expr: substitute_tree(&value.tree, constants),
@@ -818,7 +807,7 @@ fn v15_handler_parts(
 
 fn lower_instance(
     policy: Option<&InstancePolicy>,
-    constants: &std::collections::BTreeMap<String, crate::value::Value>,
+    constants: &LowerConstants,
     owner: &str,
 ) -> Result<instance::InstanceSpec, LowerError> {
     let Some(policy) = policy else {
@@ -946,10 +935,7 @@ fn canonical_target(target: &crate::envelope::WriteTarget) -> String {
 
 /// Substitute resolved constants without erasing a type witness used by a
 /// receiving operation. Shadowing is refused at check time.
-fn substitute_tree(
-    tree: &expr::Tree,
-    consts: &std::collections::BTreeMap<String, crate::value::Value>,
-) -> expr::Tree {
+fn substitute_tree(tree: &expr::Tree, consts: &LowerConstants) -> expr::Tree {
     expr::Tree {
         root: substitute_constants(&tree.root, consts, false),
         ty: tree.ty.clone(),
@@ -958,7 +944,7 @@ fn substitute_tree(
 
 fn substitute_constants(
     root: &expr::Expr,
-    consts: &std::collections::BTreeMap<String, crate::value::Value>,
+    consts: &LowerConstants,
     typed_operand: bool,
 ) -> expr::Expr {
     use expr::Function::{
@@ -1004,7 +990,8 @@ fn substitute_constants(
                 ..
             }
         ) && !super::check::expression_reads_path(expression, |p| {
-            p.first().is_none_or(|name| !consts.contains_key(name))
+            p.first()
+                .is_none_or(|name| !consts.values.contains_key(name))
         }) {
             let rendered = expr::Tree {
                 root: expression.clone(),
@@ -1012,14 +999,15 @@ fn substitute_constants(
             };
             // Leave a fault on its original execution path; folding must
             // not execute an otherwise unreachable handler at build time.
-            if let Ok(value) = expr::const_eval(&rendered, consts) {
+            if let Ok(value) = expr::const_eval(&rendered, &consts.values) {
                 return Some(expr::Expr::Literal(value));
             }
         }
         let expr::Expr::Path(segments) = expression else {
             return None;
         };
-        let value = consts.get(segments.first()?)?;
+        let name = segments.first()?;
+        let value = consts.values.get(name)?;
         if typed_operand
             && matches!(
                 value,
@@ -1029,6 +1017,19 @@ fn substitute_constants(
             return None;
         }
         let mut result = expr::Expr::Literal(value.clone());
+        if segments.len() > 1
+            && let Some(ty) = consts.struct_witnesses.get(name)
+        {
+            // As with a unit constant, carry the declaration when the bytes
+            // are insufficient. Plan constants must also work without a
+            // handler's lexical bindings.
+            result = expr::Expr::As {
+                expr: Box::new(result),
+                target: Box::new(expr::NarrowTarget::Type(Box::new(expr::NarrowType::new(
+                    ty.clone(),
+                )))),
+            };
+        }
         for segment in &segments[1..] {
             result = expr::Expr::Index {
                 base: Box::new(result),
@@ -1082,11 +1083,33 @@ fn graph_for_path<'hir>(
         .find_map(|nested| graph_for_path(nested, path))
 }
 
-fn graph_constant_environment(
-    hir: &Hir,
-    path: &crate::node::OwnerPath,
-) -> std::collections::BTreeMap<String, crate::value::Value> {
-    let mut values = std::collections::BTreeMap::new();
+#[derive(Default)]
+struct LowerConstants {
+    values: std::collections::BTreeMap<String, crate::value::Value>,
+    struct_witnesses: std::collections::BTreeMap<String, DataType>,
+}
+
+impl LowerConstants {
+    fn extend<'a>(&mut self, bindings: impl IntoIterator<Item = &'a super::hir::Val>) {
+        for binding in bindings {
+            let Some(value) = &binding.resolved else {
+                continue;
+            };
+            // Do not replace a typed field with a less precise carrier (for
+            // example an empty list, which cannot witness its element type).
+            if matches!(value, crate::value::Value::Struct(_))
+                && expr::literal_struct_type(value).as_ref() != Some(&binding.tree.ty)
+            {
+                self.struct_witnesses
+                    .insert(binding.name.clone(), binding.tree.ty.clone());
+            }
+            self.values.insert(binding.name.clone(), value.clone());
+        }
+    }
+}
+
+fn graph_constant_environment(hir: &Hir, path: &crate::node::OwnerPath) -> LowerConstants {
+    let mut values = LowerConstants::default();
     let mut cursor = Some(path.clone());
     let mut chain = Vec::new();
     while let Some(path) = cursor {
@@ -1096,12 +1119,7 @@ fn graph_constant_environment(
     chain.reverse();
     for path in chain {
         if let Some(graph) = graph_for_path(&hir.app, &path) {
-            values.extend(
-                graph
-                    .vals
-                    .iter()
-                    .filter_map(|value| value.resolved.clone().map(|v| (value.name.clone(), v))),
-            );
+            values.extend(&graph.vals);
         }
     }
     values
@@ -1111,11 +1129,8 @@ fn graph_constant_environment(
 /// policy dependency. Annotated values stay as lexical paths: their runtime
 /// value already lives in the owner bundle, and the categorical validator
 /// must still be able to derive their policy from that binding.
-fn graph_runtime_constant_environment(
-    hir: &Hir,
-    path: &crate::node::OwnerPath,
-) -> std::collections::BTreeMap<String, crate::value::Value> {
-    let mut values = std::collections::BTreeMap::new();
+fn graph_runtime_constant_environment(hir: &Hir, path: &crate::node::OwnerPath) -> LowerConstants {
+    let mut values = LowerConstants::default();
     let mut cursor = Some(path.clone());
     let mut chain = Vec::new();
     while let Some(path) = cursor {
@@ -1129,8 +1144,7 @@ fn graph_runtime_constant_environment(
                 graph
                     .vals
                     .iter()
-                    .filter(|value| value.annotations.is_empty())
-                    .filter_map(|value| value.resolved.clone().map(|v| (value.name.clone(), v))),
+                    .filter(|value| value.annotations.is_empty()),
             );
         }
     }
