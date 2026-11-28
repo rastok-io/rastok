@@ -1823,12 +1823,8 @@ fn contextual_integer_tokens(
 ) -> Result<(), Diagnostic> {
     let mut work = vec![(0..tokens.len(), expected)];
     let mut folded_sign = false;
-    while let Some((range, mut ty)) = work.pop() {
-        if let DataType::StructuralUnion(union) = ty
-            && let [DataType::Null, inner] | [inner, DataType::Null] = union.branches()
-        {
-            ty = inner;
-        }
+    while let Some((range, ty)) = work.pop() {
+        let ty = without_optional_null(ty);
         let slice = &tokens[range.clone()];
         let (Some(first), Some(last)) = (slice.first(), slice.last()) else {
             continue;
@@ -2197,6 +2193,12 @@ enum PeerOperand {
     Parsed(Expr),
 }
 
+#[derive(Clone, Copy)]
+enum PeerContext<'a> {
+    Comparison(BinaryOp),
+    Conditional(&'a Expr),
+}
+
 fn comparison(token: Option<&Tok<'_>>) -> Option<BinaryOp> {
     Some(match token? {
         Tok::EqEq => BinaryOp::Eq,
@@ -2370,7 +2372,7 @@ impl<'a> ExprParser<'_, 'a> {
             PeerOperand::Parsed(self.ternary_inner()?)
         };
         self.depth -= 1;
-        let (then, otherwise) = self.peer_operands(yes, no, Some(&cond))?;
+        let (then, otherwise) = self.peer_operands(yes, no, PeerContext::Conditional(&cond))?;
         Ok(Expr::Ternary {
             cond: Box::new(cond),
             then: Box::new(then),
@@ -2448,7 +2450,7 @@ impl<'a> ExprParser<'_, 'a> {
         } else {
             PeerOperand::Parsed(self.addition()?)
         };
-        let (left, right) = self.peer_operands(left, right, None)?;
+        let (left, right) = self.peer_operands(left, right, PeerContext::Comparison(op))?;
         Ok(binary(op, left, right))
     }
 
@@ -2456,12 +2458,18 @@ impl<'a> ExprParser<'_, 'a> {
         &self,
         left: PeerOperand,
         right: PeerOperand,
-        condition: Option<&Expr>,
+        context: PeerContext<'_>,
     ) -> Result<(Expr, Expr), Diagnostic> {
         let literal_for = |range, peer: &Expr, sig: &Signature| {
             let ty = self.peer_type(peer, sig);
-            let value = self.integer_operand(range, ty.as_ref())?;
-            Ok::<_, Diagnostic>(if condition.is_some() {
+            let expected = match context {
+                PeerContext::Comparison(BinaryOp::Eq | BinaryOp::Ne) => {
+                    ty.as_ref().map(without_optional_null)
+                }
+                _ => ty.as_ref(),
+            };
+            let value = self.integer_operand(range, expected)?;
+            Ok::<_, Diagnostic>(if matches!(context, PeerContext::Conditional(_)) {
                 integer_arm(value, ty.as_ref(), sig)
             } else {
                 value
@@ -2474,7 +2482,7 @@ impl<'a> ExprParser<'_, 'a> {
             }
             (PeerOperand::Parsed(left), PeerOperand::Integer(n)) => {
                 let narrowed;
-                let sig = if let Some(cond) = condition {
+                let sig = if let PeerContext::Conditional(cond) = context {
                     narrowed = self.signature.narrowed_by(cond);
                     &narrowed
                 } else {
@@ -2494,7 +2502,7 @@ impl<'a> ExprParser<'_, 'a> {
                 };
                 let a = self.integer_operand(a, Some(&carrier))?;
                 let b = self.integer_operand(b, Some(&carrier))?;
-                if condition.is_some()
+                if matches!(context, PeerContext::Conditional(_))
                     && !unsigned
                     && [&a, &b]
                         .iter()
@@ -3674,6 +3682,17 @@ fn present_type(ty: &DataType) -> Option<DataType> {
     }
 }
 
+/// Only `T | null` supplies one peer type. A wider union does not.
+fn without_optional_null(ty: &DataType) -> &DataType {
+    if let DataType::StructuralUnion(union) = ty
+        && let [DataType::Null, inner] | [inner, DataType::Null] = union.branches()
+    {
+        inner
+    } else {
+        ty
+    }
+}
+
 fn metadata_zone(expr: &Expr, signature: &Signature) -> bool {
     let Expr::Path(segments) = expr else {
         return false;
@@ -4233,17 +4252,7 @@ fn binary_type(op: BinaryOp, lhs: &DataType, rhs: &DataType) -> Option<DataType>
     }
     match op {
         And | Or => (lhs == &DataType::Bool && rhs == &DataType::Bool).then_some(DataType::Bool),
-        Eq | Ne => (!matches!(
-            (lhs, rhs),
-            (
-                DataType::Integer(IntegerType::Signed(_)),
-                DataType::Integer(IntegerType::Unsigned(_))
-            ) | (
-                DataType::Integer(IntegerType::Unsigned(_)),
-                DataType::Integer(IntegerType::Signed(_))
-            )
-        ))
-        .then_some(DataType::Bool),
+        Eq | Ne => equality_compatible(lhs, rhs).then_some(DataType::Bool),
         Lt | Le | Gt | Ge => {
             let comparable = numeric(lhs, rhs).is_some()
                 || (lhs == rhs
@@ -4268,6 +4277,26 @@ fn binary_type(op: BinaryOp, lhs: &DataType, rhs: &DataType) -> Option<DataType>
         }
         Add | Sub => numeric(lhs, rhs),
         Mul | Div | Rem => numeric(lhs, rhs),
+    }
+}
+
+fn equality_compatible(lhs: &DataType, rhs: &DataType) -> bool {
+    use DataType::{Decimal, Float, Integer, Number};
+    use IntegerType::Signed;
+    let lhs = without_optional_null(lhs);
+    let rhs = without_optional_null(rhs);
+    match (lhs, rhs) {
+        (Integer(_) | Float(_), Integer(_) | Float(_)) => numeric(lhs, rhs).is_some(),
+        (Decimal(_), Decimal(_))
+        | (Number, Number)
+        | (Number, Integer(Signed(_)) | Decimal(_))
+        | (Integer(Signed(_)) | Decimal(_), Number) => true,
+        (
+            Integer(_) | Float(_) | Number | Decimal(_),
+            Integer(_) | Float(_) | Number | Decimal(_),
+        ) => false,
+        // Null and nonnumeric values retain ordinary structural equality.
+        _ => true,
     }
 }
 
