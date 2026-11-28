@@ -2530,9 +2530,84 @@ impl<'a> ExprParser<'_, 'a> {
             }
         };
         self.pos += 1;
+        if function == Function::OrValue
+            && let Some(literal) = self.take_integer_before(|next| next == Some(&Tok::RParen))
+        {
+            let ty = if structural_depth(&receiver) <= MAX_EXPRESSION_DEPTH {
+                check(&receiver, self.signature, None)
+                    .ok()
+                    .and_then(|ty| present_type(&ty))
+            } else {
+                None
+            };
+            let default = self.integer_operand(literal, ty.as_ref())?;
+            self.pos += 1; // the closing parenthesis matched above
+            return Ok(Expr::Call {
+                function,
+                args: vec![receiver, default],
+            });
+        }
         let mut args = self.call_arguments()?;
         args.insert(0, receiver);
         Ok(Expr::Call { function, args })
+    }
+
+    /// Hold a whole integer spelling until its peer supplies the type. A
+    /// computed operand, even `1 + 2`, must go through ordinary checking.
+    /// The span is in tokens so both integer extremes use the declaration
+    /// rule before the untyped signed carrier can overflow.
+    fn take_integer_before(
+        &mut self,
+        ends: impl FnOnce(Option<&Tok<'a>>) -> bool,
+    ) -> Option<Range<usize>> {
+        let mut at = self.pos;
+        let tok = |i| self.tokens.get(i).map(|t: &Spanned<'_>| &t.tok);
+        while tok(at) == Some(&Tok::LParen) {
+            at += 1;
+        }
+        let groups = at - self.pos;
+        let start = at;
+        let negative = tok(at) == Some(&Tok::Minus);
+        at += usize::from(negative);
+        if !matches!(
+            tok(at),
+            Some(Tok::Int(_) | Tok::Uint(_) | Tok::IntegerOverflow)
+        ) || self.depth + groups + usize::from(negative) > MAX_EXPRESSION_DEPTH
+        {
+            return None;
+        }
+        at += 1;
+        let end = at;
+        for _ in 0..groups {
+            if tok(at) != Some(&Tok::RParen) {
+                return None;
+            }
+            at += 1;
+        }
+        if !ends(tok(at)) {
+            return None;
+        }
+        self.pos = at;
+        Some(start..end)
+    }
+
+    fn integer_operand(
+        &self,
+        range: Range<usize>,
+        expected: Option<&DataType>,
+    ) -> Result<Expr, Diagnostic> {
+        let mut tokens = self.tokens[range].to_vec();
+        if let Some(ty @ DataType::Integer(_)) = expected {
+            contextual_integer_tokens(&mut tokens, self.text, ty)?;
+        }
+        ExprParser {
+            tokens: &tokens,
+            pos: 0,
+            text: self.text,
+            signature: self.signature,
+            depth: self.depth,
+        }
+        .unary()
     }
 
     // Keep narrowing's resolved `DataType` locals out of the recursive hot

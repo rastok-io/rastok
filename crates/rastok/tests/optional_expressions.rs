@@ -196,6 +196,47 @@ fn integer_literals_take_the_declared_type_without_changing_the_suffixed_plan() 
 }
 
 #[test]
+fn an_optional_integer_default_is_a_typed_literal_site() {
+    let catalog = ContractCatalog::try_m0().unwrap();
+    let source = r#"graph app : App {
+      input in: array<uint>; output out: uint
+      operator pick { input in: array<uint>; output out: uint
+        on in { out = data[?0].orValue(3) } }
+      in -> pick -> out
+    }
+    lab L { scenario fallback {
+      app.in = []
+      expect app.out == 3u
+      app.in = [9u]
+      expect app.out == 9u
+    } }"#;
+    assert_roundtrip_scenarios(source, 1);
+    for literal in ["3", "18446744073709551615"] {
+        let plain = source.replace("orValue(3)", &format!("orValue(({literal}))"));
+        let suffixed = source.replace("orValue(3)", &format!("orValue({literal}u)"));
+        let a = compile(&[&plain], &catalog).unwrap();
+        let b = compile(&[&suffixed], &catalog).unwrap();
+        assert_eq!(a.plan, b.plan);
+        assert_eq!(a.hash, b.hash);
+    }
+    for (arg, code) in [
+        ("-1", "E-PORT-TYPE"),
+        ("18446744073709551616", "E-PORT-TYPE"),
+        ("1 + 2", "E-EXPR"),
+    ] {
+        let bad = source.replace("orValue(3)", &format!("orValue({arg})"));
+        let errors = compile(&[&bad], &catalog).unwrap_err();
+        assert!(
+            errors
+                .diagnostics()
+                .iter()
+                .any(|d| d.code().as_str() == code),
+            "{errors:?}"
+        );
+    }
+}
+
+#[test]
 fn integer_limits_apply_to_the_literal_not_to_a_computed_value() {
     let catalog = ContractCatalog::try_m0().unwrap();
     for (ty, low, high, below, above) in [
