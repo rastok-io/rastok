@@ -46,8 +46,11 @@ optional, for binary floats against integers, and for `number` against
 `uint`. With a `uint?` holding seven, `u == 7` is true; if it is null,
 the comparison is false. Arithmetic is unchanged.
 
-Equality of integers compared as `number` no longer depends on their
-signed or unsigned storage. Inequality is its complement.
+Equality of `number` values compares their mathematical value, including
+in lists, structures, map values and Lab expectations. Seven as a signed
+or unsigned integer, `decimal("7.0")` and `decimal("7.00")` compare equal.
+`!=` is the complement of `==`. Display, stored values, declared decimal
+scales and the set of allowed key types do not change.
 
 An annotated `val` keeps its declared type when read or folded, including
 through another binding: `val seven: number = 7u` is a `number`, while

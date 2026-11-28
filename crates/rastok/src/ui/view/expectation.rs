@@ -101,7 +101,10 @@ fn explain_comparisons(
     env: &BTreeMap<String, EvalValue>,
     output: &mut Vec<JsonValue>,
 ) {
-    let Expr::Binary { op, left, right } = expr else {
+    let Expr::Binary {
+        op, left, right, ..
+    } = expr
+    else {
         return;
     };
     if *op == BinaryOp::And {
@@ -113,8 +116,8 @@ fn explain_comparisons(
         return;
     }
     let operator = match op {
-        BinaryOp::Eq | BinaryOp::NumberEq => "==",
-        BinaryOp::Ne | BinaryOp::NumberNe => "!=",
+        BinaryOp::Eq => "==",
+        BinaryOp::Ne => "!=",
         BinaryOp::Lt => "<",
         BinaryOp::Le => "<=",
         BinaryOp::Gt => ">",

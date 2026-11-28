@@ -944,9 +944,15 @@ impl Checker<'_, '_> {
                 },
                 None,
             ),
-            expr::Expr::Binary { op, left, right } => (
+            expr::Expr::Binary {
+                op,
+                left,
+                right,
+                number_types,
+            } => (
                 expr::Expr::Binary {
                     op,
+                    number_types,
                     left: Box::new(bind_child(self, *left)?),
                     right: Box::new(bind_child(self, *right)?),
                 },
@@ -3340,8 +3346,10 @@ impl Checker<'_, '_> {
                 op: expr::BinaryOp::And,
                 left,
                 right,
+                ..
             } => Some(expr::Expr::Binary {
                 op: expr::BinaryOp::And,
+                number_types: None,
                 left: Box::new(self.inline_unit_expression(left, signature)),
                 right: Box::new(self.inline_unit_expression(right, &signature.narrowed_by(left))),
             }),

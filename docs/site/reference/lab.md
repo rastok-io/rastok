@@ -191,6 +191,8 @@ Equality uses the ordinary value grammar: scalars, records, tagged cases,
 maps, frontends and envelope fields. Values are checked against the observed
 port type. A complete data value compares structurally; an envelope pattern
 without a whole `data` assignment compares only its written fields.
+If a port or field has type `number`, an expectation of `7` matches
+`7u` and `decimal("7.00")` as well. The journal keeps the value as received.
 Predicates are checked over the observed port type; narrow a `variant`
 before reading its fields. An evaluation fault is a scenario fault, not a
 non-match. A newline after the port ends the expectation.

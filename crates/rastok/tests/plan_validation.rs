@@ -1090,6 +1090,7 @@ fn owner_value_dependencies_are_order_free_but_never_cyclic() {
             expr: expr::Tree {
                 root: expr::Expr::Binary {
                     op: expr::BinaryOp::Add,
+                    number_types: None,
                     left: Box::new(expr::Expr::Path(vec![String::from("b")])),
                     right: Box::new(expr::Expr::Literal(rastok::value::Value::Int(1))),
                 },
@@ -2293,6 +2294,7 @@ lab tests {{ scenario counts_only_ok {{
         // verifier must still reject a forged name despite its claimed type.
         value.root = expr::Expr::Binary {
             op: expr::BinaryOp::Add,
+            number_types: None,
             left: Box::new(expr::Expr::Path(vec!["missing".into()])),
             right: Box::new(value.root.clone()),
         };
@@ -2443,6 +2445,7 @@ fn what_the_type_accepts_the_format_reads_back() {
                 for _ in 2..expr::MAX_EXPRESSION_DEPTH {
                     root = expr::Expr::Binary {
                         op: expr::BinaryOp::Add,
+                        number_types: None,
                         left: Box::new(root),
                         right: Box::new(expr::Expr::Literal(rastok::value::Value::Int(0))),
                     };

@@ -192,7 +192,12 @@ by an explicit conversion to `variant`.
 hatch: it preserves whether its value is an integer or a bounded exact
 decimal until an explicit narrowing chooses a fixed integer, decimal or
 floating representation. It is useful for JSON Schema's numeric domain;
-it does not make unrelated fields dynamically typed.
+it does not make unrelated fields dynamically typed. Equality of two
+`number` values uses their mathematical value, including inside a
+collection, a record or a Lab expectation. For example, seven and the
+exact decimals `7.0` and `7.00` are equal. Comparison does not change
+their canonical bytes or rendering; a declared `decimal(p,s)` keeps its scale.
+`number` is not a map or instance key type.
 
 - `struct` is a record with named fields. Field order is presentation;
   field names and resolved types are semantics.

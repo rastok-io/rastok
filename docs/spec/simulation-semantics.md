@@ -385,6 +385,8 @@ and envelope values. A payload value compares the whole payload. An envelope
 pattern such as `{ meta.ext.session_id = session, data.ok = true }` checks
 the types and values of the written fields, without requiring other fields
 to be absent. Metadata fields named by the pattern must also match.
+At a position typed `number`, including a nested field or element, the
+Lab compares exact mathematical values just as an expression does.
 `.` refuses because an expectation has no input envelope to inherit.
 
 A `where` expression reads `data` at the observed port's type and `meta`.

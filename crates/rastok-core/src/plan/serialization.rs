@@ -843,9 +843,21 @@ fn expr_tree(expr: &expr::Expr) -> Cbor {
             }),
             expr_tree(expr),
         ]),
-        expr::Expr::Binary { op, left, right } => Cbor::Array(vec![
+        expr::Expr::Binary {
+            op,
+            left,
+            right,
+            number_types,
+        } => Cbor::Array(vec![
             Cbor::Uint(4),
-            Cbor::Uint(binop_code(*op)),
+            match number_types.as_deref() {
+                Some((l, r)) => Cbor::Array(vec![
+                    Cbor::Uint(binop_code(*op)),
+                    type_tree(l),
+                    type_tree(r),
+                ]),
+                None => Cbor::Uint(binop_code(*op)),
+            },
             expr_tree(left),
             expr_tree(right),
         ]),
@@ -1274,7 +1286,16 @@ pub(crate) fn deepest_level(plan: &ExecutionPlan) -> usize {
                     expr::Expr::Unary { expr, .. } => {
                         stack.push(Item::Expr(expr, level + 1));
                     }
-                    expr::Expr::Binary { left, right, .. } => {
+                    expr::Expr::Binary {
+                        left,
+                        right,
+                        number_types,
+                        ..
+                    } => {
+                        if let Some((l, r)) = number_types.as_deref() {
+                            stack.push(Item::Ty(l, level + 2));
+                            stack.push(Item::Ty(r, level + 2));
+                        }
                         stack.push(Item::Expr(left, level + 1));
                         stack.push(Item::Expr(right, level + 1));
                     }
@@ -1569,8 +1590,6 @@ fn binop_code(op: expr::BinaryOp) -> u64 {
         expr::BinaryOp::Ge => 11,
         expr::BinaryOp::And => 12,
         expr::BinaryOp::Or => 13,
-        expr::BinaryOp::NumberEq => 14,
-        expr::BinaryOp::NumberNe => 15,
     }
 }
 
@@ -2172,11 +2191,25 @@ fn expr_from(tree: &Cbor) -> Result<expr::Expr, DecodeError> {
             },
             expr: alloc::boxed::Box::new(expr_from(expr)?),
         }),
-        [Cbor::Uint(4), Cbor::Uint(op), left, right] => Ok(expr::Expr::Binary {
-            op: binop_from(*op)?,
-            left: alloc::boxed::Box::new(expr_from(left)?),
-            right: alloc::boxed::Box::new(expr_from(right)?),
-        }),
+        [Cbor::Uint(4), operator, left, right] => {
+            let (op, number_types) = match operator {
+                Cbor::Uint(op) => (binop_from(*op)?, None),
+                Cbor::Array(parts) => match parts.as_slice() {
+                    [Cbor::Uint(op @ (6 | 7)), l, r] => (
+                        binop_from(*op)?,
+                        Some(alloc::boxed::Box::new((type_from(l)?, type_from(r)?))),
+                    ),
+                    _ => return Err(err("equality operand types")),
+                },
+                _ => return Err(err("binary op")),
+            };
+            Ok(expr::Expr::Binary {
+                op,
+                number_types,
+                left: alloc::boxed::Box::new(expr_from(left)?),
+                right: alloc::boxed::Box::new(expr_from(right)?),
+            })
+        }
         [Cbor::Uint(5), cond, then, otherwise] => Ok(expr::Expr::Ternary {
             cond: alloc::boxed::Box::new(expr_from(cond)?),
             then: alloc::boxed::Box::new(expr_from(then)?),
@@ -2311,8 +2344,6 @@ fn binop_from(code: u64) -> Result<expr::BinaryOp, DecodeError> {
         11 => expr::BinaryOp::Ge,
         12 => expr::BinaryOp::And,
         13 => expr::BinaryOp::Or,
-        14 => expr::BinaryOp::NumberEq,
-        15 => expr::BinaryOp::NumberNe,
         _ => return Err(err("binary op")),
     })
 }
@@ -3499,6 +3530,7 @@ mod tests {
         let expr = expr::Expr::Ternary {
             cond: Box::new(expr::Expr::Binary {
                 op: expr::BinaryOp::Lt,
+                number_types: None,
                 left: Box::new(expr::Expr::Path(vec![text("seen")])),
                 right: Box::new(expr::Expr::Literal(Value::Int(3))),
             }),
@@ -4162,12 +4194,47 @@ mod tests {
     }
 
     #[test]
+    fn equality_has_one_valid_operator_encoding_per_operand_pair() {
+        let numbers = DataType::array(DataType::Number);
+        let signature = expr::Signature::new().with("a", numbers.clone());
+        let operand = expr_tree(&expr::Expr::Path(vec![text("a")]));
+        let wire = |op| Cbor::Array(vec![Cbor::Uint(4), op, operand.clone(), operand.clone()]);
+        for (code, source) in [(6, "a == a"), (7, "a != a")] {
+            let typed = |r| Cbor::Array(vec![Cbor::Uint(code), type_tree(&numbers), type_tree(r)]);
+            let valid = wire(typed(&numbers));
+            let root = expr::compile(source, &signature).unwrap().root;
+            assert_eq!(expr_tree(&root), valid);
+            let decoded = expr_from(&valid).unwrap();
+            assert_eq!(
+                expr::rederive_type(&decoded, &signature),
+                Some(DataType::Bool)
+            );
+            for invalid in [wire(Cbor::Uint(code)), wire(typed(&DataType::Variant))] {
+                let decoded = expr_from(&invalid).unwrap();
+                assert_eq!(expr::rederive_type(&decoded, &signature), None);
+            }
+        }
+        for code in [14, 15] {
+            assert!(expr_from(&wire(Cbor::Uint(code))).is_err());
+            assert!(
+                expr_from(&wire(Cbor::Array(vec![
+                    Cbor::Uint(code),
+                    type_tree(&numbers),
+                    type_tree(&numbers),
+                ])))
+                .is_err()
+            );
+        }
+    }
+
+    #[test]
     fn the_level_walker_matches_the_builders() {
         let mut nested_binary = expr::Expr::Literal(Value::Int(1));
         let mut nested_maplit = expr::Expr::Literal(Value::Int(1));
         for _ in 0..60 {
             nested_binary = expr::Expr::Binary {
                 op: expr::BinaryOp::Add,
+                number_types: None,
                 left: Box::new(nested_binary),
                 right: Box::new(expr::Expr::Literal(Value::Int(0))),
             };
@@ -4279,6 +4346,16 @@ mod tests {
             proof: None,
         }))];
 
+        let numeric_record = DataType::Struct(
+            StructType::new(vec![
+                TypeField::new("nested", nested_type.clone()),
+                TypeField::new("n", DataType::Number),
+            ])
+            .unwrap(),
+        );
+        let equality = expr::compile("a == a", &expr::Signature::new().with("a", numeric_record))
+            .unwrap()
+            .root;
         let plans = [
             ExecutionPlan {
                 routes: vec![],
@@ -4295,6 +4372,7 @@ mod tests {
             deep_type_plan,
             one_step_plan(tagged_is),
             one_step_plan(structured_as),
+            one_step_plan(equality),
         ];
         for plan in &plans {
             assert_eq!(

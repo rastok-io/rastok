@@ -838,6 +838,7 @@ fn positive_data_cases(expression: &expr::Expr) -> Option<Vec<String>> {
             op: expr::BinaryOp::And,
             left,
             right,
+            ..
         } => intersect_cases(
             positive_data_cases(left).as_ref(),
             positive_data_cases(right).as_ref(),
@@ -1081,11 +1082,13 @@ fn expression_requirement(expr: &expr::Expr, expected: &DataType) -> Option<Type
                 expr::UnaryOp::Neg => expected,
             },
         ),
-        expr::Expr::Binary { op, left, right } => {
-            use expr::BinaryOp::{And, Eq, Ge, Gt, Le, Lt, Ne, NumberEq, NumberNe, Or};
+        expr::Expr::Binary {
+            op, left, right, ..
+        } => {
+            use expr::BinaryOp::{And, Eq, Ge, Gt, Le, Lt, Ne, Or};
             let (left_expected, right_expected) = match op {
                 And | Or => (Some(DataType::Bool), Some(DataType::Bool)),
-                Eq | Ne | NumberEq | NumberNe | Lt | Le | Gt | Ge => (
+                Eq | Ne | Lt | Le | Gt | Ge => (
                     intrinsic_expression_type(right),
                     intrinsic_expression_type(left),
                 ),
@@ -1253,11 +1256,11 @@ pub(super) fn resolved_expression_type(expr: &expr::Expr, input: &DataType) -> O
             expr::UnaryOp::Not => Some(DataType::Bool),
             expr::UnaryOp::Neg => resolved_expression_type(expr, input),
         },
-        expr::Expr::Binary { op, left, right } => match op {
+        expr::Expr::Binary {
+            op, left, right, ..
+        } => match op {
             expr::BinaryOp::Eq
             | expr::BinaryOp::Ne
-            | expr::BinaryOp::NumberEq
-            | expr::BinaryOp::NumberNe
             | expr::BinaryOp::Lt
             | expr::BinaryOp::Le
             | expr::BinaryOp::Gt
@@ -1373,11 +1376,11 @@ fn intrinsic_expression_type(expr: &expr::Expr) -> Option<DataType> {
             expr::UnaryOp::Not => Some(DataType::Bool),
             expr::UnaryOp::Neg => intrinsic_expression_type(expr),
         },
-        expr::Expr::Binary { op, left, right } => match op {
+        expr::Expr::Binary {
+            op, left, right, ..
+        } => match op {
             expr::BinaryOp::Eq
             | expr::BinaryOp::Ne
-            | expr::BinaryOp::NumberEq
-            | expr::BinaryOp::NumberNe
             | expr::BinaryOp::Lt
             | expr::BinaryOp::Le
             | expr::BinaryOp::Gt

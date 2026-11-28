@@ -1838,6 +1838,7 @@ graph failing_bundle : App {
         expr: rastok::expr::Tree {
             root: rastok::expr::Expr::Binary {
                 op: rastok::expr::BinaryOp::Div,
+                number_types: None,
                 left: Box::new(rastok::expr::Expr::Path(vec![
                     String::from("instance"),
                     String::from("key"),

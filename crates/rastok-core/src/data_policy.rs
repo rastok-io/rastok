@@ -111,6 +111,7 @@ impl Environment {
                 op: expr::BinaryOp::And,
                 left,
                 right,
+                ..
             } => {
                 branch = branch.narrowed_by(left)?.narrowed_by(right)?;
             }
@@ -278,6 +279,7 @@ fn derive(
             op: expr::BinaryOp::And,
             left,
             right,
+            ..
         } => {
             // The right operand exists only under the left operand's proof,
             // exactly as in expression typing. Keep both operands' taint.
@@ -1057,6 +1059,7 @@ mod tests {
             &expr::Tree {
                 root: Expr::Binary {
                     op: expr::BinaryOp::Add,
+                    number_types: None,
                     left: Box::new(Expr::Path(vec!["data".into(), "tokens".into()])),
                     right: Box::new(Expr::Literal(Value::Int(1))),
                 },
@@ -1116,6 +1119,7 @@ mod tests {
             &expr::Tree {
                 root: Expr::Binary {
                     op: expr::BinaryOp::Eq,
+                    number_types: None,
                     left: Box::new(Expr::Path(vec!["data".into(), "prompt".into()])),
                     right: Box::new(Expr::Path(vec!["data".into(), "tokens".into()])),
                 },
@@ -1205,6 +1209,7 @@ mod tests {
             &expr::Tree {
                 root: Expr::Binary {
                     op: expr::BinaryOp::Eq,
+                    number_types: None,
                     left: Box::new(Expr::Path(vec!["data".into(), "prompt".into()])),
                     right: Box::new(Expr::Literal(Value::Text("probe".into()))),
                 },

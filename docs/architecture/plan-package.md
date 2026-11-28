@@ -138,11 +138,14 @@ ContractCatalog. Unknown contracts or unsupported execution profiles refuse.
 Checksums do not substitute for these proofs. Refusals are typed and total;
 there is no silent migration.
 
-Format 2 binary operator codes 14 and 15 record exact-number equality and
-inequality. The reader verifies the operand types, including their optional
-forms. These operations compare integer values across signed and unsigned
-storage without retyping generic values or changing canonical map keys.
-General equality and inequality keep codes 6 and 7.
+Equality and inequality use only binary operator codes 6 and 7. In
+`[4, operator, left, right]`, the operator is the code alone unless the
+operand types require a `number` comparison, including inside a composite.
+In that case it is `[code, left_type, right_type]`. The reader derives
+both types independently and rejects missing, extraneous or inconsistent
+schemas. The schemas identify which fields compare mathematically, not
+how to encode their values or keys. The retired candidate codes 14 and
+15 are not read as aliases.
 
 Data policy applies the same rule to data policy without consulting the compiler
 catalogue: every local table is reconstructed, resolved against its adjacent

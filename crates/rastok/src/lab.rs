@@ -32,6 +32,7 @@ use crate::connector::exchange::IngressProvenance;
 use crate::connector::exchange::IngressSequence;
 use crate::connector::exchange::RequestPreparation;
 use crate::connector::exchange::SchedulerCompletion;
+use crate::datatype::DataType;
 use crate::envelope::{Data, Envelope, Namespace, Value, WriteTarget};
 use crate::journal::{MemJournal, Record};
 use crate::plan::{GraphVersion, SemanticHash, ValidatedExecutionPlan};
@@ -1006,8 +1007,27 @@ pub(crate) fn expectation_matches_envelope(
                     .into_value()
                     .map_err(|error| format!("the expected value is unreadable: {error}"))
             };
+            let data_type = ty.unwrap_or(&DataType::Variant);
+            let matches_meta =
+                |meta: &Value, target: &WriteTarget, field: &str, expected: &Value| {
+                    let (zone, schema) = if matches!(target, WriteTarget::Ext(_)) {
+                        ("ext", &plan.ext_schema)
+                    } else {
+                        ("app", &plan.app_schema)
+                    };
+                    let ty = schema
+                        .binary_search_by(|(name, _)| name.as_str().cmp(field))
+                        .ok()
+                        .map_or(&DataType::Variant, |i| &schema[i].1);
+                    value_at_path(meta, std::iter::once(zone).chain(field.split('.')))
+                        .is_some_and(|actual| expr::assertion_values_equal(actual, expected, ty))
+                };
             match expected {
-                EmitValue::Data(tree) => Ok(read_data()? == evaluate(tree)?),
+                EmitValue::Data(tree) => Ok(expr::assertion_values_equal(
+                    &read_data()?,
+                    &evaluate(tree)?,
+                    data_type,
+                )),
                 EmitValue::FreshData(writes) => {
                     let mut expected_data = Value::Struct(Vec::new());
                     let meta = runtime::meta_value(envelope.meta());
@@ -1019,19 +1039,15 @@ pub(crate) fn expectation_matches_envelope(
                                 runtime::apply_struct_write(&mut expected_data, path, expected);
                             }
                             WriteTarget::Ext(field) | WriteTarget::App(field) => {
-                                let zone = if matches!(&write.target, WriteTarget::Ext(_)) {
-                                    "ext"
-                                } else {
-                                    "app"
-                                };
-                                metadata_matches &= value_at_path(
-                                    &meta,
-                                    std::iter::once(zone).chain(field.split('.')),
-                                ) == Some(&expected);
+                                metadata_matches &=
+                                    matches_meta(&meta, &write.target, field, &expected);
                             }
                         }
                     }
-                    Ok(read_data()? == expected_data && metadata_matches)
+                    Ok(
+                        expr::assertion_values_equal(&read_data()?, &expected_data, data_type)
+                            && metadata_matches,
+                    )
                 }
                 EmitValue::Patch(writes) => {
                     let meta = runtime::meta_value(envelope.meta());
@@ -1039,17 +1055,17 @@ pub(crate) fn expectation_matches_envelope(
                         let expected = evaluate(&write.value)?;
                         let held = match &write.target {
                             WriteTarget::Data(path) => {
+                                let field_type = path
+                                    .iter()
+                                    .try_fold(data_type, |ty, f| expr::member_type(ty, f))
+                                    .unwrap_or(&DataType::Variant);
                                 value_at_path(&read_data()?, path.iter().map(String::as_str))
-                                    == Some(&expected)
+                                    .is_some_and(|actual| {
+                                        expr::assertion_values_equal(actual, &expected, field_type)
+                                    })
                             }
                             WriteTarget::Ext(field) | WriteTarget::App(field) => {
-                                let zone = if matches!(&write.target, WriteTarget::Ext(_)) {
-                                    "ext"
-                                } else {
-                                    "app"
-                                };
-                                value_at_path(&meta, std::iter::once(zone).chain(field.split('.')))
-                                    == Some(&expected)
+                                matches_meta(&meta, &write.target, field, &expected)
                             }
                         };
                         if !held {
