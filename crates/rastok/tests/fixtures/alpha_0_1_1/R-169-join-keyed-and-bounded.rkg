@@ -50,7 +50,7 @@ graph app : App {
     input exit: HttpClientExit
     output out: Seen
     output expired: JoinExpiry
-    instance = { key = meta.sys.parent_id as string }
+    instance = { key = (meta.sys.parent_id as? string).orValue(meta.sys.id) }
     lifetime = { kind = persistent }
     on (body, exit) within duration("30s") match {
       exit.data is Completed => out = { name = body.data.name; status = exit.data.status }

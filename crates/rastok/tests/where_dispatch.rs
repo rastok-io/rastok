@@ -39,7 +39,7 @@ fn tested_input_reads_and_copies_agree_with_state_in_each_scope() {
         (
             "struct { tags: array<string> }",
             "{ tags = [\"a\"] }",
-            "ROOT.tags[0]",
+            "ROOT.tags[?0].orValue(\"none\")",
             "string",
             "\"a\"",
             "\"none\"",
@@ -47,7 +47,7 @@ fn tested_input_reads_and_copies_agree_with_state_in_each_scope() {
         (
             "array<string>",
             "[\"a\"]",
-            "ROOT[0]",
+            "ROOT[?0].orValue(\"none\")",
             "string",
             "\"a\"",
             "\"none\"",
@@ -55,7 +55,7 @@ fn tested_input_reads_and_copies_agree_with_state_in_each_scope() {
         (
             "map<string, string>",
             "{ \"a\": \"a\" }",
-            "ROOT[\"a\"]",
+            "ROOT[?\"a\"].orValue(\"none\")",
             "string",
             "\"a\"",
             "\"none\"",

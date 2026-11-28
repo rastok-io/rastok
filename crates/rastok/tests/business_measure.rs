@@ -291,7 +291,10 @@ graph app : App {
   operator decode {
     input in: string
     output out: Weight
-    on in { out = decimal(data) as Weight }
+    on in {
+      val amount = decimal(data) as? Weight
+      match { amount is Weight => out = amount; _ => nothing }
+    }
   }
   in -> weighing -> decode -> out
   weighing.err -> nothing

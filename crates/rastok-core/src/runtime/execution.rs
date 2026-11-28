@@ -255,7 +255,8 @@ fn expression_roots(expression: &crate::expr::Expr, roots: &mut Vec<String>) {
         }
         crate::expr::Expr::Unary { expr, .. }
         | crate::expr::Expr::Is { expr, .. }
-        | crate::expr::Expr::As { expr, .. } => visit(expr, roots),
+        | crate::expr::Expr::As { expr, .. }
+        | crate::expr::Expr::TryAs { expr, .. } => visit(expr, roots),
         crate::expr::Expr::Binary { left, right, .. }
         | crate::expr::Expr::Index {
             base: left,

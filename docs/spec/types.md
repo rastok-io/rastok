@@ -522,8 +522,10 @@ logical value.
 
 `variant` and tagged unions require checked narrowing. The common
 surface is `is` for a predicate/narrowing guard and `as` for an explicit
-checked conversion. The exact failure routing is closed by the M1.3
-expression gate; no field access may make an implicit dynamic cast.
+checked conversion whose success is proven. `as?` returns an optional for
+an unproven narrowing. The [absence rules](expressions.md#15-absence) cover
+member and index selection, conversions and default values. No field
+access may make an implicit dynamic cast.
 
 Tagged-union construction is a general value form, not an error-only
 syntax:

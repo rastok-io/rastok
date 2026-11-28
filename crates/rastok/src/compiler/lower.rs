@@ -1961,6 +1961,9 @@ impl Writer<'_> {
                     expr::Function::Contains => 10,
                     expr::Function::StartsWith => 11,
                     expr::Function::EndsWith => 12,
+                    expr::Function::OptionalMember => 13,
+                    expr::Function::OptionalIndex => 14,
+                    expr::Function::OrValue => 15,
                 });
                 self.count(args.len());
                 for arg in args {
@@ -2019,6 +2022,11 @@ impl Writer<'_> {
             }
             expr::Expr::As { expr, target } => {
                 self.tag(11);
+                self.expr(expr);
+                self.narrow_target(target);
+            }
+            expr::Expr::TryAs { expr, target } => {
+                self.tag(15);
                 self.expr(expr);
                 self.narrow_target(target);
             }

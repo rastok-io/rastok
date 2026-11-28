@@ -68,7 +68,7 @@ presentation, not diagnostic codes or structured field names.
 | E-RESOLVE-UNKNOWN | error | resolve | [grammar.md](grammar.md) | a name resolving to no declaration; field `name` |
 | E-PORT-UNKNOWN | error | check | [grammar.md](grammar.md) | a port the addressed node does not expose; field `port` |
 | E-META-SYS-READONLY | error | check | [envelope.md](envelope.md) | a write reaching the read-only `meta.sys` namespace (§6: there is no write) |
-| E-EXPR | error | check | [grammar.md](grammar.md) | a Rastok expression fault, including a constant duration component with a fractional nanosecond; field `detail` |
+| E-EXPR | error | check | [expressions.md §1.5](expressions.md#15-absence) | an invalid expression, including an unproven plain read or cast, a malformed constant conversion, or a constant duration component with a fractional nanosecond; field `detail` |
 | E-CHECK-DEFERRED | error | check | [grammar.md](grammar.md) | grammar admitted but outside the executable subset of this build; field `construct` |
 | E-DATA-ANNOTATION | error | check | [observability.md](observability.md) | a data annotation is unknown, duplicated, malformed, dynamically parameterized, missing its explicit measurement id/unit, uses retired cost arguments, or is illegal at its resolved canonical target; fields `annotation`, `path`, `detail` |
 | E-NODE-ANNOTATION | error | check | [extensions.md](extensions.md) | stable code for an unknown, duplicated, or incompatible Node annotation; a Connector annotation names one exact Contract plus a canonical Extension list; fields `name`, `detail` |

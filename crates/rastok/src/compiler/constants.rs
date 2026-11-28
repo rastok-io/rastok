@@ -96,5 +96,9 @@ pub(super) fn substitute(
             expr: recurse(expr),
             target: target.clone(),
         },
+        expr::Expr::TryAs { expr, target } => expr::Expr::TryAs {
+            expr: recurse(expr),
+            target: target.clone(),
+        },
     }
 }

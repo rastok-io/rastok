@@ -167,3 +167,34 @@ moves their hashes; the old and new checkers agree on either source.
 |---|---|---|
 | `join.rkg` | `b37a11fcd7ffa8df447ed71bf37d147e8a7712af837dbaa372c2f5702b1662a8` | `8ec7e63df87a1aac52fd6e1c10b96bb4663bee788ae9e4e5e8e4bdfea362c5c6` |
 | `note.rkg` | `ec0a4effa5e93fcf966583ffa120e9d99113040e59a3e1bb844ff65009d8d0a3` | `cca682792359524ec4e294a5e7c7f68a4adf5424e3646c82c4a70361d57deee3` |
+
+## Gate 4: proving reads and handling absence
+
+Against gate 3 (`da980430`), 15 of the 17 published sources still check;
+the other two remain refusals. Only the two published plans below change
+hash. The change to `agent-gateway` is confined to its Lab. The File
+example is unchanged: the declared type of its producer proves its path
+setting without a new expression. The two rename witnesses and the three
+existing guarded-read and closed-match witnesses keep their hashes.
+
+| Source or test witness | Before | After | Why |
+|---|---|---|---|
+| `examples/agent-chat.rkg` | `b6871786eb9c0e1c52f0ab12816c34a357b04761b9f85dd229d015947ee65caf` | `2d223f6e218a42204ff7bd3214320832160d9a9944c29a145314a29ac68e35fa` | The request handler reads possibly absent JSON members and tests the selected nickname and RPC object. |
+| `examples/jsonl.rkg` | `21d029fd305c7c7612d078ef59fd22a9038a5d1c2ee04826ba0f22ba4822e33d` | `975d65567cdc336dc81fb90e3e6b595a1fb6b9cad78f1fc88e8de8f70626f2da` | The classifier reads the optional `status` and `value` keys of a variant map. |
+| `N-read-inside-a-tested-input` | `bb4df46632c5c4febfa022ac3fbbfb57fbab93d87df8416b6fa04075c6bf4f96` | `50d03bbc5d5910d51d827cd15e058b87d93bf464f661db633e5e634e91b8832d` | Narrowing proves the container, not the presence of an element or key. |
+| `R-086-integer-to-decimal` | `f85b9b4cb60484bb1201d2902f3647dc98a03a8354a5976876b80bcf3ef278ec` | `5469383075bc1c0b1a739648cc5068ea13af855ff7fef7bf6fdffd4e38575eaf` | Positive type tests prove that both live values fit the declared decimal. |
+| `R-169-join-keyed-and-bounded` | `740a0f116a2d440e2bf0258ef0c8cf1e5969f748b7a3e75f6191ff96622d5f14` | `794575448e6cf2db15935ccad9a1ae907fd1386bdd5a876735cbf98913eb8493` | The key explicitly uses the envelope's own id if the parent id is absent. |
+| Declared `Price` round trip in `literals.rs` | `846ad0bb0c7d3f2132d991c2d514e44bb0ca11aeb91083433f53ff2081464dc8` | `9404632b4617bca2e1e9d4a44c34af5418748b6416b92571a3da98379e412d2f` | The constructor on runtime text and the `as? Price` test preserve the round-trip law. |
+
+The unsuffixed and suffixed integer-literal witnesses both produce
+`22a15fa20702d2128c6110108cd1fafb51166c31fd22e511c5ce172d6002de13`.
+Route proofs do not add instructions to a plan. Existing expression codes
+keep their numbers; see the [registry](plan-package.md). Package format 2,
+recording format 1 and the six `@1` Contracts do not change.
+
+Only the JSONL reference package changes: its body grows from 979 to 983
+bytes. Field 4 goes from
+`ed5aff48c86234e4a159dfbd6d76abdb033f813161506e2ecb1008f3ae7996bd` to
+`083d65d972912fd157b331b8b4e1dd98540424d078b1a26d2a28335636194210`.
+Its causal trace and sealed request digest still match byte for byte.
+No reference trace was regenerated.

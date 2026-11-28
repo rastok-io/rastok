@@ -1,0 +1,50 @@
+type Shape = union { Box { side: int }, Dot {} }
+type Item = struct { name: string, note: string? }
+type In = struct { i: int, names: array<string>, stock: map<string, int>, shape: Shape, item: Item?, big: long }
+type Out = struct { name: string, stock: int, side: int, note: string, small: int, first: string, sure: int }
+type Seen = union { Found { name: string }, Missing { index: int } }
+graph app : App {
+  input in: In
+  output out: Out
+  output seen: Seen
+  operator o {
+    input in: In
+    output out: Out
+    output seen: Seen
+    on in {
+      val picked = data.names[?data.i]
+      val result: Out = {
+        name = picked.orValue("none")
+        stock = data.stock[?"bolt"].orValue(0)
+        side = (data.shape as? Box).?side.orValue(0)
+        note = data.item.?note.orValue("none")
+        small = (data.big as? int).orValue(-1)
+        first = ["a", "b"][0]
+        sure = data.shape is Box ? (data.shape as Box).side : 0
+      }
+      match {
+        picked is string => { out = result; seen = Found { name = picked } }
+        _ => { out = result; seen = Missing { index = data.i } }
+      }
+    }
+  }
+  in -> o
+  o.out -> out
+  o.seen -> seen
+}
+lab L {
+  scenario everything_present {
+    app.in = { i = 1; names = ["x", "y"]; stock = {"bolt": 3}; shape = Box { side = 2 }; item = { name = "n"; note = "hello" }; big = 7 }
+    expect app.out == { name = "y"; stock = 3; side = 2; note = "hello"; small = 7; first = "a"; sure = 2 }
+    expect app.seen == Found { name = "y" }
+  }
+  scenario everything_absent {
+    app.in = { i = 5; names = ["x", "y"]; stock = {"nut": 3}; shape = Dot {}; item = null; big = 5000000000 }
+    expect app.out == { name = "none"; stock = 0; side = 0; note = "none"; small = -1; first = "a"; sure = 0 }
+    expect app.seen == Missing { index = 5 }
+  }
+  scenario a_present_item_with_a_null_note {
+    app.in = { i = -1; names = ["x", "y"]; stock = {"bolt": 0}; shape = Dot {}; item = { name = "n"; note = null }; big = 7 }
+    expect app.out == { name = "none"; stock = 0; side = 0; note = "none"; small = 7; first = "a"; sure = 0 }
+  }
+}

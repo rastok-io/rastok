@@ -5302,7 +5302,7 @@ graph g : App {
   input in: variant
   operator pick {
 on in {
-  out = data as string
+  out = 1 / (data is string ? 1 : 0)
 }
   }
   in -> pick -> out
@@ -5321,7 +5321,7 @@ on in {
         .unwrap();
     let error = execution
         .run_ready(&mut journal)
-        .expect_err("a failed narrowing is an Execution fault, not a domain result");
+        .expect_err("division by zero is an Execution fault, not a domain result");
     assert!(matches!(error, ExecutionFault::Fault(_)), "{error:?}");
     assert!(
         journal.records().iter().all(|record| !matches!(

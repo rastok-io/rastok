@@ -229,7 +229,7 @@ fn graph_and_handler_vals_remain_local() {
 }
 
 #[test]
-fn constant_map_reads_remain_lazy_and_refuse_a_missing_key_when_evaluated() {
+fn constant_keys_prove_plain_reads_and_optional_keys_handle_absence() {
     let catalogue = ContractCatalog::try_m0().unwrap();
     let source = r#"
 val labels = { "present": "yes" }
@@ -252,7 +252,21 @@ lab constants {
   }
 }
 "#;
-    let compilation = compile(&[source], &catalogue).unwrap();
+    let refusal = compile(&[source], &catalogue)
+        .expect_err("a constant missing key is known even in a conditional");
+    assert!(
+        refusal
+            .diagnostics()
+            .iter()
+            .any(|d| d.code().as_str() == "E-EXPR" && d.message().contains("missing"))
+    );
+    let source = source
+        .replace("labels.missing", "labels.?missing.orValue(\"absent\")")
+        .replace(
+            "expect app.out where data == \"yes\"",
+            "expect app.out == \"yes\"\n      app.in = true\n      expect app.out == \"absent\"",
+        );
+    let compilation = compile(&[&source], &catalogue).unwrap();
     let runs = rastok::lab::run(
         &compilation.plan,
         plan::GraphVersion(1),

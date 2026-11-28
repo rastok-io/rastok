@@ -271,9 +271,29 @@ pub fn check(
     // No tentative diagnostics or executable tree escape the discovery pass.
     let initial = bag.diagnostics().to_vec();
     let mut keys = BTreeMap::new();
+    let mut app_types = std::sync::Arc::new(BTreeMap::new());
     loop {
         let mut needs_key = false;
-        let hir = check_with_keys(unit, registry, bag, asset_root, &keys, &mut needs_key);
+        let hir = check_with_keys(
+            unit,
+            registry,
+            bag,
+            asset_root,
+            &keys,
+            &mut needs_key,
+            &app_types,
+        );
+        let mut changed = false;
+        if let Some(hir) = &hir {
+            for (name, ty) in &hir.app_schema {
+                if !app_types.contains_key(name)
+                    || app_types.get(name) == Some(&DataType::Variant) && *ty != DataType::Variant
+                {
+                    std::sync::Arc::make_mut(&mut app_types).insert(name.clone(), ty.clone());
+                    changed = true;
+                }
+            }
+        }
         if needs_key && let Some(hir) = &hir {
             let before = keys.len();
             let inferred = collect_key_types(&hir.app, &mut keys);
@@ -290,13 +310,14 @@ pub fn check(
                     }
                 }
             }
-            if keys.len() > before {
-                *bag = Bag::new();
-                for diagnostic in &initial {
-                    bag.push(diagnostic.clone());
-                }
-                continue;
+            changed |= keys.len() > before;
+        }
+        if changed {
+            *bag = Bag::new();
+            for diagnostic in &initial {
+                bag.push(diagnostic.clone());
             }
+            continue;
         }
         return hir;
     }
@@ -341,6 +362,7 @@ fn check_with_keys(
     asset_root: Option<&std::path::Path>,
     keys: &BTreeMap<node::OwnerPath, DataType>,
     needs_key: &mut bool,
+    app_types: &std::sync::Arc<BTreeMap<String, DataType>>,
 ) -> Option<Hir> {
     let mut apps = Vec::new();
     for (_, tree) in &unit.files {
@@ -374,48 +396,14 @@ fn check_with_keys(
         return None;
     }
     let app = apps[0];
-    let standard_types = crate::stdlib::STANDARD_TYPES
-        .iter()
-        .map(|(name, ty)| ty.resolve().map(|ty| (String::from(*name), ty)))
-        .collect::<Result<BTreeMap<_, _>, _>>();
-    let standard_types = match standard_types {
-        Ok(types) => types,
-        Err(error) => {
-            bag.push(Diagnostic::new(
-                crate::compiler::E_INTERNAL_PLAN,
-                Phase::Check,
-                format!("a standard type definition is invalid: {error}"),
-            ));
-            return None;
-        }
-    };
-    let mut checker = Checker {
+    let mut checker = Checker::new(
         bag,
         registry,
-        key_types: keys,
+        keys,
         needs_key,
-        checking_key: false,
-        instance_bindings: BTreeSet::new(),
-        ext_fields: std::collections::BTreeSet::new(),
-        app_writes: Vec::new(),
-        meta_reads: Vec::new(),
-        required_app_reads: BTreeSet::new(),
-        app_schema: BTreeMap::new(),
-        in_lab: false,
-        asset_root: asset_root.map(std::path::Path::to_path_buf),
-        assets: Vec::new(),
-        type_decls: BTreeMap::new(),
-        standard_types,
-        annotation_origins: BTreeMap::new(),
-        resolved_types: BTreeMap::new(),
-        resolved_named_schemas: BTreeMap::new(),
-        type_stack: Vec::new(),
-        reported_annotation_refusals: BTreeSet::new(),
-        pending_instances: Vec::new(),
-        pending_connector_attributes: Vec::new(),
-        declared_outputs: BTreeSet::new(),
-        unit_constants: BTreeMap::new(),
-    };
+        app_types.clone(),
+        asset_root,
+    )?;
     let mut valid_type_names = checker.load_standard_annotations()?;
     // Additional top-level Graphs still require unit composition/liveness.
     // Constants are checked independently below, never silently ignored.
@@ -558,10 +546,12 @@ fn check_with_keys(
         assets: checker.assets,
         named_schemas,
         required_app_reads: checker.required_app_reads,
+        input_casts: checker.input_casts,
     })
 }
 
 struct Checker<'bag, 'registry> {
+    app_types: std::sync::Arc<BTreeMap<String, DataType>>,
     bag: &'bag mut Bag,
     registry: &'registry contract::ContractCatalog,
     key_types: &'registry BTreeMap<node::OwnerPath, DataType>,
@@ -579,6 +569,8 @@ struct Checker<'bag, 'registry> {
     /// against the sealed schema once inference closes.
     meta_reads: Vec<(Vec<String>, Span)>,
     required_app_reads: BTreeSet<(String, Span)>,
+    setting_owner: Option<node::Path>,
+    input_casts: Vec<(node::Path, DataType, Span)>,
     /// The sealed production schema — graph writes only.
     app_schema: BTreeMap<String, DataType>,
     /// Whether the checker is inside the Lab surface: lab writes
@@ -674,6 +666,63 @@ enum InstanceLifetimeSource {
     Tumbling { every: SynValue, span: Span },
 }
 
+impl<'bag, 'registry> Checker<'bag, 'registry> {
+    fn new(
+        bag: &'bag mut Bag,
+        registry: &'registry contract::ContractCatalog,
+        key_types: &'registry BTreeMap<node::OwnerPath, DataType>,
+        needs_key: &'bag mut bool,
+        app_types: std::sync::Arc<BTreeMap<String, DataType>>,
+        asset_root: Option<&std::path::Path>,
+    ) -> Option<Self> {
+        let standard_types = crate::stdlib::STANDARD_TYPES
+            .iter()
+            .map(|(name, ty)| ty.resolve().map(|ty| (String::from(*name), ty)))
+            .collect::<Result<BTreeMap<_, _>, _>>();
+        let standard_types = match standard_types {
+            Ok(types) => types,
+            Err(error) => {
+                bag.push(Diagnostic::new(
+                    crate::compiler::E_INTERNAL_PLAN,
+                    Phase::Check,
+                    format!("a standard type definition is invalid: {error}"),
+                ));
+                return None;
+            }
+        };
+        Some(Self {
+            bag,
+            app_types,
+            registry,
+            key_types,
+            needs_key,
+            checking_key: false,
+            instance_bindings: BTreeSet::new(),
+            ext_fields: std::collections::BTreeSet::new(),
+            app_writes: Vec::new(),
+            meta_reads: Vec::new(),
+            required_app_reads: BTreeSet::new(),
+            setting_owner: None,
+            input_casts: Vec::new(),
+            app_schema: BTreeMap::new(),
+            in_lab: false,
+            asset_root: asset_root.map(std::path::Path::to_path_buf),
+            assets: Vec::new(),
+            type_decls: BTreeMap::new(),
+            standard_types,
+            annotation_origins: BTreeMap::new(),
+            resolved_types: BTreeMap::new(),
+            resolved_named_schemas: BTreeMap::new(),
+            type_stack: Vec::new(),
+            reported_annotation_refusals: BTreeSet::new(),
+            pending_instances: Vec::new(),
+            pending_connector_attributes: Vec::new(),
+            declared_outputs: BTreeSet::new(),
+            unit_constants: BTreeMap::new(),
+        })
+    }
+}
+
 impl Checker<'_, '_> {
     fn deferred(&mut self, construct: &'static str, span: Span) {
         self.bag.push(
@@ -731,17 +780,22 @@ impl Checker<'_, '_> {
         allow_root_content_type: bool,
         expected: Option<(&DataType, &str)>,
     ) -> Option<(expr::Tree, Option<String>)> {
-        let signature = self.unit_signature(signature);
-        let signature = self
-            .standard_types
-            .iter()
-            .chain(self.resolved_types.iter())
-            .fold(signature, |signature, (name, ty)| {
-                signature.with_type(name.clone(), ty.clone())
-            });
-        let compiled = match expected {
-            Some((ty, _)) => expr::compile_with_expected_type(&source.text, &signature, ty),
-            None => expr::compile(&source.text, &signature),
+        let mut signature = self.expression_signature(signature);
+        let compiled = loop {
+            let result = match expected {
+                Some((ty, _)) => expr::compile_with_expected_type(&source.text, &signature, ty),
+                None => expr::compile(&source.text, &signature),
+            };
+            if let (Some(owner), Err(diagnostics)) = (&self.setting_owner, &result)
+                && let [failure] = diagnostics.as_slice()
+                && let expr::DiagnosticKind::InputCast(ty) = &failure.kind
+                && signature.require_input_cast(ty)
+            {
+                self.input_casts
+                    .push((owner.clone(), (**ty).clone(), source.span));
+                continue;
+            }
+            break result;
         };
         match compiled {
             Ok(mut tree) => {
@@ -774,7 +828,9 @@ impl Checker<'_, '_> {
                         // plan validator maps at the plan phase, first
                         // surfaced here — before any recursive pass.
                         expr::DiagnosticKind::TooDeep { .. } => crate::compiler::E_PLAN_DEPTH,
-                        expr::DiagnosticKind::General => E_EXPR,
+                        expr::DiagnosticKind::General | expr::DiagnosticKind::InputCast(_) => {
+                            E_EXPR
+                        }
                     };
                     let adapted = Diagnostic::new(code, Phase::Check, diagnostic.message.clone())
                         .with_span(Span::new(
@@ -799,6 +855,17 @@ impl Checker<'_, '_> {
                 None
             }
         }
+    }
+
+    fn expression_signature(&self, signature: &expr::Signature) -> expr::Signature {
+        self.standard_types
+            .iter()
+            .chain(self.resolved_types.iter())
+            .fold(
+                self.unit_signature(signature)
+                    .with_app_leaf_types(self.app_types.clone()),
+                |signature, (name, ty)| signature.with_type(name.clone(), ty.clone()),
+            )
     }
 
     /// Resolves every ordinary `asset(…)` expression call to the canonical
@@ -965,6 +1032,13 @@ impl Checker<'_, '_> {
             ),
             expr::Expr::As { expr, target } => (
                 expr::Expr::As {
+                    expr: Box::new(bind_child(self, *expr)?),
+                    target,
+                },
+                None,
+            ),
+            expr::Expr::TryAs { expr, target } => (
+                expr::Expr::TryAs {
                     expr: Box::new(bind_child(self, *expr)?),
                     target,
                 },
@@ -2850,13 +2924,16 @@ impl Checker<'_, '_> {
                     Some(crate::plan::EvaluationSite::Boot),
                 )
             } else {
-                let Some(tree) = self.typed_value_tree(
+                self.setting_owner = Some(pending.node.clone());
+                let tree = self.typed_value_tree(
                     &pending.value,
                     &signature,
                     expected.as_ref(),
                     pending.span,
                     &pending.name,
-                ) else {
+                );
+                self.setting_owner = None;
+                let Some(tree) = tree else {
                     continue;
                 };
                 (tree, None)
@@ -7144,6 +7221,18 @@ impl Checker<'_, '_> {
                     self.meta_reads.push((path, span));
                 }
             }
+            expr::Expr::Call {
+                function: expr::Function::OptionalMember,
+                args,
+            } if let [
+                expr::Expr::Path(segments),
+                expr::Expr::Literal(crate::value::Value::Text(field)),
+            ] = args.as_slice()
+                && let Some(mut path) = metadata_path(segments) =>
+            {
+                path.push(field.clone());
+                self.meta_reads.push((path, span));
+            }
             expr::Expr::Index { base, index } => {
                 if matches!(&**base, expr::Expr::Path(segments)
                     if metadata_path(segments).is_some())
@@ -7159,7 +7248,8 @@ impl Checker<'_, '_> {
             }
             expr::Expr::Unary { expr, .. }
             | expr::Expr::Is { expr, .. }
-            | expr::Expr::As { expr, .. } => self.collect_meta_reads(expr, span, signature),
+            | expr::Expr::As { expr, .. }
+            | expr::Expr::TryAs { expr, .. } => self.collect_meta_reads(expr, span, signature),
             expr::Expr::Binary { left, right, .. } => {
                 self.collect_meta_reads(left, span, signature);
                 self.collect_meta_reads(right, span, signature);
@@ -8245,7 +8335,8 @@ fn remap_graph_assets(graph: &mut Graph, remap: &[u32]) {
             expr::Expr::Literal(_) | expr::Expr::Path(_) => {}
             expr::Expr::Unary { expr: inner, .. }
             | expr::Expr::Is { expr: inner, .. }
-            | expr::Expr::As { expr: inner, .. } => expr(inner, remap),
+            | expr::Expr::As { expr: inner, .. }
+            | expr::Expr::TryAs { expr: inner, .. } => expr(inner, remap),
             expr::Expr::Binary { left, right, .. } => {
                 expr(left, remap);
                 expr(right, remap);
@@ -8643,7 +8734,8 @@ pub(super) fn expression_reads_path(
             expr::Expr::Path(_) | expr::Expr::Literal(_) | expr::Expr::Asset(_) => {}
             expr::Expr::Unary { expr, .. }
             | expr::Expr::Is { expr, .. }
-            | expr::Expr::As { expr, .. } => stack.push(expr),
+            | expr::Expr::As { expr, .. }
+            | expr::Expr::TryAs { expr, .. } => stack.push(expr),
             expr::Expr::Binary { left, right, .. } => {
                 stack.push(left);
                 stack.push(right);
@@ -8701,7 +8793,8 @@ fn expression_evaluation_site(expr: &expr::Expr) -> crate::plan::EvaluationSite 
             expr::Expr::Path(_) | expr::Expr::Literal(_) | expr::Expr::Asset(_) => {}
             expr::Expr::Unary { expr, .. }
             | expr::Expr::Is { expr, .. }
-            | expr::Expr::As { expr, .. } => stack.push(expr),
+            | expr::Expr::As { expr, .. }
+            | expr::Expr::TryAs { expr, .. } => stack.push(expr),
             expr::Expr::Binary { left, right, .. } => {
                 stack.push(left);
                 stack.push(right);

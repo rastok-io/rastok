@@ -9,7 +9,9 @@ order: 1
 ## Declaration
 
 This declaration comes from `examples/file-pipeline.rkg`. Place the Connector in a Graph
-and wire its ports; the excerpt alone is not an App.
+and wire its ports; the excerpt alone is not an App. Its App input is
+`string`: each producer of `read_file.in` must supply a string for the
+plain `data as string` in the path setting to be safe.
 
 ```rkg
 connector read_file : File {

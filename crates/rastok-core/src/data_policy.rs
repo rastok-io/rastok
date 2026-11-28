@@ -387,7 +387,7 @@ fn derive(
                 &[SchemaPathSegment::TaggedUnionCase(case.clone())],
             )?
         }
-        Expr::As { expr, target } => {
+        Expr::As { expr, target } | Expr::TryAs { expr, target } => {
             let source = derive(expr, environment, signature)?;
             narrow(&source, target)?
         }
@@ -1069,6 +1069,33 @@ mod tests {
             calculated.is_empty(),
             "a calculation cannot invent measure meaning"
         );
+    }
+
+    #[test]
+    fn optional_reads_and_their_defaults_keep_security_classifications() {
+        let root = SchemaPath::root();
+        let env = Environment::new()
+            .with(
+                "xs",
+                DataType::array(DataType::Text),
+                table(
+                    root.child(SchemaPathSegment::ArrayElement),
+                    DataAnnotation::Secret,
+                ),
+            )
+            .with(
+                "fallback",
+                DataType::Text,
+                table(
+                    SchemaPath::root(),
+                    DataAnnotation::Sensitive(SensitivityLevel::Confidential),
+                ),
+            );
+        let tree = expr::compile("xs[?0].orValue(fallback)", &env.signature()).unwrap();
+        let derived = expression(&tree, &env).unwrap();
+        let annotations = derived.entries()[&SchemaPath::root()].annotations();
+        assert!(annotations.contains(&DataAnnotation::Secret));
+        assert!(annotations.contains(&DataAnnotation::Sensitive(SensitivityLevel::Confidential)));
     }
 
     #[test]

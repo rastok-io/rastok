@@ -2349,12 +2349,10 @@ lab h2_http {
 
     #[test]
     fn a_faulting_predicate_fails_the_expectation_loudly() {
-        // Build an explicit failed narrowing: dynamic structure cannot be
-        // inspected without a type, and a failed `as` is the runtime fault
-        // this expectation is meant to surface.
+        // Arithmetic still faults; a fault in the predicate is not a non-match.
         let source = PROBE_WITH_LAB.replace(
             "expect app.out where data == \"salut\"",
-            "expect app.out where data as bool",
+            "expect app.out where 1 / (data == \"salut\" ? 0 : 1) == 0",
         );
         let compilation = compile(
             &[source.as_str()],

@@ -23,6 +23,14 @@ A required application metadata read must be supplied on every incoming
 route. `E-META-ZONE` names an App input or Connector output reaching the
 reader without a write. Metadata from a proven route is unchanged.
 
+Read a possibly missing map key or array element with `[?key]` or `[?i]`,
+a nullable field with `.?field`, and a possibly mismatched type with `as? T`.
+Use `.orValue(default)` when absence has a fallback; it evaluates the
+default only when needed. Unproven plain reads and casts now refuse at check.
+An invocation setting may use `data as T` when every producer supplies `T`.
+Reading a timestamp, duration, decimal or media type from dynamic text
+returns an optional. A malformed constant is refused even in a reaction.
+
 Integer literals take the declared integer type when they fit. Writing
 `7` for a `uint` produces the same plan as `7u`; an out-of-range literal
 reports both bounds. Computed values still require an explicit conversion.
@@ -41,7 +49,7 @@ checks its embedded package version.
 Duration components are now read exactly in every unit, including compound
 durations: `4.1s` is 4,100,000,000 ns, not 4,099,999,999 ns.
 A component finer than one nanosecond refuses at check for a constant and
-faults for a runtime string instead of being truncated. The semantic hash
+returns null for a runtime string instead of being truncated. The semantic hash
 changes when a previously misread duration contributes its reduced value to
 the plan. Every duration satisfies `duration(string(d)) == d`.
 

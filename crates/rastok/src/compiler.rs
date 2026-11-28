@@ -331,6 +331,7 @@ pub fn compile_with_assets(
         }
     };
     json_requests::check(&plan, &mut bag);
+    check_setting_input_casts(&plan, &hir, &mut bag);
     check_app_read_origins(&plan, &hir, &source_definitions, sources, &mut bag);
     if bag.has_errors() {
         return Err(bag);
@@ -380,6 +381,47 @@ pub fn compile_with_assets(
             })
             .collect(),
     })
+}
+
+/// The Contract may accept variant while the actual invocation producers
+/// cannot. Use the composed routes and their independently solved port types,
+/// never a sample envelope, filter, or destination's requested type.
+fn check_setting_input_casts(plan: &ValidatedExecutionPlan, hir: &Hir, bag: &mut Bag) {
+    for (owner, target, span) in &hir.input_casts {
+        let mut incoming = plan
+            .edges()
+            .iter()
+            .filter(|edge| {
+                edge.to.as_ref().is_some_and(|to| {
+                    to.port.name() == "in" && plan.nodes[to.node.index()].path == *owner
+                })
+            })
+            .peekable();
+        let detail = if incoming.peek().is_none() {
+            format!("no producer proves `data as {target}` on `{owner}.in`")
+        } else if let Some(edge) = incoming.find(|edge| {
+            !plan
+                .resolved_ports()
+                .endpoint_type(&edge.from)
+                .is_some_and(|ty| ty.is_assignable_to(target))
+        }) {
+            let node = &plan.nodes[edge.from.node.index()];
+            let producer = if node.parent.is_none() {
+                edge.from.port.to_string()
+            } else {
+                format!("{}.{}", node.path, edge.from.port)
+            };
+            format!("producer `{producer}` does not prove `data as {target}` on `{owner}.in`")
+        } else {
+            continue;
+        };
+        let message = format!("{detail}; write `as? {target}` or test `is {target}` first");
+        bag.push(
+            Diagnostic::new(check::E_EXPR, Phase::Check, message.clone())
+                .with_span(*span)
+                .with_field("detail", message),
+        );
+    }
 }
 
 fn check_app_read_origins(

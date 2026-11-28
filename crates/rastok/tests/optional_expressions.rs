@@ -54,6 +54,105 @@ lab L {
 }
 
 #[test]
+fn optional_reads_distinguish_present_absent_and_a_present_null_field() {
+    assert_roundtrip_scenarios(include_str!("fixtures/language_0_2/optional-reads.rkg"), 3);
+}
+
+#[test]
+fn runtime_text_constructors_return_absence_only_for_malformed_text() {
+    assert_roundtrip_scenarios(
+        include_str!("fixtures/language_0_2/optional-conversions.rkg"),
+        2,
+    );
+}
+
+#[test]
+fn optional_metadata_observes_both_routes() {
+    let source = include_str!("fixtures/language_0_2/optional-metadata.rkg");
+    assert_roundtrip_scenarios(source, 2);
+    assert_roundtrip_scenarios(
+        &source.replace("(meta.app.?id as? string)", "meta.app.?id"),
+        2,
+    );
+}
+
+#[test]
+fn a_connector_setting_needs_compatible_types_on_every_producer_route() {
+    let catalog = ContractCatalog::try_m0().unwrap();
+    let source = r#"graph app : App {
+      input a: string
+      input b: string
+      graph inner {
+        connector file : File { mode = read; path = data as string }
+        in -> file
+        file.out -> nothing
+        file.exit -> nothing
+      }
+      a -> inner
+      b -> inner
+    }"#;
+    let built = compile(&[source], &catalog).unwrap();
+    let bytes = rastok::plan::encode(&built.plan, &built.hash);
+    assert_eq!(rastok::plan::decode(&bytes).unwrap().1, built.hash);
+    for ty in ["int", "variant"] {
+        let bad = source.replace("input b: string", &format!("input b: {ty}"));
+        let refusal = compile(&[&bad], &catalog).unwrap_err();
+        let diagnostics: Vec<_> = refusal
+            .diagnostics()
+            .iter()
+            .filter(|d| d.code().as_str() == "E-EXPR")
+            .collect();
+        assert_eq!(diagnostics.len(), 1, "{refusal:?}");
+        let d = diagnostics[0];
+        assert!(
+            d.message().contains("producer `b`") && d.message().contains("as?"),
+            "{d:?}"
+        );
+        assert_eq!(&bad[d.spans()[0].range()], "data as string");
+        // The guard establishes its own proof; it does not require agreeing producers.
+        let guarded = bad.replace(
+            "path = data as string",
+            "path = data is string ? (data as string) : \"missing\"",
+        );
+        assert!(compile(&[&guarded], &catalog).is_ok());
+    }
+}
+
+#[test]
+fn unproven_reads_and_invalid_constants_refuse_at_check() {
+    let catalog = ContractCatalog::try_m0().unwrap();
+    for (source, count) in [
+        (include_str!("fixtures/language_0_2/unproven-reads.rkg"), 8),
+        (
+            include_str!("fixtures/language_0_2/invalid-constant-conversions.rkg"),
+            3,
+        ),
+    ] {
+        let bag = compile(&[source], &catalog).unwrap_err();
+        assert_eq!(bag.diagnostics().len(), count, "{bag:?}");
+        assert!(bag.diagnostics().iter().all(|d| matches!(
+            d.code().to_string().as_str(),
+            "E-EXPR" | "E-PORT-TYPE"
+        ) && d.phase()
+            == rastok::diagnostics::Phase::Check));
+    }
+    // A reaction checks closed conversions just as a declaration does.
+    for (value, ty) in [
+        ("0.1 as float", "float"),
+        ("media_type(\"bad\")", "media_type"),
+    ] {
+        let source = format!(
+            "graph app : App {{ input in: int; output out: {ty}; operator o {{ input in: int; output out: {ty}; on in {{ out = {value} }} }}; in -> o -> out }}"
+        );
+        let err = compile(&[&source], &catalog).unwrap_err();
+        assert_eq!(err.diagnostics().len(), 1, "{err:?}");
+        let d = &err.diagnostics()[0];
+        assert_eq!(d.code().as_str(), "E-EXPR", "{err:?}");
+        assert_eq!(d.phase(), rastok::diagnostics::Phase::Check);
+    }
+}
+
+#[test]
 fn string_member_functions_compare_strings_in_a_decoded_package() {
     assert_roundtrip_scenarios(include_str!("fixtures/language_0_2/string-search.rkg"), 2);
 }

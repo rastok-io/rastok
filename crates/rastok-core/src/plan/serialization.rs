@@ -880,6 +880,9 @@ fn expr_tree(expr: &expr::Expr) -> Cbor {
                 expr::Function::Contains => 10,
                 expr::Function::StartsWith => 11,
                 expr::Function::EndsWith => 12,
+                expr::Function::OptionalMember => 13,
+                expr::Function::OptionalIndex => 14,
+                expr::Function::OrValue => 15,
             }),
             Cbor::Array(args.iter().map(expr_tree).collect()),
         ]),
@@ -918,6 +921,11 @@ fn expr_tree(expr: &expr::Expr) -> Cbor {
         ]),
         expr::Expr::As { expr, target } => Cbor::Array(vec![
             Cbor::Uint(14),
+            expr_tree(expr),
+            narrow_target_tree(target),
+        ]),
+        expr::Expr::TryAs { expr, target } => Cbor::Array(vec![
+            Cbor::Uint(15),
             expr_tree(expr),
             narrow_target_tree(target),
         ]),
@@ -1316,7 +1324,9 @@ pub(crate) fn deepest_level(plan: &ExecutionPlan) -> usize {
                             level + 1 + data_type_level(&DataType::TaggedUnion((**union).clone())),
                         );
                     }
-                    expr::Expr::Is { expr, target } | expr::Expr::As { expr, target } => {
+                    expr::Expr::Is { expr, target }
+                    | expr::Expr::As { expr, target }
+                    | expr::Expr::TryAs { expr, target } => {
                         stack.push(Item::Expr(expr, level + 1));
                         max = max.max(level + 1 + narrow_target_level(target));
                     }
@@ -2188,6 +2198,9 @@ fn expr_from(tree: &Cbor) -> Result<expr::Expr, DecodeError> {
                 10 => expr::Function::Contains,
                 11 => expr::Function::StartsWith,
                 12 => expr::Function::EndsWith,
+                13 => expr::Function::OptionalMember,
+                14 => expr::Function::OptionalIndex,
+                15 => expr::Function::OrValue,
                 _ => return Err(err("function")),
             },
             args: args.iter().map(expr_from).collect::<Result<Vec<_>, _>>()?,
@@ -2215,14 +2228,15 @@ fn expr_from(tree: &Cbor) -> Result<expr::Expr, DecodeError> {
                 fields: expression_fields_from(fields)?,
             })
         }
-        [Cbor::Uint(13), value, target] => Ok(expr::Expr::Is {
-            expr: alloc::boxed::Box::new(expr_from(value)?),
-            target: alloc::boxed::Box::new(narrow_target_from(target)?),
-        }),
-        [Cbor::Uint(14), value, target] => Ok(expr::Expr::As {
-            expr: alloc::boxed::Box::new(expr_from(value)?),
-            target: alloc::boxed::Box::new(narrow_target_from(target)?),
-        }),
+        [Cbor::Uint(tag @ 13..=15), value, target] => {
+            let expr = alloc::boxed::Box::new(expr_from(value)?);
+            let target = alloc::boxed::Box::new(narrow_target_from(target)?);
+            Ok(match tag {
+                13 => expr::Expr::Is { expr, target },
+                14 => expr::Expr::As { expr, target },
+                _ => expr::Expr::TryAs { expr, target },
+            })
+        }
         _ => Err(err("expression")),
     }
 }

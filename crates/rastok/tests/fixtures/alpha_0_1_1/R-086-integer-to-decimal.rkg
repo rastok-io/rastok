@@ -35,7 +35,7 @@ graph app : App {
   operator f {
     input in: Line
     output out: Priced
-    on in {
+    on in where data.q is Price && data.u is Price {
       out = { a = data.q as Price; b = data.u as Price }
     }
   }

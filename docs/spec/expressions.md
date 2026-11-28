@@ -31,7 +31,7 @@ An expression:
 - evaluates to the one Rastok materialized `Value` domain.
 
 The admitted CEL-compatible core includes literals, paths,
-member/index access, arithmetic, comparisons, short-circuit logic,
+member/index access, optional access and default, arithmetic, comparisons, short-circuit logic,
 ternary expressions, lists, maps and the existing bounded functions.
 Strings have three boolean member functions: `contains`, `startsWith` and
 `endsWith`. The receiver and the argument must both be strings.
@@ -40,7 +40,7 @@ evaluated once; selecting its declared field gives the same value and type
 as naming the receiver in a local `val` and selecting the field there.
 The selection does not prove that an earlier index or narrowing succeeds.
 Rastok-owned extensions include exact `decimal(...)`, canonical
-`media_type(...)`, the rendering domain of `string(...)`, checked `as`,
+`media_type(...)`, the rendering domain of `string(...)`, checked `as` and optional `as?`,
 type/case tests through `is`, structs, tagged unions and the
 Arrow-anchored logical types.
 
@@ -100,7 +100,9 @@ the oracle detects accidental drift only in this named common subset.
 | `decimal(...)`, `media_type(...)`, `is`, `as`, named types and union cases | Rastok extensions | `DataType`, `Value`, typed narrowing tests |
 | `string(x)` | CEL's name; Rastok's domain and spellings | D-2026-11-27-3 |
 | `has(object.member)` | explicit final-member presence on a typed object | D-2026-09-14-3; no implicit optional access |
-| optional access, other macros/comprehensions and `in` | not admitted in this build | named compile-time refusals |
+| `.?`, `[?…]`, `.orValue()` | CEL spellings and null conditions; ordinary nullable types, each step marked, unproven plain forms refused | D-2026-11-28-3 |
+| `as?` | Rastok extension | D-2026-11-28-3 |
+| other macros/comprehensions and `in` | not admitted in this build | named compile-time refusals |
 | `variant`, structs, enums and structural/tagged unions | Rastok payload semantics, not CEL types | [`types.md`](types.md) |
 | `%` on binary floats | Rastok extension | floating remainder evaluation and transported-plan tests |
 
@@ -161,6 +163,8 @@ is true. A value's type still requires `is`; presence is not a cast or proof
 that usage is numeric. Receiver evaluation errors remain errors, so nested
 optional members need explicit guards on their parents. Only dotted selectors
 are admitted; `has(value)`, multiple arguments and indexed selectors refuse.
+Presence does not prove a later map lookup. Use optional access to read and
+test in one operation.
 
 The parser lowers this spelling to a Call with the receiver and a literal key.
 The evaluator reads the receiver once and tests membership. This also permits
@@ -195,16 +199,48 @@ fractional zeros. For every duration, `duration(string(d)) == d`.
 as an exact number of nanoseconds before adding the components. For example,
 `4.1ms` is exactly `4100us`, and `1m4.1s` is exactly `64100ms`. A
 component with a nonzero fraction of a nanosecond refuses at check for
-a constant and faults at evaluation for a runtime string. It never rounds.
+a constant and yields `null` for a runtime string. It never rounds.
 
 For a number produced by `decimal`, `decimal(string(n)) == n`. For a
 declared decimal type such as `type Price = decimal(5,0)`, the law is
-`(decimal(string(x)) as Price) == x`: the type belongs to the declaration,
+`(decimal(string(x)) as? Price) == x`: the type belongs to the declaration,
 not to the string. A price of 42 renders as `"42"`; `decimal("42")`
 alone reads an integer. For renderable UTC instants, `timestamp(string(t)) == t`.
 A UTC year outside 0001 through 9999 faults at evaluation.
 An optional or `variant` must be narrowed first. Other types,
 including composites, refuse at check; `as` and `+` do not convert to text.
+
+### 1.5 Absence
+
+| Form | Operand | Result | When it is absent |
+|---|---|---|---|
+| `e.?f` | Optional struct declaring `f: F` | `F?` | The receiver is null |
+| `e[?key]`, `e.?key` | Map, possibly optional; dot names a string key | Optional map value | Null receiver or missing key |
+| `e[?i]` | Array, possibly optional; integer index | Optional element | Null receiver, negative index or index beyond the last element |
+| `e as? T` | A value on which `is T` is permitted | Optional `T` or optional case payload | Ordinary type or case mismatch |
+| `e.orValue(d)` | `e: T?`, default assignable to `T` | `T` | Never; the default is evaluated only if `e` is null |
+
+Mark each step that can lose the value: `rows[?i].?name`. There is no
+extra absence layer for an already nullable field. Reading a
+`map<string,variant>` with `m[?k]` gives a `variant`: the stored value
+when present and null when missing. This does not make `variant?` a legal
+declaration. Use `(m[?k] as? string).orValue("missing")` for a string default.
+A plain index or map
+lookup requires a successful lookup on plan constants. A plain `as T`
+needs assignable types, a successful constant conversion, or a positive
+`is T` fact for this path. An index bound or `has` guard does not prove a
+lookup. A required read of a declared nonoptional struct field needs no
+mark. A mark on that struct or a default on a nonoptional value refuses.
+For a Connector invocation setting, the types of all producers of its
+input may also prove `data as T`. Every incoming route must carry a type
+assignable to `T`; one unknown or incompatible producer defeats the proof.
+
+`timestamp`, `duration`, `decimal` and `media_type` return an optional
+for a runtime string. Malformed input yields null. A constant string is
+checked immediately, even in a handler: success keeps the nonoptional
+type and malformed text refuses. Division by zero, overflow, an ambiguous
+conversion or a malformed discriminator are still evaluation faults, not
+absence. See D-2026-11-28-3.
 
 ## 2. A tagged frontend is not an expression keyword
 
@@ -315,14 +351,14 @@ on exit where data is Exited {
   out = data.exit_code
 }
 
-val customer = data as Customer
+val customer = data as? Customer
 ```
 
 The implemented minimum is deliberately small and deterministic:
 
 - `is T` returns false for an ordinary non-match, but ambiguity or malformed
   discriminator configuration is a typed evaluation fault;
-- `as T` returns the narrowed value or the same typed `NarrowingFailure`;
+- `as T` requires a proof (§1.5); `as? T` represents an ordinary mismatch as null;
 - structural unions require exactly one conforming branch and record its
   canonical branch index;
 - a fixed decimal target rescales integer or exact-decimal carriers to its
@@ -341,7 +377,8 @@ The implemented minimum is deliberately small and deterministic:
   case, also returning false for null; its payload is checked against the
   declared case, including during independent plan validation;
 - a positive `is` fact narrows the right side of `&&`, the true branch of a
-  ternary, and the body of a guarded handler. No negation/disjunction
+  ternary, and the body of a guarded handler. The arm of a closed `match`
+  supplies its selected case. No negation/disjunction
   inference is invented. A narrowed path is usable wherever a path is
   read in its scope, including as the operand of another `is`.
 

@@ -1596,7 +1596,8 @@ fn asset_indexes_bound(plan: &ExecutionPlan, expr: &expr::Expr) -> Result<(), Pl
         expr::Expr::Literal(_) | expr::Expr::Path(_) => Ok(()),
         expr::Expr::Unary { expr, .. }
         | expr::Expr::Is { expr, .. }
-        | expr::Expr::As { expr, .. } => asset_indexes_bound(plan, expr),
+        | expr::Expr::As { expr, .. }
+        | expr::Expr::TryAs { expr, .. } => asset_indexes_bound(plan, expr),
         expr::Expr::Binary { left, right, .. } => {
             asset_indexes_bound(plan, left)?;
             asset_indexes_bound(plan, right)
@@ -2019,7 +2020,8 @@ fn expression_site(
         }
         expr::Expr::Unary { expr, .. }
         | expr::Expr::Is { expr, .. }
-        | expr::Expr::As { expr, .. } => child_site(expr, visits, sites),
+        | expr::Expr::As { expr, .. }
+        | expr::Expr::TryAs { expr, .. } => child_site(expr, visits, sites),
         expr::Expr::Binary { left, right, .. }
         | expr::Expr::Index {
             base: left,
@@ -3827,7 +3829,8 @@ fn collect_writable_meta_reads(expression: &expr::Expr, reads: &mut BTreeSet<Wri
         },
         expr::Expr::Unary { expr, .. }
         | expr::Expr::Is { expr, .. }
-        | expr::Expr::As { expr, .. } => inspect(expr, reads),
+        | expr::Expr::As { expr, .. }
+        | expr::Expr::TryAs { expr, .. } => inspect(expr, reads),
         expr::Expr::Binary { left, right, .. } => {
             inspect(left, reads);
             inspect(right, reads);
@@ -3845,6 +3848,14 @@ fn collect_writable_meta_reads(expression: &expr::Expr, reads: &mut BTreeSet<Wri
             inspect(base, reads);
             inspect(index, reads);
         }
+        // An optional read checks for the leaf's presence. It never requires
+        // the zone to survive an ambiguous join as a whole.
+        expr::Expr::Call {
+            function: expr::Function::OptionalMember,
+            args,
+        } if matches!(args.as_slice(), [expr::Expr::Path(p), expr::Expr::Literal(crate::value::Value::Text(_))]
+                if matches!(p.as_slice(), [meta, zone] if meta == "meta" && matches!(zone.as_str(), "app" | "ext"))) =>
+            {}
         expr::Expr::Call { args, .. } | expr::Expr::List(args) => {
             for argument in args {
                 inspect(argument, reads);
@@ -3955,7 +3966,9 @@ pub(super) fn expr_canonical(expr: &expr::Expr) -> Result<(), PlanValidationErro
             }
             expression_fields_canonical(fields, "tagged-union constructor")
         }
-        expr::Expr::Is { expr, target } | expr::Expr::As { expr, target } => {
+        expr::Expr::Is { expr, target }
+        | expr::Expr::As { expr, target }
+        | expr::Expr::TryAs { expr, target } => {
             narrow_target_canonical(target)?;
             expr_canonical(expr)
         }
@@ -3991,7 +4004,8 @@ fn instance_bindings_available(
         }
         expr::Expr::Unary { expr, .. }
         | expr::Expr::Is { expr, .. }
-        | expr::Expr::As { expr, .. } => inspect(expr),
+        | expr::Expr::As { expr, .. }
+        | expr::Expr::TryAs { expr, .. } => inspect(expr),
         expr::Expr::Binary { left, right, .. } => {
             inspect(left)?;
             inspect(right)

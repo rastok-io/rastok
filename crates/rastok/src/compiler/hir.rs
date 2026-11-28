@@ -40,6 +40,9 @@ pub struct Hir {
     pub named_schemas: Vec<(String, AnnotatedSchema)>,
     /// Source positions of required production reads, never lowered into the plan.
     pub(super) required_app_reads: std::collections::BTreeSet<(String, crate::diagnostics::Span)>,
+    /// Explicit input casts in Connector settings awaiting resolved producer types.
+    /// They are source obligations, not new plan facts.
+    pub(super) input_casts: Vec<(node::Path, DataType, crate::diagnostics::Span)>,
 }
 
 pub use crate::node::PortDirection;

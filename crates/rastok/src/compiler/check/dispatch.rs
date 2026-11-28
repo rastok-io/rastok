@@ -97,6 +97,7 @@ impl Checker<'_, '_> {
         consts: &BTreeMap<String, crate::value::Value>,
         activation_override: Option<(node::HandlerActivation, DataType)>,
     ) -> Option<Handler> {
+        let before_handler = self.bag.diagnostics().len();
         let (mut activation, fixed_data_type) = if let Some((activation, data_type)) =
             activation_override
         {
@@ -469,7 +470,13 @@ impl Checker<'_, '_> {
             );
             return None;
         }
-        if let Err(error) = crate::plan::validate_dispatch(&dispatch, &signature) {
+        // A handler with a refused source expression is not a candidate plan.
+        // Diagnostic-only locals must not produce an internal error as well.
+        if !self.bag.diagnostics()[before_handler..]
+            .iter()
+            .any(|d| d.severity() == crate::diagnostics::Severity::Error)
+            && let Err(error) = crate::plan::validate_dispatch(&dispatch, &signature)
+        {
             let diagnostic = match error.kind {
                 crate::plan::DispatchErrorKind::ExpressionDepth { depth } => {
                     crate::compiler::resolved_expression_depth_diagnostic(depth)
@@ -614,6 +621,16 @@ impl Checker<'_, '_> {
                                 value: tree,
                                 annotations,
                             });
+                        } else if let SynValue::Expr(source) = &val.value
+                            && let Some(ty) = expr::diagnostic_result_type(
+                                &source.text,
+                                &self.expression_signature(signature),
+                                expected.as_ref(),
+                            )
+                        {
+                            // The initializer was refused; its consumers should not
+                            // also report that the author never declared this name.
+                            *signature = signature.clone().with(val.name.text.clone(), ty);
                         }
                     }
                 }

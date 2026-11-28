@@ -1,0 +1,45 @@
+type Shape = union { Box { side: int }, Dot {} }
+type Item = struct { name: string, note: string? }
+type In = struct { i: int, names: array<string>, stock: map<string, int>, shape: Shape, item: Item?, big: long }
+graph app : App {
+  input in: In
+  output a: string
+  output b: int
+  output c: int
+  output d: int
+  output e: string
+  output f: string
+  output g: string
+  output h: string
+  operator o {
+    input in: In
+    output a: string
+    output b: int
+    output c: int
+    output d: int
+    output e: string
+    output f: string
+    output g: string
+    output h: string
+    on in {
+      val box = data.shape as Box
+      a = data.names[data.i]
+      b = data.stock["bolt"]
+      c = box.side
+      d = data.big as int
+      e = data.item.note
+      f = data.names[?data.i]
+      g = data.i.orValue("none")
+      h = ["a", "b"][7]
+    }
+  }
+  in -> o
+  o.a -> a
+  o.b -> b
+  o.c -> c
+  o.d -> d
+  o.e -> e
+  o.f -> f
+  o.g -> g
+  o.h -> h
+}

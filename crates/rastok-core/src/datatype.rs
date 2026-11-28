@@ -126,6 +126,12 @@ fn decimal_digits(value: i128) -> u32 {
 }
 
 fn narrow_decimal(target: DecimalType, value: Value) -> Option<Value> {
+    // A nullable number still carries its selected branch. Rescale the
+    // selected integer or decimal exactly as for a nonnullable source.
+    let value = match value {
+        Value::StructuralUnion { value, .. } => *value,
+        other => other,
+    };
     let (unscaled, source_scale) = match value {
         Value::Int(value) => (i128::from(value), 0),
         Value::Uint(value) => (i128::from(value), 0),
