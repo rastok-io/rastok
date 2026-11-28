@@ -952,42 +952,84 @@ fn substitute_tree(
     consts: &std::collections::BTreeMap<String, crate::value::Value>,
 ) -> expr::Tree {
     expr::Tree {
-        root: super::constants::substitute(&tree.root, &|expression| {
-            if matches!(
-                expression,
-                expr::Expr::Call {
-                    function: expr::Function::String,
-                    ..
-                }
-            ) && !super::check::expression_reads_path(expression, |p| {
-                p.first().is_none_or(|name| !consts.contains_key(name))
-            }) {
-                let rendered = expr::Tree {
-                    root: expression.clone(),
-                    ty: DataType::Text,
-                };
-                // Leave a fault on its original execution path; folding must
-                // not execute an otherwise unreachable handler at build time.
-                if let Ok(value) = expr::const_eval(&rendered, consts) {
-                    return Some(expr::Expr::Literal(value));
-                }
-            }
-            let expr::Expr::Path(segments) = expression else {
-                return None;
-            };
-            let mut result = expr::Expr::Literal(consts.get(segments.first()?)?.clone());
-            for segment in &segments[1..] {
-                result = expr::Expr::Index {
-                    base: Box::new(result),
-                    index: Box::new(expr::Expr::Literal(crate::value::Value::Text(
-                        segment.clone(),
-                    ))),
-                };
-            }
-            Some(result)
-        }),
+        root: substitute_constants(&tree.root, consts, false),
         ty: tree.ty.clone(),
     }
+}
+
+fn substitute_constants(
+    root: &expr::Expr,
+    consts: &std::collections::BTreeMap<String, crate::value::Value>,
+    typed_operand: bool,
+) -> expr::Expr {
+    use expr::Function::{
+        Contains, EndsWith, Member, OptionalIndex, OptionalMember, OrValue, StartsWith,
+    };
+    super::constants::substitute(root, &|expression| {
+        // These operations check the type of the receiver or default.
+        // A raw struct literal has no declared field types in the package;
+        // its lexical owner value does. Outside these operands, preserve
+        // the existing constant projections and their depth accounting.
+        if !typed_operand
+            && matches!(
+                expression,
+                expr::Expr::TryAs { .. }
+                    | expr::Expr::Call {
+                        function: Member
+                            | OptionalIndex
+                            | OptionalMember
+                            | OrValue
+                            | Contains
+                            | StartsWith
+                            | EndsWith,
+                        ..
+                    }
+            )
+        {
+            return Some(substitute_constants(expression, consts, true));
+        }
+        if matches!(
+            expression,
+            expr::Expr::Call {
+                function: expr::Function::String,
+                ..
+            }
+        ) && !super::check::expression_reads_path(expression, |p| {
+            p.first().is_none_or(|name| !consts.contains_key(name))
+        }) {
+            let rendered = expr::Tree {
+                root: expression.clone(),
+                ty: DataType::Text,
+            };
+            // Leave a fault on its original execution path; folding must
+            // not execute an otherwise unreachable handler at build time.
+            if let Ok(value) = expr::const_eval(&rendered, consts) {
+                return Some(expr::Expr::Literal(value));
+            }
+        }
+        let expr::Expr::Path(segments) = expression else {
+            return None;
+        };
+        let value = consts.get(segments.first()?)?;
+        if typed_operand
+            && matches!(
+                value,
+                crate::value::Value::Struct(_) | crate::value::Value::StructuralUnion { .. }
+            )
+        {
+            return None;
+        }
+        let mut result = expr::Expr::Literal(value.clone());
+        for segment in &segments[1..] {
+            result = expr::Expr::Index {
+                base: Box::new(result),
+                index: Box::new(expr::Expr::Literal(crate::value::Value::Text(
+                    segment.clone(),
+                ))),
+            };
+        }
+        Some(result)
+    })
 }
 
 /// Nodes in canonical order: (kind, path), per `identity.md` §1's

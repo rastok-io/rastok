@@ -59,6 +59,32 @@ fn optional_reads_distinguish_present_absent_and_a_present_null_field() {
 }
 
 #[test]
+fn graph_struct_constants_remain_typed_in_optional_expressions() {
+    let source = include_str!("fixtures/language_0_2/graph-struct-default.rkg");
+    assert_roundtrip_scenarios(source, 2);
+    // The same constant is a receiver and a projected field, not only a default.
+    assert_roundtrip_scenarios(
+        &source.replace("(data as? P).orValue(d).a", "(d as? P).?a.orValue(d.a)"),
+        2,
+    );
+    // A nullable graph struct needs the declaration even when its selected
+    // branch is null: the literal alone cannot establish the field type.
+    for (value, answer) in [("{ a = 8 }", "8"), ("null", "7")] {
+        let example = source
+            .replace(
+                "val d: P =",
+                &format!("val opt: P? = {value}\n  val d: P ="),
+            )
+            .replace("(data as? P).orValue(d).a", "opt.?a.orValue(d.a)")
+            .replace(
+                "expect app.also == 7",
+                &format!("expect app.also == {answer}"),
+            );
+        assert_roundtrip_scenarios(&example, 2);
+    }
+}
+
+#[test]
 fn runtime_text_constructors_return_absence_only_for_malformed_text() {
     assert_roundtrip_scenarios(
         include_str!("fixtures/language_0_2/optional-conversions.rkg"),
