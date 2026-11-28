@@ -113,8 +113,8 @@ fn explain_comparisons(
         return;
     }
     let operator = match op {
-        BinaryOp::Eq => "==",
-        BinaryOp::Ne => "!=",
+        BinaryOp::Eq | BinaryOp::NumberEq => "==",
+        BinaryOp::Ne | BinaryOp::NumberNe => "!=",
         BinaryOp::Lt => "<",
         BinaryOp::Le => "<=",
         BinaryOp::Gt => ">",

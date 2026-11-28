@@ -356,6 +356,106 @@ fn mixed_numeric_equality_refuses_in_both_directions_at_check() {
 }
 
 #[test]
+fn exact_number_equality_is_independent_of_the_integer_carrier() {
+    use expr::EvalValue::{Bool, Int, Null, Uint};
+    use rastok::{datatype::DataType, expr};
+    assert_roundtrip_scenarios(
+        include_str!("fixtures/language_0_2/exact-number-equality.rkg"),
+        1,
+    );
+    let sig = expr::Signature::new()
+        .with("a", DataType::Number)
+        .with("b", DataType::Number)
+        .with("i", DataType::LONG);
+    for (signed, unsigned, equal) in [
+        (0, 0, true),
+        (7, 7, true),
+        (7, 8, false),
+        (i64::MAX, i64::MAX as u64, true),
+        (i64::MAX, (i64::MAX as u64) + 1, false),
+        (-1, u64::MAX, false),
+        ((1_i64 << 53) + 1, 1_u64 << 53, false),
+    ] {
+        let values = std::collections::BTreeMap::from([
+            ("a".into(), Uint(unsigned)),
+            ("b".into(), Int(signed)),
+            ("i".into(), Int(signed)),
+        ]);
+        for (a, b) in [("a", "b"), ("b", "a"), ("a", "i"), ("i", "a")] {
+            for (op, expected) in [("==", equal), ("!=", !equal)] {
+                let source = format!("{a} {op} {b}");
+                let tree = expr::compile(&source, &sig).unwrap();
+                assert_eq!(
+                    expr::eval(&tree, &values).unwrap(),
+                    Bool(expected),
+                    "{source}: {signed}, {unsigned}"
+                );
+            }
+        }
+    }
+    let sig = expr::Signature::new()
+        .with("a", DataType::Number.optional().unwrap())
+        .with("b", DataType::Number);
+    for (value, equal) in [(Null, false), (Uint(7), true)] {
+        let values = std::collections::BTreeMap::from([("a".into(), value), ("b".into(), Int(7))]);
+        for (op, expected) in [("==", equal), ("!=", !equal)] {
+            let tree = expr::compile(&format!("a {op} b"), &sig).unwrap();
+            assert_eq!(expr::eval(&tree, &values).unwrap(), Bool(expected));
+        }
+    }
+}
+
+#[test]
+fn exact_number_equality_does_not_change_canonical_keys() {
+    use rastok::datatype::{DataType, DecimalType, MapType};
+    use rastok::instance::{InstanceAddress, Segment};
+    use rastok::value::{Value, ValueDefect};
+    use std::hash::{DefaultHasher, Hash, Hasher};
+
+    let scope = rastok::node::OwnerPath::new(["account"]).unwrap();
+    let address = |ty: DataType, value: Value| {
+        InstanceAddress::new(
+            &scope,
+            &[Segment::SelectedKey {
+                scope: scope.clone(),
+                ty,
+                value,
+            }],
+        )
+    };
+    assert!(MapType::new(DataType::Number, DataType::Bool).is_err());
+    assert!(address(DataType::Number, Value::Uint(7)).is_err());
+    assert_ne!(
+        address(DataType::INT, Value::Int(7)).unwrap(),
+        address(DataType::UINT, Value::Uint(7)).unwrap()
+    );
+
+    // Both integers can be narrowed to one admitted exact key domain.
+    // The duplicate-key check and the instance-address hash see one key.
+    let ty = DataType::Decimal(DecimalType::new(20, 0).unwrap());
+    let left = ty.narrow(Value::Int(7), None).unwrap();
+    let right = ty.narrow(Value::Uint(7), None).unwrap();
+    let duplicate = Value::KeyedMap(vec![
+        (left.clone(), Value::Null),
+        (right.clone(), Value::Null),
+    ]);
+    assert!(matches!(
+        duplicate.check_consistency().unwrap_err().defect,
+        ValueDefect::DuplicateMapKey(_)
+    ));
+    let a = address(ty.clone(), left).unwrap();
+    let b = address(ty, right).unwrap();
+    let hash = |addr: &InstanceAddress| {
+        let mut hasher = DefaultHasher::new();
+        addr.hash(&mut hasher);
+        hasher.finish()
+    };
+    assert_eq!(a, b);
+    assert_eq!(a.as_bytes(), b.as_bytes());
+    assert_eq!(hash(&a), hash(&b));
+}
+
+#[test]
 fn numeric_equality_preserves_compatible_widths_and_exact_numbers() {
     use rastok::{datatype::DataType, expr};
     let sig = expr::Signature::new()

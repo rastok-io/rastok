@@ -1053,6 +1053,10 @@ pub enum BinaryOp {
     And,
     /// `||`, short-circuit.
     Or,
+    /// `==` with an exact number operand and an integral peer or another number.
+    NumberEq,
+    /// The complement of [`Self::NumberEq`].
+    NumberNe,
 }
 
 impl fmt::Display for BinaryOp {
@@ -1063,8 +1067,8 @@ impl fmt::Display for BinaryOp {
             Self::Rem => "%",
             Self::Add => "+",
             Self::Sub => "-",
-            Self::Eq => "==",
-            Self::Ne => "!=",
+            Self::Eq | Self::NumberEq => "==",
+            Self::Ne | Self::NumberNe => "!=",
             Self::Lt => "<",
             Self::Le => "<=",
             Self::Gt => ">",
@@ -1532,6 +1536,21 @@ fn resolve_narrowed_reads(expr: &mut Expr, signature: &Signature) {
             };
             resolve_narrowed_reads(left, signature);
             resolve_narrowed_reads(right, right_signature);
+            // Values carry no wrapper for `number`. Retain this comparison
+            // domain in the checked operator, not in payload or key bytes.
+            if matches!(op, BinaryOp::Eq | BinaryOp::Ne)
+                && let (Ok(lhs), Ok(rhs)) = (
+                    check(left, signature, None),
+                    check(right, right_signature, None),
+                )
+                && number_equality_pair(&lhs, &rhs)
+            {
+                *op = if *op == BinaryOp::Eq {
+                    BinaryOp::NumberEq
+                } else {
+                    BinaryOp::NumberNe
+                };
+            }
         }
         Expr::Ternary {
             cond,
@@ -4243,16 +4262,18 @@ fn join_types(left: &DataType, right: &DataType) -> DataType {
 }
 
 fn binary_type(op: BinaryOp, lhs: &DataType, rhs: &DataType) -> Option<DataType> {
-    use BinaryOp::{Add, And, Div, Eq, Ge, Gt, Le, Lt, Mul, Ne, Or, Rem, Sub};
+    use BinaryOp::{Add, And, Div, Eq, Ge, Gt, Le, Lt, Mul, Ne, NumberEq, NumberNe, Or, Rem, Sub};
     if matches!(lhs, DataType::Variant) || matches!(rhs, DataType::Variant) {
-        return Some(match op {
-            Eq | Ne | Lt | Le | Gt | Ge | And | Or => DataType::Bool,
-            _ => DataType::Variant,
-        });
+        return match op {
+            NumberEq | NumberNe => None,
+            Eq | Ne | Lt | Le | Gt | Ge | And | Or => Some(DataType::Bool),
+            _ => Some(DataType::Variant),
+        };
     }
     match op {
         And | Or => (lhs == &DataType::Bool && rhs == &DataType::Bool).then_some(DataType::Bool),
         Eq | Ne => equality_compatible(lhs, rhs).then_some(DataType::Bool),
+        NumberEq | NumberNe => number_equality_pair(lhs, rhs).then_some(DataType::Bool),
         Lt | Le | Gt | Ge => {
             let comparable = numeric(lhs, rhs).is_some()
                 || (lhs == rhs
@@ -4278,6 +4299,15 @@ fn binary_type(op: BinaryOp, lhs: &DataType, rhs: &DataType) -> Option<DataType>
         Add | Sub => numeric(lhs, rhs),
         Mul | Div | Rem => numeric(lhs, rhs),
     }
+}
+
+fn number_equality_pair(lhs: &DataType, rhs: &DataType) -> bool {
+    use DataType::{Integer, Number};
+    use IntegerType::Signed;
+    matches!(
+        (without_optional_null(lhs), without_optional_null(rhs)),
+        (Number, Number | Integer(Signed(_))) | (Integer(Signed(_)), Number)
+    )
 }
 
 fn equality_compatible(lhs: &DataType, rhs: &DataType) -> bool {
@@ -4686,7 +4716,7 @@ fn eval_binary(
     right: &Expr,
     bindings: &dyn Bindings,
 ) -> Result<EvalValue, Error> {
-    use BinaryOp::{Add, And, Div, Eq, Ge, Gt, Le, Lt, Mul, Ne, Or, Rem, Sub};
+    use BinaryOp::{Add, And, Div, Eq, Ge, Gt, Le, Lt, Mul, Ne, NumberEq, NumberNe, Or, Rem, Sub};
     if matches!(op, And | Or) {
         let EvalValue::Bool(lhs) = concrete(eval_expr(left, bindings)?, bindings)? else {
             return Err(fault(String::from("logic needs booleans")));
@@ -4705,6 +4735,14 @@ fn eval_binary(
     match op {
         Eq => Ok(EvalValue::Bool(values_equal(&lhs, &rhs))),
         Ne => Ok(EvalValue::Bool(!values_equal(&lhs, &rhs))),
+        NumberEq | NumberNe => {
+            let same = match (&lhs, &rhs) {
+                (EvalValue::Int(i), EvalValue::Uint(u))
+                | (EvalValue::Uint(u), EvalValue::Int(i)) => u64::try_from(*i) == Ok(*u),
+                _ => values_equal(&lhs, &rhs),
+            };
+            Ok(EvalValue::Bool(if op == NumberEq { same } else { !same }))
+        }
         Lt | Le | Gt | Ge => {
             let ordering = compare(&lhs, &rhs)?;
             Ok(EvalValue::Bool(match op {
@@ -5142,6 +5180,34 @@ fn parse_timestamp(text: &str) -> Result<crate::time::Timestamp, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exact_number_comparisons_are_validated_in_their_own_domain() {
+        let sig = |a, b| Signature::new().with("a", a).with("b", b);
+        let numbers = sig(DataType::Number, DataType::Number);
+        let dynamic = sig(DataType::Variant, DataType::Variant);
+        let values = BTreeMap::from([
+            (String::from("a"), EvalValue::Uint(7)),
+            (String::from("b"), EvalValue::Int(7)),
+        ]);
+        for (source, expected) in [("a == b", true), ("a != b", false)] {
+            let number = compile(source, &numbers).unwrap();
+            assert_eq!(rederive_type(&number.root, &numbers), Some(DataType::Bool));
+            for wrong in [
+                &dynamic,
+                &sig(DataType::UINT, DataType::INT),
+                &sig(DataType::Number, DataType::DOUBLE),
+            ] {
+                assert_eq!(rederive_type(&number.root, wrong), None);
+            }
+            assert_eq!(eval(&number, &values).unwrap(), EvalValue::Bool(expected));
+            let ordinary = compile(source, &dynamic).unwrap();
+            assert_eq!(
+                eval(&ordinary, &values).unwrap(),
+                EvalValue::Bool(!expected)
+            );
+        }
+    }
 
     #[test]
     fn scalar_text_recovers_declared_scales_instants_and_duration_extremes() {

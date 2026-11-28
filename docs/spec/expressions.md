@@ -50,6 +50,11 @@ input, `data == null` is true and `data != null` is false, just as for an
 optional struct field or state cell. This also applies inside collections;
 it does not remove retained union branches from stored values or type tests.
 
+When two `number` operands hold integers, `==` compares their exact
+integer values, not whether each was carried as signed or unsigned.
+For example, `(7u as number) == (7 as number)` is true. No comparison
+passes through a binary float, and `!=` is the complement of `==`.
+
 The empty map spelling `{:}` is an expression atom wherever a map literal
 is admitted, including function arguments and nested collections.
 `size({:})` evaluates to zero, just as `size([])` does. The host value

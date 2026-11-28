@@ -220,3 +220,10 @@ the literal in `data.ou == 7` is now unsigned, exactly as in `data.ou == 7u`.
 Its scenario changes from fail to pass. The graph-field witness previously
 had no accepted plan; its hash is
 `40e0dd4e677c96248f6d87aec82ac1d19da2d5a6e0e72d2da05f69a04d214b20`.
+
+The exact-number witness compares an integer from each carrier after
+conversion to `number`. Its hash changes from
+`65bc7662487d84eb0957f475b49ab640606d1fa5a1b2ef3de618dafecaa5ff77` to
+`dddc3ef08b179540af67cd763980f4f2d0d3831eece291f1caef90f4d3729dec`:
+the checked comparison now records its numeric domain. No existing operator
+or value tag is reassigned. No golden trace is regenerated.

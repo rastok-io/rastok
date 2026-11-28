@@ -1,0 +1,17 @@
+type T = struct { u: uint, i: int }
+graph app : App {
+  input in: T
+  output out: bool
+  operator o {
+    input in: T
+    output out: bool
+    on in { out = (data.u as number) == (data.i as number) }
+  }
+  in -> o -> out
+}
+lab L {
+  scenario same_number {
+    app.in = { u = 7; i = 7 }
+    expect app.out == true
+  }
+}

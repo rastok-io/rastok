@@ -46,6 +46,9 @@ optional, for binary floats against integers, and for `number` against
 `uint`. With a `uint?` holding seven, `u == 7` is true; if it is null,
 the comparison is false. Arithmetic is unchanged.
 
+Equality of integers compared as `number` no longer depends on their
+signed or unsigned storage. Inequality is its complement.
+
 Strings support `contains`, `startsWith` and `endsWith` as exact,
 case-sensitive tests. Regex matching is not implemented.
 

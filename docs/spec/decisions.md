@@ -77,6 +77,10 @@ integer type. Binary floats cannot be compared with exact numbers or
 integers, nor can a `number` with a `uint`. Equality between a `number`
 and a signed integer remains valid. Arithmetic is unchanged.
 
+For two integers compared in the `number` domain, equality uses their
+exact integer values rather than their signed or unsigned carriers. This
+does not widen the domain of keys or change the tagged bytes of a value.
+
 ## D-2026-11-28-1: Test a string for a substring, prefix or suffix
 
 `s.contains(t)`, `s.startsWith(t)` and `s.endsWith(t)` take two strings and
