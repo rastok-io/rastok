@@ -1,0 +1,33 @@
+type P = struct { a: int }
+graph app : App {
+  input list: array<P>
+  input maybe: P?
+  output out: P
+  output also: int
+  val d: P = { a = 7 }
+  operator first {
+    input in: array<P>
+    output out: P
+    on in { out = data[?0].orValue(d) }
+  }
+  operator narrow {
+    input in: P?
+    output out: int
+    on in { out = (data as? P).orValue(d).a }
+  }
+  list -> first -> out
+  maybe -> narrow
+  narrow.out -> also
+}
+lab L {
+  scenario absent_uses_the_default {
+    app.list = []
+    expect app.out == { a = 7 }
+    app.maybe = null
+    expect app.also == 7
+  }
+  scenario present_wins {
+    app.list = [{ a = 1 }]
+    expect app.out == { a = 1 }
+  }
+}
