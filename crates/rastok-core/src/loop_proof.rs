@@ -271,6 +271,7 @@ fn strict_decrease(after: &Expr, measure: &[String]) -> Option<u64> {
         op: BinaryOp::Sub,
         left,
         right,
+        ..
     } = after
     else {
         return None;
@@ -294,6 +295,7 @@ fn guard_fact_proves_positive(guard: &Expr, truth: bool, measure: &[String]) -> 
             op: BinaryOp::And,
             left,
             right,
+            ..
         } => {
             if truth {
                 guard_fact_proves_positive(left, true, measure)
@@ -307,6 +309,7 @@ fn guard_fact_proves_positive(guard: &Expr, truth: bool, measure: &[String]) -> 
             op: BinaryOp::Or,
             left,
             right,
+            ..
         } => {
             if truth {
                 guard_fact_proves_positive(left, true, measure)
@@ -316,7 +319,9 @@ fn guard_fact_proves_positive(guard: &Expr, truth: bool, measure: &[String]) -> 
                     || guard_fact_proves_positive(right, false, measure)
             }
         }
-        Expr::Binary { op, left, right } if is_path(left, measure) => {
+        Expr::Binary {
+            op, left, right, ..
+        } if is_path(left, measure) => {
             let Some(bound) = signed_literal(right) else {
                 return false;
             };
@@ -326,7 +331,9 @@ fn guard_fact_proves_positive(guard: &Expr, truth: bool, measure: &[String]) -> 
                 matches!(op, BinaryOp::Le if bound >= 0) || matches!(op, BinaryOp::Lt if bound >= 1)
             }
         }
-        Expr::Binary { op, left, right } if is_path(right, measure) => {
+        Expr::Binary {
+            op, left, right, ..
+        } if is_path(right, measure) => {
             let Some(bound) = signed_literal(left) else {
                 return false;
             };
@@ -395,6 +402,7 @@ mod tests {
     fn positive_guard() -> Expr {
         Expr::Binary {
             op: BinaryOp::Gt,
+            number_types: None,
             left: Box::new(Expr::Path(path())),
             right: Box::new(Expr::Literal(Value::Int(0))),
         }
@@ -403,6 +411,7 @@ mod tests {
     fn decrease(by: i64) -> Expr {
         Expr::Binary {
             op: BinaryOp::Sub,
+            number_types: None,
             left: Box::new(Expr::Path(path())),
             right: Box::new(Expr::Literal(Value::Int(by))),
         }

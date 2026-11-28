@@ -41,8 +41,10 @@ integer and floating operands in an arithmetic expression.
 The `%` result has the dividend's sign, including a negative zero. Floating
 remainder uses a quotient truncated toward zero. A zero divisor, infinite
 dividend or NaN operand yields NaN; a finite dividend modulo an infinite
-divisor is unchanged. Decimal equality compares the carried coefficient and
-scale, not rounded monetary amounts. See [numeric expressions](expressions.md#numeric-operands-in-this-alpha)
+divisor is unchanged. Two declared decimals compare their coefficients and
+scales. Two `number` values compare by mathematical value instead:
+seven equals `decimal("7.00")`. Neither comparison rounds.
+`number` cannot be a map or instance key. See [numeric expressions](expressions.md#numeric-operands-in-this-alpha)
 for conversion examples and fault behavior.
 
 ### Other scalars

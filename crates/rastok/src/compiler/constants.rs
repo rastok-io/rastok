@@ -39,8 +39,14 @@ pub(super) fn substitute(
             op: *op,
             expr: recurse(expr),
         },
-        expr::Expr::Binary { op, left, right } => expr::Expr::Binary {
+        expr::Expr::Binary {
+            op,
+            left,
+            right,
+            number_types,
+        } => expr::Expr::Binary {
             op: *op,
+            number_types: number_types.clone(),
             left: recurse(left),
             right: recurse(right),
         },

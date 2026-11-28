@@ -405,6 +405,129 @@ fn exact_number_equality_is_independent_of_the_integer_carrier() {
     }
 }
 
+fn number_scenario(bindings: &str, output: &str, expression: &str, expected: &str) {
+    let source = format!(
+        r#"{bindings}
+type Row = struct {{ u: uint, i: int, ns: array<number> }}
+graph app : App {{
+  input in: Row; output out: {output}
+  operator o {{ input in: Row; output out: {output}
+    on in {{ out = {expression} }} }}
+  in -> o -> out
+}}
+lab L {{ scenario same_value {{
+  app.in = {{ u = 7u; i = 7; ns = [7] }}
+  expect app.out == {expected}
+}} }}"#
+    );
+    assert_roundtrip_scenarios(&source, 1);
+}
+
+#[test]
+fn number_equality_in_two_constructed_lists() {
+    number_scenario(
+        "",
+        "bool",
+        "[data.u as number] == [data.i as number]",
+        "true",
+    );
+}
+
+#[test]
+fn number_equality_in_a_constructed_and_a_received_list() {
+    number_scenario("", "bool", "[data.u as number] == data.ns", "true");
+}
+
+#[test]
+fn number_expectation_compares_a_converted_payload_by_value() {
+    number_scenario("", "number", "data.u as number", "7");
+}
+
+#[test]
+fn number_expectation_compares_an_annotated_binding_by_value() {
+    number_scenario("val seven: number = 7u", "number", "seven", "7");
+}
+
+#[test]
+fn number_equality_in_structs_and_map_values_agrees_with_lab_patterns() {
+    assert_roundtrip_scenarios(
+        r#"
+type Basket = struct { qty: number, items: map<string, number> }
+type Pair = struct { a: Basket, b: Basket }
+graph app : App {
+  input in: Pair; output same: bool; output different: bool; output value: Basket
+  operator o { input in: Pair; output same: bool; output different: bool; output value: Basket
+    on in { same = data.a == data.b; different = data.a.items != data.b.items; value = data.a } }
+  in -> o; o.same -> same; o.different -> different; o.value -> value
+}
+lab L { scenario nested {
+  app.in = { a = { qty = 7u; items = { "one": decimal("7.00") } }; b = { qty = decimal("7.0"); items = { "one": 7 } } }
+  expect app.same == true
+  expect app.different == false
+  expect app.value == { qty = decimal("7.0"); items = { "one": 7u } }
+  expect app.value == { data.qty = 7 }
+  expect app.value where data.qty == decimal("7.00")
+  app.in = { a = { qty = 7; items = { "one": 7 } }; b = { qty = 7; items = { "other": 7 } } }
+  expect app.same == false
+  expect app.different == true
+} }
+"#,
+        1,
+    );
+}
+
+#[test]
+fn number_equality_preserves_rendering_and_declared_decimal_scales() {
+    assert_roundtrip_scenarios(
+        r#"
+type D1 = decimal(8,1)
+type D2 = decimal(8,2)
+type Row = struct { n: number, m: number, d1: D1, d2: D2 }
+graph app : App {
+  input in: Row; output same: bool; output a: string; output b: string; output fixed: bool
+  operator o { input in: Row; output same: bool; output a: string; output b: string; output fixed: bool
+    on in { same = data.n == data.m; a = string(data.n); b = string(data.m); fixed = data.d1 == data.d2 } }
+  in -> o; o.same -> same; o.a -> a; o.b -> b; o.fixed -> fixed
+}
+lab L { scenario scales {
+  app.in = { n = decimal("7.0"); m = decimal("7.00"); d1 = decimal("7.0") as D1; d2 = decimal("7.00") as D2 }
+  expect app.same == true
+  expect app.a == "7.0"
+  expect app.b == "7.00"
+  expect app.fixed == false
+} }
+"#,
+        1,
+    );
+}
+
+#[test]
+fn number_equality_respects_optional_and_tagged_cases() {
+    assert_roundtrip_scenarios(
+        r#"
+type Qty = union { Seen { n: number? }, Saved { n: number? } }
+type Pair = struct { lhs: Qty, rhs: Qty }
+graph app : App {
+  input in: Pair; output same: bool; output seen: Qty
+  operator o { input in: Pair; output same: bool; output seen: Qty
+    on in { same = data.lhs == data.rhs; seen = data.lhs } }
+  in -> o; o.same -> same; o.seen -> seen
+}
+lab L { scenario branches {
+  app.in = { lhs = Seen { n = 7u }; rhs = Seen { n = decimal("7.00") } }
+  expect app.same == true
+  expect app.seen == Seen { n = 7 }
+  app.in = { lhs = Seen { n = null }; rhs = Seen { n = 0 } }
+  expect app.same == false
+  expect app.seen == Seen { n = null }
+  app.in = { lhs = Seen { n = 7 }; rhs = Saved { n = 7 } }
+  expect app.same == false
+} }
+"#,
+        1,
+    );
+}
+
 #[test]
 fn exact_number_equality_does_not_change_canonical_keys() {
     use rastok::datatype::{DataType, DecimalType, MapType};

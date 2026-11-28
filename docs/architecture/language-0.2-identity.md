@@ -234,3 +234,12 @@ the 17 published examples (15 accepted, two still refused). All eight gallery
 trace sets compare, and the 120 causal traces from 60 successfully simulated
 sources are byte-identical. A `val` annotated as `number` keeps its declared
 type even when folded; an unannotated `7u` still infers `uint`.
+
+Against `4f181f26`, the exact-number witness alone changes hash, from
+`dddc3ef08b179540af67cd763980f4f2d0d3831eece291f1caef90f4d3729dec` back to
+`65bc7662487d84eb0957f475b49ab640606d1fa5a1b2ef3de618dafecaa5ff77`.
+Its two comparisons use ordinary equality and inequality again. The
+operand types are derived from the typed expressions, not new HIR operators.
+All 154 tracked sources keep their check verdicts, including the 17
+published examples; all 131 scenario verdicts are unchanged. All 121
+causal traces from 61 sources match byte for byte. Nothing was reblessed.

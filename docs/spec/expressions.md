@@ -50,10 +50,13 @@ input, `data == null` is true and `data != null` is false, just as for an
 optional struct field or state cell. This also applies inside collections;
 it does not remove retained union branches from stored values or type tests.
 
-When two `number` operands hold integers, `==` compares their exact
-integer values, not whether each was carried as signed or unsigned.
-For example, `(7u as number) == (7 as number)` is true. No comparison
-passes through a binary float, and `!=` is the complement of `==`.
+Equality in the `number` domain compares exact mathematical values:
+`7`, `7u`, `decimal("7.0")` and `decimal("7.00")`, read as `number`,
+are equal. The same rule applies to elements, fields and map values at
+that type, and to Lab expectations. It never converts through a binary
+float. `!=` is the complement of `==`. Comparison does not change the
+stored value: `string()` keeps the received scale, a declared
+`decimal(p,s)` retains its scale, and map keys keep their canonical identity.
 
 The empty map spelling `{:}` is an expression atom wherever a map literal
 is admitted, including function arguments and nested collections.
