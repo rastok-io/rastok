@@ -15,7 +15,7 @@ graph app : App {
     output stray: Stray
     output ended: string
     instance = { key = data.id }
-    lifetime = { kind = idle; max = duration("48h") }
+    lifetime = { kind = persistent }
     var dossier: Open? = null
     on open { dossier = data }
     on note match {
@@ -35,9 +35,7 @@ lab L {
     app.note = { id = "Z"; text = "lost" }
     expect app.stray == { id = "Z" }
     expect app.ended == nothing
-    advance duration("47h")
+    advance duration("8760h")
     expect app.ended == nothing
-    advance duration("2h")
-    expect app.ended == "closed"
   }
 }

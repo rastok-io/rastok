@@ -165,7 +165,7 @@ pub const E_PORT_TYPE: Code = Code::new("E-PORT-TYPE");
 pub const E_INSTANCE: Code = Code::new("E-INSTANCE");
 /// A keyed Graph, Operator or Connector omitted its lifetime policy.
 pub const E_LIFETIME_REQUIRED: Code = Code::new("E-LIFETIME-REQUIRED");
-/// A reachable birth-state branch neither changes state nor closes the instance.
+/// A keyed persistent Operator can finish its first delivery without writing state or stopping.
 pub const W_EMPTY_INSTANCE: Code = Code::new("W-EMPTY-INSTANCE");
 /// A lifecycle disposition must name the wiring Graph or one direct child.
 pub const E_INSTANCE_COMMAND: Code = Code::new("E-INSTANCE-COMMAND");
@@ -3351,7 +3351,7 @@ impl Checker<'_, '_> {
             decl.span,
         ) {
             if policy.key.is_some()
-                && !matches!(policy.lifetime, InstanceLifetimeSource::SinglePass)
+                && matches!(policy.lifetime, InstanceLifetimeSource::Persistent)
                 && !self.bag.diagnostics()[first_diagnostic..]
                     .iter()
                     .any(|d| d.severity() == Severity::Error)

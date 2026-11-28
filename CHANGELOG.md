@@ -56,11 +56,10 @@ There is no builtin alias. Authors may declare `type text = string` in their own
 A Graph, Operator or Connector with an instance key must now declare its
 lifetime (`E-LIFETIME-REQUIRED`). Writing `lifetime = { kind = persistent }`
 preserves the previous behavior and semantic hash. Without a key, omission
-still means a persistent singleton. Check also reports `W-EMPTY-INSTANCE`
-when a keyed Operator can finish its first reaction without writing state or
-stopping. An `on stop` that can emit exempts the Operator: a stateless session
-can wait for silence before reporting its key. The warning does not close an
-instance or change its plan.
+still means a persistent singleton. `W-EMPTY-INSTANCE` applies only when a
+keyed `persistent` Operator can finish its first reaction without writing
+state or stopping: without a deadline, the empty instance never closes on
+its own, regardless of its `on stop` handler.
 
 Two examples change their plans: expense approval closes a request as soon
 as it is decided, and the webhook releases its delivery instance after five

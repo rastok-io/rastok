@@ -477,9 +477,10 @@ is requested by its lifecycle/Extension controller and also requests closure
 of every live descendant instance created in that Graph generation; children
 finish before the parent's `l:stop`.
 
-For a keyed Operator whose lifetime is not `once`, the checker looks for a
-first delivery that leaves the instance open without retaining anything. A `var` has
-its plan-constant initial value at birth, or an unknown value otherwise.
+The checker looks for an empty instance only in a keyed Operator with a
+`persistent` lifetime, because without a deadline the instance never
+closes on its own. A `var` has its plan-constant initial value at birth,
+or an unknown value otherwise.
 Guards on those known values, literals and unit constants select an arm;
 guards that read the message, time, key, per-instance bindings or unknown
 state admit either outcome. The same rule applies to a consuming single-port
@@ -488,10 +489,8 @@ to be true at birth. A join holds its candidates, so only its firing is tested.
 If a reachable leaf neither writes a `var` nor executes `stop`, the first
 such leaf in source order gets `W-EMPTY-INSTANCE`, once per trigger. Even
 writing the original value counts. An `on start` that can write state or
-stop exempts the Operator. So does an `on stop` that can emit: the instance
-may be waiting to report its key after a period of silence. A state write
-or an output assigned `nothing` at close does not count as an emission.
-The warning does not close an instance or change admission.
+stop exempts the Operator; `on stop` does not affect the check. The warning
+does not close an instance or change admission.
 
 Parent/child lifecycle is not shared memory. Each child `l:start` opens a
 runtime lifecycle obligation toward its parent generation by carrying that

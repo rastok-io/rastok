@@ -60,7 +60,7 @@ the graph; it need not be wrapped in a record.
 **Rejected:** a per-field format option and a lenient date reader. Offsets
 and local times are not the UTC spelling the constructor accepts.
 
-## D-2026-11-26-3: A keyed owner writes its lifetime; an instance that retains nothing is reported
+## D-2026-11-26-3: A keyed owner writes its lifetime; report empty persistent instances
 
 **A key requires a lifetime.** A Graph, Operator or Connector that declares
 `instance = { key = … }` must declare `lifetime`. Any of the five kinds is
@@ -78,11 +78,10 @@ candidate, not the instance that holds it.
 canonicalization. Adding `lifetime = { kind = persistent }` to a keyed owner
 keeps its semantic hash.
 
-**The birth check.** For each Operator that declares `instance.key` and
-whose lifetime is not `once`, the checker evaluates every port handler
-against the instance's birth state. It reports `W-EMPTY-INSTANCE` when a
-reachable leaf neither assigns a `var` nor executes `stop`: that delivery
-opens an instance which holds nothing and waits for its lifetime to end.
+**The birth check.** Only a keyed Operator with a `persistent` lifetime
+gets `W-EMPTY-INSTANCE` when a reachable birth-state branch neither writes
+a `var` nor executes `stop`: without a deadline, an empty instance never
+closes on its own.
 
 The birth state gives each `var` its initializer when that initializer is a
 plan constant, and `unknown` otherwise. If the Operator has an `on start`
@@ -110,17 +109,12 @@ the instance holds it. The firing leaf is evaluated the same way and is
 reported when it assigns no `var` and does not `stop`, because once the
 candidates are consumed the instance may hold nothing.
 
-An `on stop` that can emit exempts the Operator: keeping even a stateless
-instance open can be how it reports the end of a session, using
-`instance.key` after an idle timeout. Closure is not a birth trigger.
-Its guards are not decided from state initializers: state may have changed
-by then. A branch that only writes state or emits `nothing` does not
-produce a delivery. For other Operators, one report is emitted per
-trigger, at the first such leaf in source order.
+`on stop` does not affect the check: it runs at closure, not at birth.
+One report is emitted per trigger, at the first such leaf in source order.
 
 **A warning, not a refusal.** An undecided guard is assumed both ways, so the
-report can be a false alarm. The remedy is `stop` on that leaf, or
-`lifetime = { kind = once }`. What the source cannot show stays with the Lab:
+report can be a false alarm. The help reads: “add `stop` to that branch,
+or give the instance a delay”. What the source cannot show stays with the Lab:
 state that returns to its initial value by computation, and keyed Graphs and
 Connectors, which have no handlers.
 
