@@ -1,0 +1,19 @@
+graph app : App {
+  input in: string
+  input direct: string
+  output out: string
+  operator tag {
+    input in: string
+    output out: string
+    on in { out = { meta.app.id = data; data = data } }
+  }
+  operator keyed {
+    input in: string
+    output out: string
+    instance = { key = meta.app.id as string }
+    lifetime = { kind = idle; max = duration("5m") }
+    on in { out = data }
+  }
+  in -> tag -> keyed -> out
+  direct -> keyed
+}

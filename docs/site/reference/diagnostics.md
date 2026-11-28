@@ -95,7 +95,7 @@ Independent plan validation can also surface these semantic refusals.
 | `E-META-PREFIX` | One application metadata key is a prefix of another. | Choose keys that are consistently leaves. | “`meta.app.audit` is a leaf and `meta.app.audit.origin` makes it a branch” |
 | `E-META-SYS-READONLY` | A write targets metadata owned by execution. | Write application metadata under meta.app instead. | “meta.sys is read-only and runtime-owned; it is never an lvalue” |
 | `E-META-TYPE` | Writes to one application metadata field disagree on its type. | Use one type or separate fields. | “`meta.app.x` is written as int and as string: one field, one type” |
-| `E-META-ZONE` | Metadata access leaves the allowed zones or their field vocabulary. | Use a full permitted path under sys, app or ext. | “a metadata zone is not a value” |
+| `E-META-ZONE` | The field is not in the zone's vocabulary, or an incoming route does not write the required application field. | Use a declared leaf. Write it on the named route, or use `meta.app.?field` to handle its absence. | “a metadata zone is not a value” |
 | `E-MULTI-EMIT-ARITY` | The output tuple and value tuple have different lengths. | Provide one value per output or use broadcast syntax. | “this atomic multi-emission has 3 targets but 2 tuple values” |
 | `E-MULTI-EMIT-DUPLICATE` | An atomic emission lists the same output twice. | Name each output once. | “output `left` appears twice in one atomic multi-emission” |
 | `E-NODE-ANNOTATION` | A Node's Contract and Extension annotation is invalid. | Declare the Contract and compatible Extensions in the required order. | “a Connector requires its exact Contract first, before every Extension” |

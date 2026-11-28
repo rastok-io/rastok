@@ -265,7 +265,7 @@ fn failure(path: &str, kind: RouteErrorKind) -> RouteValidationError {
     }
 }
 
-fn destinations(selection: &RouteSelection) -> Vec<&Destination> {
+pub(super) fn destinations(selection: &RouteSelection) -> Vec<&Destination> {
     match selection {
         RouteSelection::All(set) => set.iter().collect(),
         RouteSelection::Cases(arms) => arms.iter().flat_map(|arm| &arm.destinations).collect(),

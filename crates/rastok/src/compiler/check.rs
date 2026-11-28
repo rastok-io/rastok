@@ -399,6 +399,7 @@ fn check_with_keys(
         ext_fields: std::collections::BTreeSet::new(),
         app_writes: Vec::new(),
         meta_reads: Vec::new(),
+        required_app_reads: BTreeSet::new(),
         app_schema: BTreeMap::new(),
         in_lab: false,
         asset_root: asset_root.map(std::path::Path::to_path_buf),
@@ -556,6 +557,7 @@ fn check_with_keys(
         ext_schema,
         assets: checker.assets,
         named_schemas,
+        required_app_reads: checker.required_app_reads,
     })
 }
 
@@ -576,6 +578,7 @@ struct Checker<'bag, 'registry> {
     /// Every `meta.*` read compiled anywhere in the unit, verified
     /// against the sealed schema once inference closes.
     meta_reads: Vec<(Vec<String>, Span)>,
+    required_app_reads: BTreeSet<(String, Span)>,
     /// The sealed production schema — graph writes only.
     app_schema: BTreeMap<String, DataType>,
     /// Whether the checker is inside the Lab surface: lab writes
@@ -7131,6 +7134,13 @@ impl Checker<'_, '_> {
         match expr {
             expr::Expr::Path(segments) => {
                 if let Some(path) = metadata_path(segments) {
+                    if !self.in_lab
+                        && let [_, zone, field @ ..] = path.as_slice()
+                        && zone == "app"
+                        && !field.is_empty()
+                    {
+                        self.required_app_reads.insert((field.join("."), span));
+                    }
                     self.meta_reads.push((path, span));
                 }
             }

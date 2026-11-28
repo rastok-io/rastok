@@ -18,6 +18,9 @@ use crate::plan::{
 };
 use crate::schema_annotation::{AnnotationTable, SchemaAnnotationError};
 
+#[path = "metadata_origins.rs"]
+mod metadata_origins;
+
 /// Why a plan is not executable — one named invariant violation. The
 /// variants are semantic, not prose: a caller can match on the class
 /// of defect; `Display` renders the human diagnostic.

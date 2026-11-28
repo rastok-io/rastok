@@ -19,6 +19,10 @@ carry their own number. Every changelog entry states them.
 
 ## Unreleased
 
+A required application metadata read must be supplied on every incoming
+route. `E-META-ZONE` names an App input or Connector output reaching the
+reader without a write. Metadata from a proven route is unchanged.
+
 Integer literals take the declared integer type when they fit. Writing
 `7` for a `uint` produces the same plan as `7u`; an out-of-range literal
 reports both bounds. Computed values still require an explicit conversion.

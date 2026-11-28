@@ -1,0 +1,18 @@
+graph app : App {
+  input in: string
+  output out: string
+  operator tag {
+    input in: string
+    output out: string
+    on in match {
+      data == "a" => out = { meta.app.id = data; data = data }
+      _ => out = data
+    }
+  }
+  operator read {
+    input in: string
+    output out: string
+    on in { out = meta.app.id as string }
+  }
+  in -> tag -> read -> out
+}
