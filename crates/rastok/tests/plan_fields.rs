@@ -434,7 +434,7 @@ graph app : App {
     output out: string
     on in match {
       true => out = "selected"
-      (data as bool) && now() > timestamp("1970-01-01T00:00:00Z") => out = "unreachable"
+      data is bool && data as bool && now() > timestamp("1970-01-01T00:00:00Z") => out = "unreachable"
       _ => nothing
     }
   }

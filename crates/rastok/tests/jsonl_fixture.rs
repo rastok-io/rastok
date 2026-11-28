@@ -27,9 +27,8 @@ fn compilation() -> rastok::compiler::Compilation {
     .expect("a valid unit")
 }
 
-// The standard Contract namespace movement is approved and inventoried in
-// docs/architecture/human-review-v20-identity.md.
-const JSONL_HASH: &str = "21d029fd305c7c7612d078ef59fd22a9038a5d1c2ee04826ba0f22ba4822e33d";
+// Both map lookups now represent absence; see the language 0.2 identity inventory.
+const JSONL_HASH: &str = "975d65567cdc336dc81fb90e3e6b595a1fb6b9cad78f1fc88e8de8f70626f2da";
 
 #[test]
 fn the_semantic_hash_is_pinned() {

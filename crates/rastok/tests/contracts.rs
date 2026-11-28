@@ -1460,7 +1460,8 @@ fn file_modes_resolve_ports_from_the_shared_definition() {
 
 #[test]
 fn a_file_path_closes_at_invocation_and_defaults_travel() {
-    let source = file_graph("    mode = read\n    path = data as string");
+    let source = file_graph("    mode = read\n    path = data as string")
+        .replace("graph g : App {", "graph g : App {\n  input in: string");
     let compilation = compile_one(&source).expect("the File read contract checks");
     let spec = compilation.plan.plan().nodes[1]
         .connector()
@@ -1571,7 +1572,8 @@ fn a_forged_file_sheet_never_becomes_a_valid_plan() {
         )
     ));
 
-    let dynamic = file_graph("    mode = read\n    path = data as string");
+    let dynamic = file_graph("    mode = read\n    path = data as string")
+        .replace("graph g : App {", "graph g : App {\n  input in: string");
     let compilation = compile_one(&dynamic).expect("the dynamic File path checks");
     let mut plan: rastok::plan::ExecutionPlan = (*compilation.plan).clone();
     let rastok::plan::NodeKind::Connector(spec) = &mut plan.nodes[1].body else {

@@ -65,14 +65,14 @@ graph app : App {
     input in: Tags?
     output out: string
     on in {
-      out = data is Tags ? data[0] : "none"
+      out = data is Tags ? data[?0].orValue("none") : "none"
     }
   }
   operator read_key {
     input in: Dict?
     output out: string
     on in {
-      out = data is Dict ? data["a"] : "none"
+      out = data is Dict ? data[?"a"].orValue("none") : "none"
     }
   }
   row -> read_field -> field

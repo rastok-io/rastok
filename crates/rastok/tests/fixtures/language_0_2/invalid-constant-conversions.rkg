@@ -1,0 +1,21 @@
+graph app : App {
+  input in: string
+  output out: string
+  operator o {
+    input in: string
+    output out: string
+    on in {
+      val day = timestamp("pas une date")
+      val wait = duration("5 minutes")
+      val price = decimal("abc")
+      out = day < now() && wait < duration("1s") && price == decimal("1") ? "a" : "b"
+    }
+  }
+  in -> o -> out
+}
+lab L {
+  scenario a_malformed_constant_faults_only_when_the_reaction_runs {
+    app.in = "x"
+    expect app.out
+  }
+}

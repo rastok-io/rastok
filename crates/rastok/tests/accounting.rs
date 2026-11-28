@@ -187,7 +187,7 @@ graph priced_call : App {
   operator typed_usage {
     input in: variant
     output out: Tokens
-    on in { out = data as int }
+    on in where data is int { out = data as int }
   }
 
   in -> model -> typed_usage -> out

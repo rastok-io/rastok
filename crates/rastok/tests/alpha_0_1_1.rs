@@ -468,13 +468,13 @@ fn r217_optional_input_null_tests_match_fields_and_state() {
 }
 
 #[test]
-fn tested_input_reads_match_state_without_changing_identity() {
+fn tested_input_reads_match_state_with_optional_collection_lookups() {
     let file = "N-read-inside-a-tested-input.rkg";
     let output = cli(&["check", file]);
     assert_status(&output, 0);
     assert_eq!(
         stdout(&output),
-        "ok: 5 node(s), semantic hash bb4df46632c5c4febfa022ac3fbbfb57fbab93d87df8416b6fa04075c6bf4f96\n"
+        "ok: 5 node(s), semantic hash 50d03bbc5d5910d51d827cd15e058b87d93bf464f661db633e5e634e91b8832d\n"
     );
     assert_scenarios_pass(
         file,
@@ -826,8 +826,16 @@ fn r180_optional_state_access_explains_presence_and_narrowing() {
 }
 
 #[test]
-fn r136_a_computed_receiver_can_be_selected_without_a_local_value() {
-    assert_check_passes("R-136-one-shot-member-access.rkg");
+fn r136_a_computed_receiver_does_not_prove_its_index_or_narrowing() {
+    let output = cli(&["check", "R-136-one-shot-member-access.rkg"]);
+    assert_status(&output, 1);
+    let errors = stderr(&output);
+    assert_eq!(errors.matches("error[E-EXPR]").count(), 2, "{errors}");
+    assert!(
+        errors.contains("this index can be out of range"),
+        "{errors}"
+    );
+    assert!(errors.contains("this `as` can fail"), "{errors}");
 }
 
 #[test]

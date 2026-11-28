@@ -1820,11 +1820,12 @@ expr              ::= /* a Rastok expression (homegrown parser+checker+eval).
                        string member functions (contains, startsWith, endsWith),
                        exists/all/map/filter/has/size macros,
                        duration()/timestamp()/media_type()/string(),
-                       optional_types (`.?` / `.orValue()`), declared join aggregates.
+                       optional access and default (`.?` / `[?…]` / `.orValue()`), declared join aggregates.
                        Macro iteration over a MAP is in SORTED-KEY order (an
                        evaluator guarantee — golden-trace stability).
-                       `is <type-or-case>` tests/narrows and `as <type_ref>` performs a
-                       checked conversion at the END of the span.
+                       `is <type-or-case>` tests/narrows; `as <type_ref>` needs a proof,
+                       and `as? <type_ref>` returns an optional result. `.?`, `[?` and
+                       `as?` are adjacent spellings, not the ternary question mark.
                        NO leading dots (paths are bare : data.x, meta.app.y, instance.key,
                        alias names). No coalesce shorthand and no
                        string-interpolation tokens. `env()`/`secret()` are

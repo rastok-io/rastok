@@ -239,7 +239,7 @@ graph g : App {
   }
 
   operator sift {
-    on in where data is Reply && data["status"] == "ok" { out = data["value"] }
+    on in where data is Reply && data[?"status"] == "ok" { out = data[?"value"] }
   }
 
   in -> shell

@@ -19,6 +19,44 @@ fn diagnostic_codes(bag: &Bag) -> Vec<Code> {
         .collect()
 }
 
+#[test]
+fn a_connector_setting_uses_the_expected_integer_type_without_widening_a_computation() {
+    // No standard Contract declares an integer setting. Exercise the typed value
+    // check used by resolve_pending_connector_attributes, without inventing one.
+    let registry = contract::ContractCatalog::try_m0().unwrap();
+    let keys = BTreeMap::new();
+    let signature = expr::Signature::new().with("data", DataType::INT);
+    let check = |source: &str| {
+        let span = Span::new(SourceId::new(0), 0..source.len());
+        let value = SynValue::Expr(ExprSource {
+            text: source.into(),
+            span,
+        });
+        let mut bag = Bag::new();
+        let mut needs_key = false;
+        let mut checker = Checker::new(
+            &mut bag,
+            &registry,
+            &keys,
+            &mut needs_key,
+            Default::default(),
+            None,
+        )
+        .unwrap();
+        let tree =
+            checker.typed_value_tree(&value, &signature, Some(&DataType::UINT), span, "setting");
+        (tree, diagnostic_codes(&bag))
+    };
+    let (literal, diagnostics) = check("7");
+    assert!(diagnostics.is_empty());
+    let literal = literal.unwrap();
+    assert_eq!(literal.ty, DataType::UINT);
+    assert_eq!(Some(literal), check("7u").0);
+    for source in ["-1", "data + 1"] {
+        assert_eq!(check(source), (None, vec![E_PORT_TYPE]), "{source}");
+    }
+}
+
 fn check_clean(source: &str) -> Hir {
     let (hir, bag) = check_source(source);
     assert!(
@@ -1073,7 +1111,9 @@ on in { out = data }
             && diagnostic.message().contains("requires an explicit `as`")
     }));
 
-    let explicit = implicit.replace("out = data", "out = data as Wide");
+    let unproven = implicit.replace("out = data", "out = data as Wide");
+    assert!(diagnostic_codes(&check_source(&unproven).1).contains(&E_EXPR));
+    let explicit = unproven.replace("on in {", "on in where data is Wide {");
     let hir = check_clean(&explicit);
     let Statement::Emit {
         value: EmitValue::Data(tree),

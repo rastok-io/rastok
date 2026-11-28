@@ -1831,7 +1831,7 @@ graph g : App {
   input in : variant
 
   operator source {
-    on in { out = data as string }
+    on in where data is string { out = data as string }
   }
 
   operator sink {
@@ -2654,16 +2654,16 @@ fn short_circuits_never_demand_the_data() {
                 .count(),
         )
     };
-    // `false && (data as bool)`: the right side never evaluates —
+    // `false && (data is bool)`: the right side never evaluates —
     // filtered, no decode, no fault.
     let (result, outputs, errors) = run(
-        "graph g : App {\n  input in: variant\n  operator o {\n    on in where false && (data as bool) { out = . }\n  }\n  in -> o -> out\n}\n",
+        "graph g : App {\n  input in: variant\n  operator o {\n    on in where false && (data is bool) { out = . }\n  }\n  in -> o -> out\n}\n",
     );
     result.expect("the short-circuited right side performs no read");
     assert_eq!((outputs.len(), errors), (0, 0), "filtered without a fault");
-    // `true || (data as bool)`: the identity ships the bytes whole.
+    // `true || (data is bool)`: the identity ships the bytes whole.
     let (result, outputs, errors) = run(
-        "graph g : App {\n  input in: variant\n  operator o {\n    on in where true || (data as bool) { out = . }\n  }\n  in -> o -> out\n}\n",
+        "graph g : App {\n  input in: variant\n  operator o {\n    on in where true || (data is bool) { out = . }\n  }\n  in -> o -> out\n}\n",
     );
     result.expect("the short-circuited right side performs no read");
     assert_eq!(errors, 0, "the right side never ran");
@@ -2684,7 +2684,7 @@ fn short_circuits_never_demand_the_data() {
     // The control: a taken read is an engine fault. It commits no graph
     // emission and reaches supervision; it is not synthesized on `err`.
     let (result, outputs, errors) = run(
-        "graph g : App {\n  input in: variant\n  operator o {\n    on in where true && (data as bool) { out = . }\n  }\n  in -> o -> out\n}\n",
+        "graph g : App {\n  input in: variant\n  operator o {\n    on in where true && (data is bool) { out = . }\n  }\n  in -> o -> out\n}\n",
     );
     assert!(
         matches!(

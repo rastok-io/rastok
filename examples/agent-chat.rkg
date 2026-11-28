@@ -43,23 +43,27 @@ graph agent_chat : App {
     output accepted: ClientFrame
     output rejected: variant
     on in match {
-      data is JsonObject => match {
-        has(data.nickname) && data.nickname is string
-          && size(data.nickname as string) > 0 && size(data.nickname as string) <= 32
-          && has(data.kind) => match {
-          data.kind == "quit" => accepted = { nickname = data.nickname as string; kind = "quit"; rpc = {:} }
-          data.kind == "rpc" && has(data.rpc) && data.rpc is JsonObject => match {
-            has(data.rpc.method) && (data.rpc.method == "initialize" || data.rpc.method == "initialized"
-              || data.rpc.method == "thread/start" || data.rpc.method == "turn/start") =>
-              accepted = { nickname = data.nickname as string; kind = "rpc"; rpc = data.rpc as JsonObject }
-            // The page may refuse an unsupported server-initiated request.
-            !has(data.rpc.method) && has(data.rpc.id) && has(data.rpc.error) =>
-              accepted = { nickname = data.nickname as string; kind = "rpc"; rpc = data.rpc as JsonObject }
-            _ => rejected = { "kind": "error", "message": "This demo supports conversation messages and quit only." }
+      data is JsonObject => {
+        val nickname = data.?nickname
+        val rpc = data.?rpc
+        match {
+          nickname is string
+            && size(nickname) > 0 && size(nickname) <= 32
+            && has(data.kind) => match {
+            data.?kind == "quit" => accepted = { nickname = nickname; kind = "quit"; rpc = {:} }
+            data.?kind == "rpc" && rpc is JsonObject => match {
+              has(rpc.method) && (rpc.?method == "initialize" || rpc.?method == "initialized"
+                || rpc.?method == "thread/start" || rpc.?method == "turn/start") =>
+                accepted = { nickname = nickname; kind = "rpc"; rpc = rpc }
+              // The page may refuse an unsupported server-initiated request.
+              !has(rpc.method) && has(rpc.id) && has(rpc.error) =>
+                accepted = { nickname = nickname; kind = "rpc"; rpc = rpc }
+              _ => rejected = { "kind": "error", "message": "This demo supports conversation messages and quit only." }
+            }
+            _ => rejected = { "kind": "error", "message": "Expected an rpc or quit message." }
           }
-          _ => rejected = { "kind": "error", "message": "Expected an rpc or quit message." }
+          _ => rejected = { "kind": "error", "message": "Expected a nickname (1-32 characters) and a message kind." }
         }
-        _ => rejected = { "kind": "error", "message": "Expected a nickname (1-32 characters) and a message kind." }
       }
       _ => rejected = { "kind": "error", "message": "Expected a JSON object." }
     }
@@ -137,11 +141,11 @@ graph agent_chat : App {
 lab browser_protocol {
   mock conversation.model {
     on in where data is JsonObject && has(data.method) match {
-      data.method == "initialize" => out = { "id": data.id, "result": { "userAgent": "scripted-codex" } }
-      data.method == "initialized" => nothing
-      data.method == "thread/start" => out = { "id": data.id, "result": { "thread": { "id": "thread-1" } } }
-      data.method == "turn/start" => {
-        out = { "id": data.id, "result": { "turn": { "id": "turn-1", "status": "inProgress" } } }
+      data.?method == "initialize" => out = { "id": data.?id, "result": { "userAgent": "scripted-codex" } }
+      data.?method == "initialized" => nothing
+      data.?method == "thread/start" => out = { "id": data.?id, "result": { "thread": { "id": "thread-1" } } }
+      data.?method == "turn/start" => {
+        out = { "id": data.?id, "result": { "turn": { "id": "turn-1", "status": "inProgress" } } }
         out = ({ "method": "item/agentMessage/delta", "params": { "threadId": "thread-1", "turnId": "turn-1", "itemId": "item-1", "delta": "Hello from the simulated Codex." } })
         out = ({ "method": "turn/completed", "params": { "threadId": "thread-1", "turn": { "id": "turn-1", "status": "completed" } } })
       }
@@ -165,7 +169,7 @@ lab browser_protocol {
     app.peer = { meta.ext.session_id = bob_session; data = { "nickname": "bob", "kind": "rpc", "rpc": { "id": 2, "method": "turn/start", "params": { "threadId": "thread-1", "input": [{ "type": "text", "text": "Hello Bob" }] } } } }
     expect 3 app.reply where meta.ext.session_id == bob_session
     app.peer = { meta.ext.session_id = alice_session; data = { "nickname": "alice", "kind": "quit" } }
-    expect app.reply where data is JsonObject && data.kind == "closing"
+    expect app.reply where data is JsonObject && data.?kind == "closing"
     advance duration("2s")
     expect app.process_exit where data is OutcomeUnknown
     app.peer = { meta.ext.session_id = bob_session; data = { "nickname": "bob", "kind": "rpc", "rpc": { "id": 3, "method": "turn/start", "params": { "threadId": "thread-1", "input": [{ "type": "text", "text": "Still here?" }] } } } }
@@ -176,17 +180,17 @@ lab browser_protocol {
     app.peer = { meta.ext.session_id = alice_session; data = { "nickname": "alice", "kind": "rpc", "rpc": { "id": 0, "method": "initialize", "params": {:} } } }
     expect app.reply
     app.peer = { meta.ext.session_id = bob_session; data = { "nickname": "alice", "kind": "quit" } }
-    expect app.reply where meta.ext.session_id == bob_session && data is JsonObject && data.kind == "error"
+    expect app.reply where meta.ext.session_id == bob_session && data is JsonObject && data.?kind == "error"
     expect app.process_exit == nothing
     app.peer = { meta.ext.session_id = bob_session; data = { "nickname": "alice", "kind": "rpc", "rpc": { "id": 0, "method": "initialize", "params": {:} } } }
-    expect app.reply where meta.ext.session_id == bob_session && data is JsonObject && data.kind == "error"
+    expect app.reply where meta.ext.session_id == bob_session && data is JsonObject && data.?kind == "error"
     expect app.process_exit == nothing
   }
   scenario invalid_message {
     app.peer = { meta.ext.session_id = alice_session; data = { "nickname": 42, "kind": "quit" } }
     expect app.reply
     app.peer = { meta.ext.session_id = alice_session; data = { "nickname": "alice", "kind": "rpc", "rpc": { "id": 0, "method": "command/exec", "params": {:} } } }
-    expect app.reply where data is JsonObject && data.kind == "error"
+    expect app.reply where data is JsonObject && data.?kind == "error"
     expect app.process_exit == nothing
   }
 }

@@ -51,8 +51,9 @@ discarding non-zero digits is a narrowing fault, never rounding. A
 `decimal("…")` literal is itself a `number`, so a Lab expectation against
 a `Price` port can use `expect app.out == { b = decimal("2.50") as Price }`.
 
-Integer overflow, invalid indexing, integer division by zero and a failed explicit
-narrowing are evaluation faults. A fault commits no input consumption,
+Integer overflow and integer division by zero are evaluation faults. An index,
+map key or narrowing that can fail refuses at check; `[?i]`, `.?k` and `as?`
+return an optional value to test or default. A fault commits no input consumption,
 state change or emission from that transaction. Expected domain rejection
 must be represented by an authored branch and output.
 
@@ -85,18 +86,20 @@ and list elements may contain an empty map.
 | `size(string \| bytes \| array<T> \| map<K,V> \| variant)` | `int` | Unicode character count for text, byte count for bytes, entry count otherwise |
 | `has(object.member)` | `bool` | Final-member presence on a closed struct or string-keyed map; present null is true; only dotted selection |
 | `now()` | `timestamp` | One transaction-fixed civil instant, derived from the run origin and logical time; handler context only |
-| `duration(string)` | `duration` | Units `h`, `m`, `s`, `ms`, `us`, `ns`, with an optional leading minus. Components can be combined and fractional, but each must resolve to whole nanoseconds. No `min`, `d` or `w`. |
-| `timestamp(string)` | `timestamp` | RFC 3339 UTC spelling ending in `Z`; other offsets refuse in this constructor |
-| `decimal(string)` | `number` | Exact decimal at its written scale, with no binary-float conversion |
+| `duration(string)` | `duration?` for runtime text, `duration` for a valid constant | Units `h`, `m`, `s`, `ms`, `us`, `ns`, with an optional leading minus. Components can be combined and fractional, but each must resolve to whole nanoseconds. No `min`, `d` or `w`. |
+| `timestamp(string)` | `timestamp?` for runtime input | RFC 3339 UTC spelling ending in `Z`; an unsupported offset or invalid date yields null |
+| `decimal(string)` | `number?` for runtime input | Exact decimal at its written scale, with no binary-float conversion |
 | `string(x)` | `string` | Renders a string, media type, bool, integer, exact number, float, UTC timestamp, duration or enum symbol. Narrow optional and variant values first. |
-| `media_type(string)` | `media_type` | Concrete media type; malformed syntax, duplicates and wildcard ranges refuse |
+| `media_type(string)` | `media_type?` for runtime input | Concrete media type; malformed syntax, duplicates and wildcard ranges do not produce a value |
 | `asset(path)` or `asset(path, content_type)` | `bytes` | Build-time file contents; the second argument is for a whole-payload position and sets its content type |
 | `env(name)` | Boot reference | Admitted at the HttpClient URL setting, resolved by the deployment profile |
 | `secret(name)` | Boot reference | Admitted at HttpClient `auth_bearer`; no raw secret value in graph data |
 
 `duration("4.1ms")` and `duration("4100us")` are equal. A fraction such as
-`0.1ns` is refused at check for a constant and faults for a runtime string.
-For a declared decimal type `Price`, use `decimal(string(x)) as Price` to
+`0.1ns` is refused at check for a constant and yields null for a runtime string.
+For all four string constructors a valid constant keeps the ordinary result
+type. A malformed constant is an error even inside a reaction.
+For a declared decimal type `Price`, use `decimal(string(x)) as? Price` to
 recover the same value and type.
 
 `env` and `secret` are references, not evaluator functions. Other sites refuse.
@@ -109,11 +112,19 @@ number or another narrower type. The receiver still has to be evaluable.
 | Form | Selection | Requirement |
 |---|---|---|
 | `value is T` | Tests a type or tagged case | A positive fact narrows the right side of `&&`, a conditional's true branch, a guarded handler or a guarded match arm; the narrowed value can be used directly, without repeating `as T`. Assigning its state cell or the cell containing its path ends the fact for subsequent statements, which see the declared type again |
-| `value as T` | Checked conversion | Exactly one structural-union branch must match; decimals rescale only exactly |
+| `value as T` | Proven conversion | The types fit, a constant converts exactly, or an `is` or closed-case arm proves this path |
+| `value as? T` | Optional conversion | A mismatch returns null; an ambiguous or malformed discriminator is still a fault |
+| `rows[?i]`, `entries[?key]`, `entries.?name` | Optional lookup | Returns null for an absent receiver, an out-of-range index or a missing key |
+| `row.?name` | Optional struct field | The field must be declared; a null receiver gives null |
+| `result.orValue(default)` | Default for `T?` | The default must fit `T` and is evaluated only when the result is absent |
 | `match value { Case => ... }` | Closed match | Tagged union, enum or bool; exhaustive, disjoint case sets. A single-case arm exposes the matched path's payload fields; the whole value keeps its case |
 | `match { predicate => ...; _ => ... }` | Ordered predicates | First true predicate wins; fallback is mandatory |
 | `on in where predicate { ... }` | Single-input filter | False consumes the input and emits nothing |
 | `on (a, b) where predicate ...` | Join candidate selection | False consumes nothing; bounded waiting is covered in [Instances, state and time](../guide/06-instances-state-and-time.md) |
+
+For a `map<string,variant>`, `m[?k]` returns the stored value or null.
+Use `(m[?k] as? string).orValue("missing")` if you need a string even
+when the key is missing or the stored value is not a string.
 
 A match is the final control form of its block or arm. Only pure `val`
 declarations precede it. Dispatch permits at most 32 nested decisions,
@@ -216,7 +227,7 @@ position.
 |---|---|
 | Regular expression matching (`s.matches(pattern)`) | Not part of the three string predicates in D-2026-11-28-1 |
 | Per-item fan-out (`foreach` is reserved); `for item in` is not accepted | `docs/spec/grammar.md`, reserved-keyword section |
-| Expression macros `exists`, `exists_one`, `all`, `map`, `filter`, optional-access syntax and the `in` operator | `docs/spec/grammar.md`, expression production; current subset in `docs/spec/expressions.md` §1.1 |
+| Expression macros `exists`, `exists_one`, `all`, `map`, `filter` and the `in` operator | `docs/spec/grammar.md`, expression production; current subset in `docs/spec/expressions.md` §1.1 |
 | jq, SQL and additional registered guest-language implementations | `docs/spec/expressions.md` §§2–3 |
 | `map<string, array<scalar>>` metadata leaves | `docs/spec/envelope.md` §0 |
 | Unit/App boot values using `env` or `secret` outside the declared settings | `docs/spec/expressions.md` §1 |

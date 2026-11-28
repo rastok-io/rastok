@@ -435,8 +435,13 @@ fn connector_reference_pages_have_checked_declarations() {
         } else {
             String::new()
         };
+        let declaration = if *slug == "file" {
+            "input in: string\n"
+        } else {
+            ""
+        };
         let source = format!(
-            "graph reference : App {{\n{excerpt}\n{input}{node}.out -> out\n{node}.exit -> nothing\n{stderr}}}"
+            "graph reference : App {{\n{declaration}{excerpt}\n{input}{node}.out -> out\n{node}.exit -> nothing\n{stderr}}}"
         );
         rastok::compiler::compile(
             &[&source],

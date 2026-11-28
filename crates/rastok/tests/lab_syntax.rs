@@ -487,10 +487,10 @@ lab tests {
 #[test]
 fn a_faulting_filter_does_not_satisfy_a_zero_count() {
     let source = r#"
-graph demo : App { input in: variant; output out: variant; in -> out }
-lab tests { scenario invalid_conversion {
-  app.in = "not an integer"
-  expect 0 app.out where (data as int) == 1
+graph demo : App { input in: int; output out: int; in -> out }
+lab tests { scenario zero_divisor {
+  app.in = 0
+  expect 0 app.out where 1 / data == 1
 } }
 "#;
     let runs = reports(&compile(source));

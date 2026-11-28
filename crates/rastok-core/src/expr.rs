@@ -476,6 +476,13 @@ fn keyed_map_eq_by(
 /// parser accepts it only through the function spelling `now()`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Signature {
+    // The sealed application grid provides cast proofs even in an older
+    // source context that exposed the whole metadata projection as variant.
+    app_leaf_types: Option<Arc<BTreeMap<String, DataType>>>,
+    input_casts: Option<Arc<Vec<DataType>>>,
+    // Diagnostic recovery may retain a failed initializer's type so later
+    // reads do not invent a second error. It can never return a runnable tree.
+    diagnostic_recovery: bool,
     names: BTreeMap<String, DataType>,
     // Only the source checker supplies reduced lexical values. Independent
     // plan validation needs the types, not a copy of the host's environment.
@@ -495,6 +502,23 @@ pub struct Signature {
 }
 
 impl Signature {
+    /// Allow one explicit cast of the whole invocation input. The source
+    /// checker must discharge this obligation against every incoming route.
+    pub fn require_input_cast(&mut self, ty: &DataType) -> bool {
+        let types = Arc::make_mut(self.input_casts.get_or_insert_with(Arc::default));
+        if types.contains(ty) {
+            return false;
+        }
+        types.push(ty.clone());
+        true
+    }
+    /// Adds the graph's inferred application metadata types for optional
+    /// selections and proofs. Nothing is inferred from a read.
+    #[must_use]
+    pub fn with_app_leaf_types(mut self, types: Arc<BTreeMap<String, DataType>>) -> Self {
+        self.app_leaf_types = Some(types);
+        self
+    }
     /// Starts an empty signature.
     #[must_use]
     pub fn new() -> Self {
@@ -815,12 +839,14 @@ impl Bindings for BTreeMap<String, EvalValue> {
 
 /// What a compiler diagnostic is about, machine-readably. Messages
 /// are never stable; kinds are — callers key on them, never on text.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DiagnosticKind {
     /// Any fault without a dedicated kind yet.
     General,
     /// A literal does not fit its declared integer destination.
     IntegerRange(IntegerType),
+    /// A plain cast of `data` would require a proof from the incoming routes.
+    InputCast(Box<DataType>),
     /// A read of the owner-local key before its type is available.
     MissingInstanceKey,
     /// A static map literal carrying the same key twice.
@@ -971,6 +997,13 @@ pub enum Expr {
         /// Resolved target.
         target: Box<NarrowTarget>,
     },
+    /// A checked conversion that returns null on a type or case mismatch.
+    TryAs {
+        /// Converted expression, evaluated once.
+        expr: Box<Expr>,
+        /// Resolved target.
+        target: Box<NarrowTarget>,
+    },
 }
 
 /// Unary operators.
@@ -1076,6 +1109,27 @@ pub enum Function {
     StartsWith,
     /// `s.endsWith(t)`, a scalar-sequence suffix.
     EndsWith,
+    /// `base.?field`; the second operand is a static field name.
+    OptionalMember,
+    /// `base[?index]` on an array or map.
+    OptionalIndex,
+    /// A lazy default for a nullable operand.
+    OrValue,
+}
+
+impl Function {
+    fn materializes_nullable_result(&self) -> bool {
+        matches!(
+            self,
+            Self::OptionalMember
+                | Self::OptionalIndex
+                | Self::OrValue
+                | Self::Duration
+                | Self::Timestamp
+                | Self::Decimal
+                | Self::MediaType
+        )
+    }
 }
 
 impl fmt::Display for Function {
@@ -1093,6 +1147,9 @@ impl fmt::Display for Function {
             Self::Contains => "contains",
             Self::StartsWith => "startsWith",
             Self::EndsWith => "endsWith",
+            Self::OptionalMember => ".?",
+            Self::OptionalIndex => "[?]",
+            Self::OrValue => "orValue",
         })
     }
 }
@@ -1120,6 +1177,21 @@ pub fn compile_with_expected_type(
     expected: &DataType,
 ) -> Result<Tree, Vec<Diagnostic>> {
     compile_contextual(text, signature, Some(expected))
+}
+
+/// Recovers only the static type of a refused initializer to diagnose the
+/// following statements. No expression or executable plan escapes this path.
+#[must_use]
+pub fn diagnostic_result_type(
+    text: &str,
+    signature: &Signature,
+    expected: Option<&DataType>,
+) -> Option<DataType> {
+    let mut signature = signature.clone();
+    signature.diagnostic_recovery = true;
+    compile_contextual(text, &signature, expected)
+        .ok()
+        .map(|t| t.ty)
 }
 
 fn compile_contextual(
@@ -1174,15 +1246,16 @@ fn compile_contextual(
     let ty = check(&root, signature, Some(text)).map_err(|diagnostic| vec![diagnostic])?;
     resolve_narrowed_reads(&mut root, signature);
     // Resolved conversions also spend the transported expression budget.
-    let mut durations = Vec::new();
+    let mut constructors = Vec::new();
     let depth = measure_depth(&root, |node| {
-        if let Expr::Call {
-            function: Function::Duration,
-            args,
-        } = node
+        if let Expr::Call { function, args } = node
+            && matches!(
+                function,
+                Function::Duration | Function::Timestamp | Function::Decimal | Function::MediaType
+            )
             && let [arg] = args.as_slice()
         {
-            durations.push(arg);
+            constructors.push((function, args.as_slice(), arg));
         }
     });
     if depth > MAX_EXPRESSION_DEPTH {
@@ -1197,15 +1270,20 @@ fn compile_contextual(
     }
     // Inspect constants only after resolving conversions (notably float
     // width in string(x)) and bounding the tree before evaluation.
-    if durations
-        .into_iter()
-        .any(|arg| has_subnanosecond_component(arg, signature))
-    {
-        return Err(vec![Diagnostic {
-            kind: DiagnosticKind::General,
-            message: String::from(DurationError::Subnanosecond.message()),
-            range: 0..text.len(),
-        }]);
+    if !signature.diagnostic_recovery {
+        for (function, args, arg) in constructors {
+            if let Some(constant) = plan_constant(arg, signature) {
+                constant
+                    .and_then(|value| apply_function(function, args, &[value]))
+                    .map_err(|err| {
+                        vec![Diagnostic {
+                            kind: DiagnosticKind::General,
+                            message: err.message,
+                            range: 0..text.len(),
+                        }]
+                    })?;
+            }
+        }
     }
     Ok(Tree { root, ty })
 }
@@ -1384,7 +1462,10 @@ fn resolve_enum_symbols(
             resolve_enum_symbols(then, &signature.narrowed_by(cond), expected, text)?;
             resolve_enum_symbols(otherwise, signature, expected, text)?;
         }
-        Expr::Unary { expr, .. } | Expr::Is { expr, .. } | Expr::As { expr, .. } => {
+        Expr::Unary { expr, .. }
+        | Expr::Is { expr, .. }
+        | Expr::As { expr, .. }
+        | Expr::TryAs { expr, .. } => {
             resolve_enum_symbols(expr, signature, None, text)?;
         }
         Expr::Index { base, index } => {
@@ -1424,6 +1505,12 @@ fn resolve_enum_symbols(
 /// reads need the conversion explicitly, including inside collections and
 /// local values. No conversion is inferred on a false or fallback branch.
 fn resolve_narrowed_reads(expr: &mut Expr, signature: &Signature) {
+    let raw_optional = matches!(expr, Expr::TryAs { .. })
+        || matches!(expr, Expr::Call { function, .. } if function.materializes_nullable_result());
+    let resolved_optional = raw_optional
+        .then(|| check(expr, signature, None).ok())
+        .flatten()
+        .filter(|ty| matches!(ty, DataType::StructuralUnion(_)));
     match expr {
         Expr::Path(segments) => {
             if let Some(target) = signature.narrowed.get(&segments.join(".")) {
@@ -1461,11 +1548,15 @@ fn resolve_narrowed_reads(expr: &mut Expr, signature: &Signature) {
             resolve_narrowed_reads(index, signature);
         }
         Expr::Call {
-            function: Function::Has | Function::Member,
+            function:
+                Function::Has | Function::Member | Function::OptionalMember | Function::OptionalIndex,
             args,
         } => {
-            if let Some(base) = args.first_mut() {
+            if let Some((base, rest)) = args.split_first_mut() {
                 resolve_projection_base(base, signature);
+                for selector in rest {
+                    resolve_narrowed_reads(selector, signature);
+                }
             }
         }
         Expr::Call {
@@ -1502,8 +1593,17 @@ fn resolve_narrowed_reads(expr: &mut Expr, signature: &Signature) {
         Expr::As { expr, target }
             if matches!(expr.as_ref(), Expr::Path(path)
             if signature.narrowed.get(&path.join(".")) == Some(target)) => {}
-        Expr::Is { expr, .. } | Expr::As { expr, .. } => resolve_narrowed_reads(expr, signature),
+        Expr::Is { expr, .. } | Expr::As { expr, .. } | Expr::TryAs { expr, .. } => {
+            resolve_narrowed_reads(expr, signature)
+        }
         Expr::Literal(_) | Expr::Asset(_) => {}
+    }
+    if let Some(ty) = resolved_optional {
+        let operand = core::mem::replace(expr, Expr::Literal(Value::Null));
+        *expr = Expr::As {
+            expr: Box::new(operand),
+            target: Box::new(NarrowTarget::Type(Box::new(NarrowType::new(ty)))),
+        };
     }
 }
 
@@ -1686,6 +1786,9 @@ enum Tok<'a> {
     Comma,
     Colon,
     Dot,
+    OptionalDot,
+    OptionalIndex,
+    TryAs,
     Question,
     Bang,
     Minus,
@@ -1859,6 +1962,10 @@ fn lex(text: &str) -> Result<Vec<Spanned<'_>>, Vec<Diagnostic>> {
                     pos += 1;
                 }
                 match &text[start..pos] {
+                    "as" if bytes.get(pos) == Some(&b'?') => {
+                        pos += 1;
+                        Tok::TryAs
+                    }
                     "true" => Tok::True,
                     "false" => Tok::False,
                     "null" => Tok::Null,
@@ -1976,24 +2083,21 @@ fn lex(text: &str) -> Result<Vec<Spanned<'_>>, Vec<Diagnostic>> {
             }
             b'(' => one(&mut pos, Tok::LParen),
             b')' => one(&mut pos, Tok::RParen),
+            b'[' if bytes.get(pos + 1) == Some(&b'?') => {
+                pos += 2;
+                Tok::OptionalIndex
+            }
             b'[' => one(&mut pos, Tok::LBrack),
             b']' => one(&mut pos, Tok::RBrack),
             b'{' => one(&mut pos, Tok::LBrace),
             b'}' => one(&mut pos, Tok::RBrace),
             b',' => one(&mut pos, Tok::Comma),
             b':' => one(&mut pos, Tok::Colon),
-            b'.' => {
-                if bytes.get(pos + 1) == Some(&b'?') {
-                    return Err(vec![Diagnostic {
-                        kind: DiagnosticKind::General,
-                        message: String::from(
-                            "optional access `.?` is outside this build's subset",
-                        ),
-                        range: pos..pos + 2,
-                    }]);
-                }
-                one(&mut pos, Tok::Dot)
+            b'.' if bytes.get(pos + 1) == Some(&b'?') => {
+                pos += 2;
+                Tok::OptionalDot
             }
+            b'.' => one(&mut pos, Tok::Dot),
             b'?' => one(&mut pos, Tok::Question),
             b'!' => {
                 if bytes.get(pos + 1) == Some(&b'=') {
@@ -2357,16 +2461,11 @@ impl<'a> ExprParser<'_, 'a> {
     fn postfix(&mut self) -> Result<Expr, Diagnostic> {
         let mut expr = self.primary()?;
         loop {
-            if self.eat(&Tok::Dot) {
+            if matches!(self.peek(), Some(Tok::Dot | Tok::OptionalDot)) {
                 expr = self.select_member(expr)?;
-            } else if self.eat(&Tok::LBrack) {
-                let index = self.ternary()?;
-                self.expect(&Tok::RBrack, "`]`")?;
-                expr = Expr::Index {
-                    base: Box::new(expr),
-                    index: Box::new(index),
-                };
-            } else if matches!(self.peek(), Some(Tok::Ident("as"))) {
+            } else if matches!(self.peek(), Some(Tok::LBrack | Tok::OptionalIndex)) {
+                expr = self.index_suffix(expr)?;
+            } else if matches!(self.peek(), Some(Tok::Ident("as") | Tok::TryAs)) {
                 expr = self.as_suffix(expr)?;
             } else {
                 return Ok(expr);
@@ -2374,11 +2473,37 @@ impl<'a> ExprParser<'_, 'a> {
         }
     }
 
+    fn index_suffix(&mut self, receiver: Expr) -> Result<Expr, Diagnostic> {
+        let optional = self.peek() == Some(&Tok::OptionalIndex);
+        self.pos += 1;
+        let index = self.ternary()?;
+        self.expect(&Tok::RBrack, "`]`")?;
+        Ok(if optional {
+            Expr::Call {
+                function: Function::OptionalIndex,
+                args: vec![receiver, index],
+            }
+        } else {
+            Expr::Index {
+                base: Box::new(receiver),
+                index: Box::new(index),
+            }
+        })
+    }
+
     fn select_member(&mut self, mut receiver: Expr) -> Result<Expr, Diagnostic> {
+        let optional = self.peek() == Some(&Tok::OptionalDot);
+        self.pos += 1;
         let Some(Tok::Ident(member)) = self.peek().cloned() else {
             return Err(self.fail("expected a member name after `.`"));
         };
         self.pos += 1;
+        if optional {
+            return Ok(Expr::Call {
+                function: Function::OptionalMember,
+                args: vec![receiver, Expr::Literal(Value::Text(String::from(member)))],
+            });
+        }
         if self.peek() != Some(&Tok::LParen) {
             if let Expr::Path(segments) = &mut receiver {
                 segments.push(String::from(member));
@@ -2397,6 +2522,7 @@ impl<'a> ExprParser<'_, 'a> {
             "contains" => Function::Contains,
             "startsWith" => Function::StartsWith,
             "endsWith" => Function::EndsWith,
+            "orValue" => Function::OrValue,
             _ => {
                 return Err(self.fail(format!(
                     "method call `.{member}()` is outside this build's subset"
@@ -2424,12 +2550,16 @@ impl<'a> ExprParser<'_, 'a> {
     }
 
     fn as_suffix(&mut self, expr: Expr) -> Result<Expr, Diagnostic> {
+        let optional = self.peek() == Some(&Tok::TryAs);
         self.pos += 1;
         let (name, range) = self.narrowing_name()?;
         let target = self.resolve_narrow_target(&expr, name, range)?;
-        Ok(Expr::As {
-            expr: Box::new(expr),
-            target: Box::new(target),
+        let expr = Box::new(expr);
+        let target = Box::new(target);
+        Ok(if optional {
+            Expr::TryAs { expr, target }
+        } else {
+            Expr::As { expr, target }
         })
     }
 
@@ -2716,7 +2846,10 @@ fn measure_depth<'a>(root: &'a Expr, mut visit: impl FnMut(&'a Expr)) -> usize {
         visit(expr);
         match expr {
             Expr::Literal(_) | Expr::Path(_) | Expr::Asset(_) => {}
-            Expr::Unary { expr, .. } | Expr::Is { expr, .. } | Expr::As { expr, .. } => {
+            Expr::Unary { expr, .. }
+            | Expr::Is { expr, .. }
+            | Expr::As { expr, .. }
+            | Expr::TryAs { expr, .. } => {
                 stack.push((expr, depth + 1));
             }
             Expr::Binary { left, right, .. } => {
@@ -2770,7 +2903,10 @@ fn dismantle(root: Expr) {
     while let Some(expr) = stack.pop() {
         match expr {
             Expr::Literal(_) | Expr::Path(_) | Expr::Asset(_) => {}
-            Expr::Unary { expr, .. } | Expr::Is { expr, .. } | Expr::As { expr, .. } => {
+            Expr::Unary { expr, .. }
+            | Expr::Is { expr, .. }
+            | Expr::As { expr, .. }
+            | Expr::TryAs { expr, .. } => {
                 stack.push(*expr);
             }
             Expr::Binary { left, right, .. } => {
@@ -2840,11 +2976,11 @@ fn member_access_refusal(
             match named {
                 Some(name) => format!(
                     "`{receiver}` may be absent (`{name}?`); test it with \
-                     `{receiver} is {name}` before reading `{member}`"
+                     `{receiver} is {name}` before reading `{member}`, or use `.?{member}`"
                 ),
                 None => format!(
                     "`{receiver}` may be absent; test its non-null type with `is` \
-                     before reading `{member}`"
+                     before reading `{member}`, or use `.?{member}`"
                 ),
             }
         }
@@ -2859,7 +2995,63 @@ fn member_access_refusal(
     }
 }
 
+#[derive(Clone, Copy)]
+enum CheckPass<'a> {
+    Source(&'a str),
+    Inference,
+    /// Only the immediately enclosing conversion can supply a carrier.
+    Package(Option<&'a DataType>),
+}
+
+impl<'a> CheckPass<'a> {
+    fn source(self) -> Option<&'a str> {
+        if let Self::Source(text) = self {
+            Some(text)
+        } else {
+            None
+        }
+    }
+
+    fn operand(self, witness: Option<&'a DataType>) -> Self {
+        if let Self::Package(_) = self {
+            Self::Package(witness)
+        } else {
+            self
+        }
+    }
+
+    fn materialized(self, ty: DataType) -> Result<DataType, Diagnostic> {
+        if let Self::Package(witness) = self
+            && matches!(ty, DataType::StructuralUnion(_))
+            && witness != Some(&ty)
+        {
+            return Err(Diagnostic {
+                kind: DiagnosticKind::General,
+                message: String::from(
+                    "a resolved optional result requires its exact union carrier",
+                ),
+                range: 0..0,
+            });
+        }
+        Ok(ty)
+    }
+}
+
 fn check(expr: &Expr, signature: &Signature, text: Option<&str>) -> Result<DataType, Diagnostic> {
+    check_node(
+        expr,
+        signature,
+        text.map_or(CheckPass::Inference, CheckPass::Source),
+    )
+}
+
+fn check_node(
+    expr: &Expr,
+    signature: &Signature,
+    pass: CheckPass<'_>,
+) -> Result<DataType, Diagnostic> {
+    let text = pass.source();
+    let child = pass.operand(None);
     let whole = 0..text.map_or(0, str::len);
     let fail = |message: String| Diagnostic {
         kind: DiagnosticKind::General,
@@ -2872,7 +3064,7 @@ fn check(expr: &Expr, signature: &Signature, text: Option<&str>) -> Result<DataT
         Expr::Asset(_) => Ok(DataType::BYTES),
         Expr::Path(segments) => check_path(segments, signature, whole),
         Expr::Unary { op, expr } => {
-            let inner = check(expr, signature, text)?;
+            let inner = check_node(expr, signature, child)?;
             if *op == UnaryOp::Neg
                 && let Expr::Literal(Value::Int(value)) = expr.as_ref()
                 && let Some(negated) = value.checked_neg()
@@ -2893,7 +3085,7 @@ fn check(expr: &Expr, signature: &Signature, text: Option<&str>) -> Result<DataT
             }
         }
         Expr::Binary { op, left, right } => {
-            let lhs = check(left, signature, text)?;
+            let lhs = check_node(left, signature, child)?;
             let narrowed;
             let rhs_signature = if *op == BinaryOp::And {
                 narrowed = signature.narrowed_by(left);
@@ -2901,7 +3093,7 @@ fn check(expr: &Expr, signature: &Signature, text: Option<&str>) -> Result<DataT
             } else {
                 signature
             };
-            let rhs = check(right, rhs_signature, text)?;
+            let rhs = check_node(right, rhs_signature, child)?;
             binary_type(*op, &lhs, &rhs)
                 .ok_or_else(|| fail(format!("`{op}` does not accept {lhs} and {rhs}")))
         }
@@ -2910,31 +3102,37 @@ fn check(expr: &Expr, signature: &Signature, text: Option<&str>) -> Result<DataT
             then,
             otherwise,
         } => {
-            let cond_ty = check(cond, signature, text)?;
+            let cond_ty = check_node(cond, signature, child)?;
             if !matches!(cond_ty, DataType::Bool | DataType::Variant) {
                 return Err(fail(String::from("the condition must be a bool")));
             }
             let narrowed = signature.narrowed_by(cond);
-            let then_ty = check(then, &narrowed, text)?;
-            let else_ty = check(otherwise, signature, text)?;
+            let then_ty = check_node(then, &narrowed, child)?;
+            let else_ty = check_node(otherwise, signature, child)?;
             Ok(join_types(&then_ty, &else_ty))
         }
         Expr::Index { base, index } => {
-            let base_ty = check(base, signature, text)?;
-            let index_ty = check(index, signature, text)?;
+            let base_ty = check_node(base, signature, child)?;
+            let index_ty = check_node(index, signature, child)?;
             match base_ty {
                 DataType::Variant => Err(fail(String::from(
                     "variant must be narrowed with `is` or `as` before indexing",
                 ))),
                 DataType::Array(array) => {
                     if matches!(index_ty, DataType::Integer(_) | DataType::Variant) {
+                        if text.is_some() && !signature.diagnostic_recovery {
+                            prove_lookup(expr, signature, "this index can be out of range; write `[?…]` and handle the absent case").map_err(fail)?;
+                        }
                         Ok(array.element().clone())
                     } else {
                         Err(fail(String::from("a list index must be an integer")))
                     }
                 }
                 DataType::Map(map) => {
-                    if matches!(index_ty, DataType::Text | DataType::Variant) {
+                    if index_ty.is_assignable_to(map.key()) || index_ty == DataType::Variant {
+                        if text.is_some() && !signature.diagnostic_recovery {
+                            prove_lookup(expr, signature, "this key can be missing; write `[?…]` or `.?…` and handle the absent case").map_err(fail)?;
+                        }
                         Ok(map.value().clone())
                     } else {
                         Err(fail(String::from("a map key must be a string")))
@@ -2956,11 +3154,18 @@ fn check(expr: &Expr, signature: &Signature, text: Option<&str>) -> Result<DataT
                 other => Err(fail(format!("`{other}` cannot be indexed"))),
             }
         }
-        Expr::Call { function, args } => check_function(function, args, signature, text),
+        Expr::Call { function, args } => {
+            let ty = check_function(function, args, signature, child)?;
+            if function.materializes_nullable_result() {
+                pass.materialized(ty)
+            } else {
+                Ok(ty)
+            }
+        }
         Expr::List(items) => {
             let mut element = DataType::Variant;
             for (index, item) in items.iter().enumerate() {
-                let ty = check(item, signature, text)?;
+                let ty = check_node(item, signature, child)?;
                 if index == 0 {
                     element = ty;
                 } else {
@@ -2972,7 +3177,7 @@ fn check(expr: &Expr, signature: &Signature, text: Option<&str>) -> Result<DataT
         Expr::MapLit(entries) => {
             let mut values = DataType::Variant;
             for (index, (_, value)) in entries.iter().enumerate() {
-                let ty = check(value, signature, text)?;
+                let ty = check_node(value, signature, child)?;
                 if index == 0 {
                     values = ty;
                 } else {
@@ -2984,7 +3189,10 @@ fn check(expr: &Expr, signature: &Signature, text: Option<&str>) -> Result<DataT
         Expr::Struct(fields) => {
             let mut typed = Vec::with_capacity(fields.len());
             for (name, value) in fields {
-                typed.push(TypeField::new(name.clone(), check(value, signature, text)?));
+                typed.push(TypeField::new(
+                    name.clone(),
+                    check_node(value, signature, child)?,
+                ));
             }
             StructType::new(typed)
                 .map(DataType::Struct)
@@ -3018,7 +3226,7 @@ fn check(expr: &Expr, signature: &Signature, text: Option<&str>) -> Result<DataT
                         expected.name()
                     )));
                 }
-                let found = check(value, signature, text)?;
+                let found = check_node(value, signature, child)?;
                 if !found.is_assignable_to(expected.ty()) {
                     return Err(fail(format!(
                         "case `{case}` field `{name}` requires {}, found {found}",
@@ -3029,11 +3237,20 @@ fn check(expr: &Expr, signature: &Signature, text: Option<&str>) -> Result<DataT
             Ok(DataType::TaggedUnion((**union).clone()))
         }
         Expr::Is { expr, target } => {
-            let source = check(expr, signature, text)?;
+            let source = check_node(expr, signature, child)?;
             check_narrowing_compatibility(&source, target, expr).map_err(fail)?;
             Ok(DataType::Bool)
         }
-        Expr::As { expr, target } => {
+        Expr::As {
+            expr: operand,
+            target,
+        }
+        | Expr::TryAs {
+            expr: operand,
+            target,
+        } => (|| {
+            let optional = matches!(expr, Expr::TryAs { .. });
+            let expr = operand;
             // The conversion reads the original carrier, not its narrowed
             // result type. Recheck that exact operand even after a guard has
             // established the fact; a transported case payload is not trusted.
@@ -3047,13 +3264,42 @@ fn check(expr: &Expr, signature: &Signature, text: Option<&str>) -> Result<DataT
             } else {
                 signature
             };
-            let source = check(expr, scope, text)?;
+            let witness = match target.as_ref() {
+                NarrowTarget::Type(ty) if !optional => Some(ty.ty()),
+                _ => None,
+            };
+            let source = check_node(expr, scope, pass.operand(witness))?;
             check_narrowing_compatibility(&source, target, expr).map_err(fail)?;
-            Ok(match target.as_ref() {
+            let result = match target.as_ref() {
                 NarrowTarget::Type(target) => target.ty().clone(),
                 NarrowTarget::Case { payload, .. } => (**payload).clone(),
-            })
-        }
+            };
+            if optional {
+                return pass.materialized(nullable_result(result).map_err(fail)?);
+            }
+            if text.is_some()
+                && !signature.diagnostic_recovery
+                && !cast_is_proven(expr, target, &source, signature).map_err(fail)?
+            {
+                let mut diagnostic = fail(String::from(
+                    "this `as` can fail; write `as? T`, or test `is T` first",
+                ));
+                if matches!(expr.as_ref(), Expr::Path(path) if matches!(path.as_slice(), [name] if name == "data"))
+                    && let NarrowTarget::Type(ty) = target.as_ref()
+                {
+                    if signature
+                        .input_casts
+                        .as_ref()
+                        .is_some_and(|types| types.contains(ty.ty()))
+                    {
+                        return Ok(result);
+                    }
+                    diagnostic.kind = DiagnosticKind::InputCast(Box::new(ty.ty().clone()));
+                }
+                return Err(diagnostic);
+            }
+            Ok(result)
+        })(),
     }
 }
 
@@ -3112,7 +3358,17 @@ fn check_path(
                     "`{dotted}` reaches variant; narrow it with `is` or `as` before member access"
                 )));
             }
-            DataType::Map(map) if map.key() == &DataType::Text => map.value().clone(),
+            DataType::Map(map) if map.key() == &DataType::Text => {
+                if !range.is_empty() && !signature.diagnostic_recovery {
+                    prove_lookup(
+                        &Expr::Path(segments[..consumed + offset + 1].to_vec()),
+                        signature,
+                        "this key can be missing; write `.?…` and handle the absent case",
+                    )
+                    .map_err(fail)?;
+                }
+                map.value().clone()
+            }
             DataType::Struct(structure) => structure
                 .fields()
                 .iter()
@@ -3145,12 +3401,187 @@ pub(crate) fn member_type<'a>(receiver: &'a DataType, member: &str) -> Option<&'
     }
 }
 
+/// A nullable result flattens a nullable field. Source type declarations
+/// still pass through the ordinary overlap and size checks.
+pub(crate) fn nullable_result(ty: DataType) -> Result<DataType, String> {
+    if matches!(ty, DataType::Null | DataType::Variant)
+        || matches!(&ty, DataType::StructuralUnion(u) if u.branches().contains(&DataType::Null))
+    {
+        Ok(ty)
+    } else {
+        ty.optional().map_err(|err| err.to_string())
+    }
+}
+
+fn present_type(ty: &DataType) -> Option<DataType> {
+    let DataType::StructuralUnion(u) = ty else {
+        return None;
+    };
+    if !u.branches().contains(&DataType::Null) {
+        return None;
+    }
+    let mut present = u
+        .branches()
+        .iter()
+        .filter(|b| **b != DataType::Null)
+        .cloned()
+        .peekable();
+    let first = present.next()?;
+    if present.peek().is_none() {
+        Some(first)
+    } else {
+        DataType::structural_union(core::iter::once(first).chain(present).collect()).ok()
+    }
+}
+
+fn metadata_zone(expr: &Expr, signature: &Signature) -> bool {
+    let Expr::Path(segments) = expr else {
+        return false;
+    };
+    let Some((zone, prefix)) = segments.split_last() else {
+        return false;
+    };
+    matches!(zone.as_str(), "app" | "ext" | "sys") && signature.is_metadata_root(&prefix.join("."))
+}
+
+fn metadata_leaf_type(path: &[String], sig: &Signature) -> Option<DataType> {
+    let zone = (1..path.len()).find(|n| sig.is_metadata_root(&path[..*n].join(".")))?;
+    let key = path.get(zone + 1..)?.join(".");
+    match path.get(zone)?.as_str() {
+        "app" => sig.app_leaf_types.as_deref()?.get(&key).cloned(),
+        "ext" => crate::plan::standard_ext_field_type(&key),
+        "sys" => match key.as_str() {
+            "id" | "origin_id" => Some(DataType::Text),
+            "graph_version" => Some(DataType::INT),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+pub(crate) fn optional_call_type(
+    function: &Function,
+    base: &DataType,
+    argument: &DataType,
+    key: &Expr,
+) -> Result<DataType, String> {
+    let present = present_type(base);
+    if *function == Function::OrValue {
+        let ty =
+            present.ok_or_else(|| String::from("`.orValue()` needs a value that may be absent"))?;
+        return if argument.is_assignable_to(&ty) {
+            Ok(ty)
+        } else {
+            Err(format!("the default must fit {ty}, not {argument}"))
+        };
+    }
+    let ty = present.as_ref().unwrap_or(base);
+    let result = match (function, ty, key) {
+        (
+            Function::OptionalMember,
+            DataType::Map(_) | DataType::Struct(_),
+            Expr::Literal(Value::Text(name)),
+        ) if present.is_some() || matches!(ty, DataType::Map(_)) => member_type(ty, name)
+            .cloned()
+            .ok_or_else(|| format!("`{ty}` has no declared member `{name}`"))?,
+        (Function::OptionalIndex, DataType::Array(array), _)
+            if matches!(argument, DataType::Integer(_)) =>
+        {
+            array.element().clone()
+        }
+        (Function::OptionalIndex, DataType::Map(map), _)
+            if argument.is_assignable_to(map.key()) =>
+        {
+            map.value().clone()
+        }
+        _ => {
+            return Err(format!(
+                "`{function}` needs a nullable struct or a collection with a compatible key, not {base} and {argument}"
+            ));
+        }
+    };
+    nullable_result(result)
+}
+
+fn is_plan_constant(root: &Expr, constants: &BTreeMap<String, EvalValue>) -> bool {
+    let mut closed = true;
+    let depth = measure_depth(root, |node| match node {
+        Expr::Path(path) => {
+            closed &= constants.contains_key(&path.join("."))
+                || path
+                    .first()
+                    .is_some_and(|name| constants.contains_key(name))
+        }
+        Expr::Asset(_) => closed = false,
+        _ => {}
+    });
+    closed && depth <= MAX_EXPRESSION_DEPTH
+}
+
+fn plan_constant(root: &Expr, signature: &Signature) -> Option<Result<EvalValue, Error>> {
+    let empty = BTreeMap::new();
+    let constants = signature.constants.as_deref().unwrap_or(&empty);
+    is_plan_constant(root, constants).then(|| eval_expr(root, constants))
+}
+
+fn prove_lookup(root: &Expr, signature: &Signature, absent: &str) -> Result<(), String> {
+    match plan_constant(root, signature) {
+        Some(Ok(_)) => Ok(()),
+        Some(Err(error)) => Err(error.message),
+        None => Err(String::from(absent)),
+    }
+}
+
+fn cast_is_proven(
+    operand: &Expr,
+    target: &NarrowTarget,
+    source: &DataType,
+    sig: &Signature,
+) -> Result<bool, String> {
+    if let Expr::Path(path) = operand {
+        let name = path.join(".");
+        if sig
+            .narrowed
+            .get(&name)
+            .is_some_and(|known| **known == *target)
+        {
+            return Ok(true);
+        }
+        if let NarrowTarget::Type(ty) = target
+            && metadata_leaf_type(path, sig).is_some_and(|leaf| leaf.is_assignable_to(ty.ty()))
+        {
+            return Ok(true);
+        }
+        if let (Some(DataType::TaggedUnion(selected)), NarrowTarget::Case { name, .. }) =
+            (sig.selected_cases.get(&name), target)
+            && matches!(selected.cases(), [case] if case.name() == name)
+        {
+            return Ok(true);
+        }
+    }
+    if let NarrowTarget::Type(ty) = target
+        && (source.is_assignable_to(ty.ty()) || *ty.ty() == DataType::Variant)
+    {
+        return Ok(true);
+    }
+    let Some(value) = plan_constant(operand, sig) else {
+        return Ok(false);
+    };
+    let value = value
+        .and_then(EvalValue::into_value)
+        .map_err(|err| err.message)?;
+    narrow_value(value, target)
+        .map(|_| true)
+        .map_err(|err| err.to_string())
+}
+
 fn check_function(
     function: &Function,
     args: &[Expr],
     signature: &Signature,
-    text: Option<&str>,
+    child: CheckPass<'_>,
 ) -> Result<DataType, Diagnostic> {
+    let text = child.source();
     let whole = 0..text.map_or(0, str::len);
     let fail = |message| Diagnostic {
         kind: DiagnosticKind::General,
@@ -3158,12 +3589,39 @@ fn check_function(
         range: whole.clone(),
     };
     match function {
+        Function::OptionalMember | Function::OptionalIndex | Function::OrValue => (|| {
+            let [base, arg] = args else {
+                return Err(fail(format!(
+                    "`{function}` requires a receiver and one argument"
+                )));
+            };
+            let base_type = check_node(base, signature, child)?;
+            let arg_type = check_node(arg, signature, child)?;
+            if *function == Function::OptionalMember
+                && metadata_zone(base, signature)
+                && let Expr::Literal(Value::Text(name)) = arg
+            {
+                // The host seals the metadata grid after collecting writes.
+                let Expr::Path(mut path) = base.clone() else {
+                    return Err(fail(String::from("expected a metadata zone")));
+                };
+                path.push(name.clone());
+                return signature
+                    .get(&path.join("."))
+                    .cloned()
+                    .or_else(|| metadata_leaf_type(&path, signature))
+                    .map_or(Ok(DataType::Variant), |ty| {
+                        nullable_result(ty).map_err(fail)
+                    });
+            }
+            optional_call_type(function, &base_type, &arg_type, arg).map_err(fail)
+        })(),
         Function::Contains | Function::StartsWith | Function::EndsWith => {
             if args.len() != 2 {
                 return Err(fail(format!("`.{function}()` takes one string argument")));
             }
             args.iter().try_for_each(|arg| {
-                if check(arg, signature, text)? == DataType::Text {
+                if check_node(arg, signature, child)? == DataType::Text {
                     Ok(())
                 } else {
                     Err(fail(format!(
@@ -3179,7 +3637,18 @@ fn check_function(
                     "a field selection needs one receiver and a member name",
                 )));
             };
-            let ty = check(receiver, signature, text)?;
+            let ty = check_node(receiver, signature, child)?;
+            if text.is_some() && !signature.diagnostic_recovery && matches!(ty, DataType::Map(_)) {
+                prove_lookup(
+                    &Expr::Call {
+                        function: Function::Member,
+                        args: args.to_vec(),
+                    },
+                    signature,
+                    "this key can be missing; write `.?…` and handle the absent case",
+                )
+                .map_err(fail)?;
+            }
             member_type(&ty, member)
                 .cloned()
                 .ok_or_else(|| fail(format!("`{ty}` has no declared member `{member}`")))
@@ -3190,7 +3659,7 @@ fn check_function(
                     "`has` requires an object and a literal member name",
                 )));
             };
-            match check(receiver, signature, text)? {
+            match check_node(receiver, signature, child)? {
                 DataType::Map(map) if map.key() == &DataType::Text => Ok(DataType::Bool),
                 DataType::Struct(_) => Ok(DataType::Bool),
                 _ => Err(fail(String::from(
@@ -3207,7 +3676,7 @@ fn check_function(
                 });
             }
             for arg in args {
-                if check(arg, signature, text)? != DataType::Text {
+                if check_node(arg, signature, child)? != DataType::Text {
                     return Err(Diagnostic {
                         kind: DiagnosticKind::AssetCall,
                         message: String::from("`asset` arguments must be strings"),
@@ -3218,27 +3687,52 @@ fn check_function(
             Ok(DataType::BYTES)
         }
         Function::Duration | Function::Timestamp | Function::Decimal | Function::MediaType => {
-            if args.len() != 1 {
-                return Err(fail(String::from("this function takes one argument")));
-            }
-            let arg = check(&args[0], signature, text)?;
-            if !matches!(arg, DataType::Text | DataType::Variant) {
-                return Err(fail(String::from("the argument must be a string")));
-            }
-            Ok(match function {
-                Function::Duration => DataType::DURATION,
-                Function::Decimal => DataType::Number,
-                Function::MediaType => DataType::MediaType,
-                _ => DataType::TIMESTAMP,
-            })
+            (|| {
+                if args.len() != 1 {
+                    return Err(fail(String::from("this function takes one argument")));
+                }
+                let arg = check_node(&args[0], signature, child)?;
+                if !matches!(arg, DataType::Text | DataType::Variant) {
+                    return Err(fail(String::from("the argument must be a string")));
+                }
+                let result = match function {
+                    Function::Duration => DataType::DURATION,
+                    Function::Decimal => DataType::Number,
+                    Function::MediaType => DataType::MediaType,
+                    _ => DataType::TIMESTAMP,
+                };
+                let empty = BTreeMap::new();
+                let bindings = signature.constants.as_deref().unwrap_or(&empty);
+                if is_plan_constant(&args[0], bindings) {
+                    if text.is_none() && !signature.diagnostic_recovery {
+                        let value = eval_expr(&args[0], bindings).map_err(|e| fail(e.message))?;
+                        apply_function(function, args, &[value]).map_err(|e| fail(e.message))?;
+                    }
+                    Ok(result)
+                } else {
+                    nullable_result(result).map_err(fail)
+                }
+            })()
         }
         Function::String => {
+            // A string rendered as a string retains its type. Check the
+            // innermost operand once, without stacking one frame per render.
+            let mut args = args;
+            while let [
+                Expr::Call {
+                    function: Function::String,
+                    args: inner,
+                },
+            ] = args
+            {
+                args = inner;
+            }
             let [arg] = args else {
                 return Err(fail(String::from("`string` takes one argument")));
             };
             let ty = if text.is_none() {
                 let operand = single_width_operand(arg);
-                let ty = check(operand.unwrap_or(arg), signature, text)?;
+                let ty = check_node(operand.unwrap_or(arg), signature, child)?;
                 if operand.is_some() != (ty == DataType::FLOAT) {
                     return Err(fail(String::from(
                         "a single-width render requires an operand of type float",
@@ -3246,7 +3740,7 @@ fn check_function(
                 }
                 ty
             } else {
-                check(arg, signature, text)?
+                check_node(arg, signature, child)?
             };
             use crate::datatype::{TemporalType, TimeZone};
             match ty {
@@ -3281,7 +3775,7 @@ fn check_function(
             if args.len() != 1 {
                 return Err(fail(String::from("`size` takes one argument")));
             }
-            let arg = check(&args[0], signature, text)?;
+            let arg = check_node(&args[0], signature, child)?;
             match arg {
                 DataType::Text
                 | DataType::BYTES
@@ -3340,7 +3834,7 @@ fn single_width_operand(arg: &Expr) -> Option<&Expr> {
 /// explicit immutable environment. Transport validation uses this rather
 /// than trusting [`Tree::ty`]; diagnostics remain the source compiler's job.
 pub(crate) fn rederive_type(expr: &Expr, signature: &Signature) -> Option<DataType> {
-    check(expr, signature, None).ok()
+    check_node(expr, signature, CheckPass::Package(None)).ok()
 }
 
 // A case name belongs to a tagged union, including its nullable form. Do not
@@ -3689,42 +4183,26 @@ fn eval_expr(expr: &Expr, bindings: &dyn Bindings) -> Result<EvalValue, Error> {
                 other.kind_name()
             ))),
         },
-        Expr::Index { base, index } => {
-            let base = concrete(eval_expr(base, bindings)?, bindings)?;
-            let index = concrete(eval_expr(index, bindings)?, bindings)?;
-            // The empty map has no key witness, including after decoding.
-            if matches!(&base, EvalValue::Map(entries) if entries.is_empty())
-                || matches!(&base, EvalValue::KeyedMap(entries) if entries.is_empty())
-            {
-                return Err(fault(String::from("no such map key")));
-            }
-            match (base, index) {
-                (EvalValue::List(items), EvalValue::Int(i)) => usize::try_from(i)
-                    .ok()
-                    .and_then(|i| items.into_iter().nth(i))
-                    .ok_or_else(|| fault(String::from("list index out of range"))),
-                (EvalValue::List(items), EvalValue::Uint(i)) => usize::try_from(i)
-                    .ok()
-                    .and_then(|i| items.into_iter().nth(i))
-                    .ok_or_else(|| fault(String::from("list index out of range"))),
-                (EvalValue::Struct(fields), EvalValue::Text(key)) => fields
-                    .into_iter()
-                    .find(|(name, _)| name == &key)
-                    .map(|(_, value)| value)
-                    .ok_or_else(|| fault(String::from("no member with that name"))),
-                (EvalValue::Map(mut map), EvalValue::Text(key)) => map
-                    .remove(&key)
-                    .ok_or_else(|| fault(String::from("no such map key"))),
-                (EvalValue::KeyedMap(entries), key) => entries
-                    .into_iter()
-                    .find(|(candidate, _)| values_equal(candidate, &key))
-                    .map(|(_, value)| value)
-                    .ok_or_else(|| fault(String::from("no such canonical map key"))),
-                (base, index) => Err(fault(format!(
-                    "cannot index {} with {}",
-                    base.kind_name(),
-                    index.kind_name()
-                ))),
+        Expr::Index { base, index } => eval_index(base, index, bindings, false),
+        Expr::Call {
+            function: Function::OptionalIndex | Function::OptionalMember,
+            args,
+        } => {
+            let [base, key] = args.as_slice() else {
+                return Err(fault(String::from("invalid optional selection")));
+            };
+            eval_index(base, key, bindings, true)
+        }
+        Expr::Call {
+            function: Function::OrValue,
+            args,
+        } => {
+            let [base, default] = args.as_slice() else {
+                return Err(fault(String::from("invalid optional default")));
+            };
+            match concrete(eval_expr(base, bindings)?, bindings)? {
+                EvalValue::Null => eval_expr(default, bindings),
+                present => Ok(present),
             }
         }
         Expr::Call { function, args } => eval_call(function, args, bindings),
@@ -3777,20 +4255,86 @@ fn eval_expr(expr: &Expr, bindings: &dyn Bindings) -> Result<EvalValue, Error> {
                 },
             }
         }
-        Expr::As { expr, target } => {
+        Expr::As {
+            expr: operand,
+            target,
+        }
+        | Expr::TryAs {
+            expr: operand,
+            target,
+        } => {
             let value =
-                materialize_deep(eval_expr(expr, bindings)?, bindings, true)?.into_value()?;
-            match target.as_ref() {
-                NarrowTarget::Type(target) => target
-                    .ty()
-                    .narrow(value, target.discriminator())
-                    .map(EvalValue::from)
-                    .map_err(narrowing_fault),
-                NarrowTarget::Case { name, payload } => narrow_case(value, name, payload)
-                    .map(EvalValue::from)
-                    .map_err(narrowing_fault),
+                materialize_deep(eval_expr(operand, bindings)?, bindings, true)?.into_value()?;
+            match narrow_value(value, target) {
+                Ok(v) => Ok(EvalValue::from(v)),
+                Err(e) if matches!(expr, Expr::TryAs { .. }) && e.is_mismatch() => {
+                    Ok(EvalValue::Null)
+                }
+                Err(e) => Err(narrowing_fault(e)),
             }
         }
+    }
+}
+
+fn narrow_value(value: Value, target: &NarrowTarget) -> Result<Value, NarrowingFailure> {
+    match target {
+        NarrowTarget::Type(ty) => ty.ty().narrow(value, ty.discriminator()),
+        NarrowTarget::Case { name, payload } => narrow_case(value, name, payload),
+    }
+}
+
+fn eval_index(
+    base: &Expr,
+    index: &Expr,
+    bindings: &dyn Bindings,
+    optional: bool,
+) -> Result<EvalValue, Error> {
+    let base = concrete(eval_expr(base, bindings)?, bindings)?;
+    if optional && matches!(base, EvalValue::Null) {
+        return Ok(EvalValue::Null);
+    }
+    let index = concrete(eval_expr(index, bindings)?, bindings)?;
+    let (selected, missing) = match (base, index) {
+        (EvalValue::List(items), EvalValue::Int(i)) => (
+            usize::try_from(i)
+                .ok()
+                .and_then(|i| items.into_iter().nth(i)),
+            "list index out of range",
+        ),
+        (EvalValue::List(items), EvalValue::Uint(i)) => (
+            usize::try_from(i)
+                .ok()
+                .and_then(|i| items.into_iter().nth(i)),
+            "list index out of range",
+        ),
+        (EvalValue::Struct(fields), EvalValue::Text(key)) => (
+            fields
+                .into_iter()
+                .find(|(name, _)| name == &key)
+                .map(|(_, v)| v),
+            "no member with that name",
+        ),
+        (EvalValue::Map(mut map), EvalValue::Text(key)) => (map.remove(&key), "no such map key"),
+        (EvalValue::Map(map), _) if map.is_empty() => (None, "no such map key"),
+        (EvalValue::KeyedMap(entries), key) => (
+            entries
+                .into_iter()
+                .find(|(candidate, _)| values_equal(candidate, &key))
+                .map(|(_, value)| value),
+            "no such map key",
+        ),
+        (base, index) => {
+            return Err(fault(format!(
+                "cannot index {} with {}",
+                base.kind_name(),
+                index.kind_name()
+            )));
+        }
+    };
+    match selected {
+        Some(value) => Ok(value),
+        None if optional => Ok(EvalValue::Null),
+        None => Err(fault(String::from(missing))),
     }
 }
 
@@ -3881,6 +4425,10 @@ fn eval_call<'a>(
             args: operands,
         },
     ] = args
+        && !matches!(
+            inner,
+            Function::OrValue | Function::OptionalIndex | Function::OptionalMember
+        )
     {
         pending.push((function, args));
         function = inner;
@@ -3895,11 +4443,29 @@ fn eval_call<'a>(
         };
         values.push(concrete(eval_expr(arg, bindings)?, bindings)?);
     }
-    let mut value = apply_function(function, args, &values)?;
+    let mut value = apply_runtime_function(function, args, &values)?;
     for (function, args) in pending.into_iter().rev() {
-        value = apply_function(function, args, &[concrete(value, bindings)?])?;
+        value = apply_runtime_function(function, args, &[concrete(value, bindings)?])?;
     }
     Ok(value)
+}
+
+fn apply_runtime_function(
+    function: &Function,
+    args: &[Expr],
+    values: &[EvalValue],
+) -> Result<EvalValue, Error> {
+    let result = apply_function(function, args, values);
+    if matches!(
+        function,
+        Function::Timestamp | Function::Duration | Function::Decimal | Function::MediaType
+    ) && matches!(values, [EvalValue::Text(_)])
+    {
+        // Evaluating the argument has already succeeded. Only a malformed
+        // spelling is absence, never an error in the argument expression.
+        return Ok(result.unwrap_or(EvalValue::Null));
+    }
+    result
 }
 
 fn apply_function(
@@ -4196,16 +4762,6 @@ impl DurationError {
     }
 }
 
-fn has_subnanosecond_component(argument: &Expr, signature: &Signature) -> bool {
-    if let Expr::Literal(Value::Text(text)) = argument {
-        return parse_duration(text) == Err(DurationError::Subnanosecond);
-    }
-    let empty = BTreeMap::new();
-    let constants = signature.constants.as_deref().unwrap_or(&empty);
-    matches!(eval_expr(argument, constants), Ok(EvalValue::Text(text))
-        if parse_duration(&text) == Err(DurationError::Subnanosecond))
-}
-
 /// Reads each decimal component exactly before summing; the leading minus
 /// applies to the entire duration, including the magnitude of `i64::MIN`.
 fn parse_duration(text: &str) -> Result<i64, DurationError> {
@@ -4314,10 +4870,10 @@ mod tests {
             assert_eq!(eval(&round_trip, &empty).unwrap(), EvalValue::Bool(true));
         }
         let sig = Signature::new().with("d", DataType::DURATION);
-        let tree = compile("duration(string(d))", &sig).unwrap();
+        let tree = compile("duration(string(d)) == d", &sig).unwrap();
         for nanos in [i64::MIN, i64::MIN + 1, -1, 0, 1, i64::MAX - 1, i64::MAX] {
             let bindings = BTreeMap::from([("d".into(), EvalValue::Duration(nanos))]);
-            assert_eq!(eval(&tree, &bindings).unwrap(), EvalValue::Duration(nanos));
+            assert_eq!(eval(&tree, &bindings).unwrap(), EvalValue::Bool(true));
         }
         let sig = Signature::new().with("t", DataType::TIMESTAMP);
         let tree = compile("string(t)", &sig).unwrap();
@@ -4363,11 +4919,17 @@ mod tests {
             ("x".into(), EvalValue::Double(0.5)),
             ("wide".into(), EvalValue::Double(0.1)),
         ]);
-        for source in [
-            "string((x / (5.0 as float)) as float)",
-            "string(wide as float)",
+        assert!(
+            compile("string(wide as float)", &sig).unwrap_err()[0]
+                .message
+                .contains("can fail")
+        );
+        let guarded = after_is(&sig, "wide is float");
+        for (source, scope) in [
+            ("string((x / (5.0 as float)) as float)", &sig),
+            ("string(wide as float)", &guarded),
         ] {
-            let tree = compile(source, &sig).unwrap();
+            let tree = compile(source, scope).unwrap();
             assert_eq!(rederive_type(&tree.root, &sig), Some(DataType::Text));
             assert!(
                 matches!(
@@ -4527,17 +5089,22 @@ mod tests {
                 "has(ROOT.id)",
                 EvalValue::Bool(true),
             ),
-            (row, row_value, "ROOT.tags[0]", EvalValue::Text("a".into())),
+            (
+                row,
+                row_value,
+                "ROOT.tags[?0].orValue('none')",
+                EvalValue::Text("a".into()),
+            ),
             (
                 DataType::array(DataType::Text),
                 Value::Array(vec![Value::Text("a".into())]),
-                "ROOT[0]",
+                "ROOT[?0].orValue('none')",
                 EvalValue::Text("a".into()),
             ),
             (
                 DataType::text_map(DataType::Text),
                 Value::Map(BTreeMap::from([("a".into(), Value::Text("a".into()))])),
-                "ROOT[\"a\"]",
+                "ROOT[?'a'].orValue('none')",
                 EvalValue::Text("a".into()),
             ),
             (
@@ -4614,8 +5181,13 @@ mod tests {
                         "a type test/conversion keeps the branch witness"
                     );
                     assert_eq!(bindings.value, retained);
-                    let selected_result =
-                        eval(&compile("data as Selected", &signature).unwrap(), &bindings);
+                    let selected_result = eval(
+                        &compile_ok(
+                            "data as Selected",
+                            &after_is(&signature, "data is Selected"),
+                        ),
+                        &bindings,
+                    );
                     assert_eq!(selected_result.is_ok(), present);
                 }
             }
@@ -4675,14 +5247,24 @@ mod tests {
                 assert_eq!(rederive_type(&tree.root, &signature), Some(tree.ty.clone()));
                 assert_eq!(eval(&tree, &bindings).unwrap(), EvalValue::Bool(expected));
             }
-            for (source, matches) in [("data as Event", present), ("data as Opened", opened)] {
-                let tree = compile(source, &signature).unwrap();
-                assert_eq!(eval(&tree, &bindings).is_ok(), matches, "{source}");
+            for (target, present) in [("Event", present), ("Opened", opened)] {
+                let source = format!("(data as? {target}) != null");
+                let tree = compile_ok(&source, &signature);
+                assert_eq!(
+                    eval(&tree, &bindings).unwrap(),
+                    EvalValue::Bool(present),
+                    "{source}"
+                );
             }
         }
         assert!(compile("data is Unknown", &signature).is_err());
         for operator in ["is", "as"] {
-            let mut tree = compile(&format!("data {operator} Opened"), &signature).unwrap();
+            let scope = if operator == "as" {
+                after_is(&signature, "data is Opened")
+            } else {
+                signature.clone()
+            };
+            let mut tree = compile_ok(&format!("data {operator} Opened"), &scope);
             let (Expr::Is { target, .. } | Expr::As { target, .. }) = &mut tree.root else {
                 panic!("a narrowing expression")
             };
@@ -5230,7 +5812,13 @@ mod tests {
                 EvalValue::Text("key".into()),
             )])),
         )]);
-        assert!(eval(&compile("left as Entries", &signature).unwrap(), &invalid).is_err());
+        assert!(
+            eval(
+                &compile_ok("left as Entries", &after_is(&signature, "left is Entries")),
+                &invalid
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -5242,10 +5830,20 @@ mod tests {
             let signature = Signature::new()
                 .with(
                     "entries",
-                    DataType::Map(crate::datatype::MapType::new(ty, DataType::Text).unwrap()),
+                    DataType::Map(
+                        crate::datatype::MapType::new(ty.clone(), DataType::Text).unwrap(),
+                    ),
                 )
-                .with("key", DataType::Variant);
-            let tree = compile("entries[key]", &signature).unwrap();
+                .with("key", ty);
+            assert!(compile("entries[key]", &signature).is_err());
+            let tree = Tree {
+                root: Expr::Index {
+                    base: Box::new(Expr::Path(vec!["entries".into()])),
+                    index: Box::new(Expr::Path(vec!["key".into()])),
+                },
+                ty: DataType::Text,
+            };
+            let optional = compile_ok("entries[?key] == null", &signature);
             let before = BTreeMap::from([
                 ("entries".into(), EvalValue::KeyedMap(vec![])),
                 ("key".into(), key.clone()),
@@ -5257,15 +5855,23 @@ mod tests {
             let expected = fault(String::from("no such map key"));
             assert_eq!(eval(&tree, &before), Err(expected.clone()));
             assert_eq!(eval(&tree, &after), Err(expected));
+            assert_eq!(eval(&optional, &before), Ok(EvalValue::Bool(true)));
+            assert_eq!(eval(&optional, &after), Ok(EvalValue::Bool(true)));
         }
         let signature = Signature::new().with("entries", DataType::text_map(DataType::Text));
-        let member = compile("entries.key", &signature).unwrap();
+        assert!(compile("entries.key", &signature).is_err());
+        let member = Tree {
+            root: Expr::Path(vec!["entries".into(), "key".into()]),
+            ty: DataType::Text,
+        };
+        let optional = compile_ok("entries.?key == null", &signature);
         for value in [EvalValue::KeyedMap(vec![]), EvalValue::Map(BTreeMap::new())] {
             let bindings = BTreeMap::from([("entries".into(), value)]);
             assert_eq!(
                 eval(&member, &bindings),
                 Err(fault(String::from("`entries.key` has no member `key`")))
             );
+            assert_eq!(eval(&optional, &bindings), Ok(EvalValue::Bool(true)));
         }
     }
 
@@ -5332,11 +5938,16 @@ mod tests {
             .with_type("Object", DataType::text_map(DataType::Variant));
         let predicate = compile("data is Object", &signature).unwrap();
         let scope = signature.narrowed_by(&predicate.root);
-        let index = compile("data[\"value\"]", &scope).unwrap();
-        let Expr::Index { base, .. } = &index.root else {
-            panic!("index")
+        assert!(compile("data[\"value\"]", &scope).is_err());
+        let index = compile_ok("data[?\"value\"]", &scope);
+        let Expr::Call {
+            function: Function::OptionalIndex,
+            args,
+        } = &index.root
+        else {
+            panic!("optional index")
         };
-        assert!(matches!(base.as_ref(), Expr::Path(_)));
+        assert!(matches!(args[0], Expr::Path(_)));
         let presence = compile("has(data.value)", &scope).unwrap();
         let Expr::Call { args, .. } = &presence.root else {
             panic!("has")
@@ -5365,7 +5976,12 @@ mod tests {
         .unwrap();
         let signature = Signature::new().with("data", DataType::TaggedUnion(union));
         for operator in ["is", "as"] {
-            let mut tree = compile(&format!("data {operator} Exited"), &signature).unwrap();
+            let scope = if operator == "as" {
+                after_is(&signature, "data is Exited")
+            } else {
+                signature.clone()
+            };
+            let mut tree = compile_ok(&format!("data {operator} Exited"), &scope);
             assert_eq!(rederive_type(&tree.root, &signature), Some(tree.ty.clone()));
             let (Expr::Is { target, .. } | Expr::As { target, .. }) = &mut tree.root else {
                 unreachable!();
@@ -5392,7 +6008,7 @@ mod tests {
         .into_value();
         let env = BTreeMap::from([(String::from("data"), EvalValue::from(value))]);
         assert_eq!(eval(&tree, &env).unwrap(), EvalValue::Bool(true));
-        let as_case = compile("data as Exited", &signature).unwrap();
+        let as_case = compile_ok("data as Exited", &after_is(&signature, "data is Exited"));
         assert!(eval(&as_case, &env).is_ok());
     }
 
@@ -5617,9 +6233,129 @@ mod tests {
         })
     }
 
+    // A guarded `as` still validates the carried value at execution. Tests can
+    // give that branch a mismatching binding to check its independent defense.
+    fn after_is(signature: &Signature, predicate: &str) -> Signature {
+        signature.narrowed_by(&compile_ok(predicate, signature).root)
+    }
+
     fn eval_const(text: &str) -> EvalValue {
         let tree = compile_ok(text, &Signature::new());
         eval(&tree, &BTreeMap::new()).unwrap()
+    }
+
+    #[test]
+    fn optional_variant_map_access_keeps_the_dynamic_type_and_absence_is_null() {
+        let signature = Signature::new()
+            .with("m", DataType::text_map(DataType::Variant))
+            .with("k", DataType::Text);
+        let tree = compile_ok("m[?k]", &signature);
+        assert_eq!(tree.ty, DataType::Variant);
+        assert_eq!(
+            rederive_type(&tree.root, &signature),
+            Some(DataType::Variant)
+        );
+        let defaulted = compile_ok("(m[?k] as? string).orValue('missing')", &signature);
+        for (k, result, shown) in [
+            ("id", EvalValue::Text("A".into()), "A"),
+            ("n", EvalValue::Int(7), "missing"),
+            ("absent", EvalValue::Null, "missing"),
+        ] {
+            let bindings = BTreeMap::from([
+                ("k".into(), EvalValue::Text(k.into())),
+                (
+                    "m".into(),
+                    EvalValue::Map(BTreeMap::from([
+                        ("id".into(), EvalValue::Text("A".into())),
+                        ("n".into(), EvalValue::Int(7)),
+                    ])),
+                ),
+            ]);
+            assert_eq!(eval(&tree, &bindings).unwrap(), result);
+            assert_eq!(
+                eval(&defaulted, &bindings).unwrap(),
+                EvalValue::Text(shown.into())
+            );
+        }
+        assert!(
+            DataType::Variant.optional().is_err(),
+            "a source union cannot repeat null"
+        );
+    }
+
+    #[test]
+    fn a_decoded_optional_result_requires_its_structural_union_witness() {
+        let sig = Signature::new()
+            .with("s", DataType::Text)
+            .with("v", DataType::Variant)
+            .with("xs", DataType::array(DataType::INT));
+        for source in ["xs[?1]", "v as? int", "duration(s)"] {
+            let tree = compile_ok(source, &sig);
+            assert_eq!(rederive_type(&tree.root, &sig), Some(tree.ty));
+            let Expr::As {
+                expr: unwrapped, ..
+            } = tree.root
+            else {
+                panic!("{source} lacks its witness")
+            };
+            assert_eq!(rederive_type(&unwrapped, &sig), None, "{source}");
+            assert_eq!(
+                rederive_type(&Expr::List(vec![*unwrapped]), &sig),
+                None,
+                "{source} as an element"
+            );
+        }
+    }
+
+    #[test]
+    fn optional_marks_are_adjacent_and_the_default_is_lazy() {
+        let signature = Signature::new()
+            .with("xs", DataType::array(DataType::INT))
+            .with("i", DataType::INT)
+            .with("v", DataType::Variant);
+        let bindings = BTreeMap::from([
+            ("xs".into(), EvalValue::List(vec![EvalValue::Int(7)])),
+            ("i".into(), EvalValue::Int(0)),
+            ("v".into(), EvalValue::Int(2)),
+        ]);
+        for (source, result) in [
+            ("xs[?i].orValue(1 / i)", EvalValue::Int(7)),
+            (
+                "(v as? int) == null ? [1] : [2]",
+                EvalValue::List(vec![EvalValue::Int(2)]),
+            ),
+            ("true ? [1] : [2]", EvalValue::List(vec![EvalValue::Int(1)])),
+        ] {
+            let tree = compile_ok(source, &signature);
+            assert_eq!(
+                rederive_type(&tree.root, &signature),
+                Some(tree.ty.clone()),
+                "{source}"
+            );
+            assert_eq!(eval(&tree, &bindings).unwrap(), result, "{source}");
+        }
+        for source in ["xs[ ?i]", "v as ? int", "xs.orValue([])", "v.orValue(1)"] {
+            assert!(compile(source, &signature).is_err(), "{source}");
+        }
+        for source in ["xs[?2].orValue(1 / i)", "xs[?1 / i]"] {
+            assert!(
+                eval(&compile_ok(source, &signature), &bindings).is_err(),
+                "{source}"
+            );
+        }
+        // The pinned CEL interpreter does not implement optional values.
+        // Its guarded lookup is an independent oracle on the common subset.
+        for i in [-1, 0, 1, 2] {
+            let oracle = format!("{i} >= 0 && {i} < size([3,4]) ? [3,4][{i}] : -1");
+            let cel = cel_interpreter::Program::compile(&oracle)
+                .unwrap()
+                .execute(&cel_interpreter::Context::default())
+                .unwrap();
+            assert_eq!(
+                eval_const(&format!("[3,4][?{i}].orValue(-1)")),
+                oracle_value(cel)
+            );
+        }
     }
 
     fn oracle_value(value: cel_interpreter::Value) -> EvalValue {
@@ -5909,7 +6645,10 @@ mod tests {
             EvalValue::Bool(true)
         );
 
-        let converted = compile_ok("data as Customer", &signature);
+        let converted = compile_ok(
+            "data as Customer",
+            &after_is(&signature, "data is Customer"),
+        );
         assert_eq!(converted.ty, customer);
         assert_eq!(
             eval(&converted, &bindings).expect("the checked conversion succeeds"),
@@ -5987,7 +6726,7 @@ mod tests {
         let signature = Signature::new()
             .with("data", DataType::Variant)
             .with_type("Money", money.clone());
-        let converted = compile_ok("data as Money", &signature);
+        let converted = compile_ok("data as Money", &after_is(&signature, "data is Money"));
         let (document_decimal, consumed) =
             crate::json::parse_value("5.50").expect("an exact JSON document number");
         assert_eq!(consumed, 4);
@@ -6075,7 +6814,8 @@ mod tests {
             let signature = Signature::new()
                 .with("data", ty)
                 .with_type("Price", price.clone());
-            let converted = compile_ok("data as Price", &signature);
+            let guarded = after_is(&signature, "data is Price");
+            let converted = compile_ok("data as Price", &guarded);
             let predicate = compile_ok("data is Price", &signature);
             let values = BTreeMap::from([(String::from("data"), seven)]);
             assert_eq!(
@@ -6096,7 +6836,7 @@ mod tests {
                 assert!(
                     compile(
                         &format!("(data as Price) {operator} (data as Price)"),
-                        &signature,
+                        &guarded,
                     )
                     .is_err()
                 );
@@ -6111,7 +6851,10 @@ mod tests {
         let structural_signature = Signature::new()
             .with("data", DataType::Variant)
             .with_type("Payload", structural.clone());
-        let structural_tree = compile_ok("data as Payload", &structural_signature);
+        let structural_tree = compile_ok(
+            "data as Payload",
+            &after_is(&structural_signature, "data is Payload"),
+        );
         let structural_value = eval(
             &structural_tree,
             &BTreeMap::from([(String::from("data"), EvalValue::Text(String::from("hello")))]),
@@ -6193,7 +6936,10 @@ mod tests {
             EvalValue::Bool(false)
         );
 
-        let exited = compile_ok("data as Exited", &exit_signature);
+        let exited = compile_ok(
+            "data as Exited",
+            &after_is(&exit_signature, "data is Exited"),
+        );
         let failed_value = EvalValue::TaggedUnion {
             case: String::from("Failed"),
             payload: alloc::vec![(
@@ -6232,7 +6978,7 @@ mod tests {
             .with("data", DataType::Variant)
             .with_discriminated_type("Event", event, discriminator)
             .expect("the mapping only names declared cases");
-        let tree = compile_ok("data as Event", &signature);
+        let tree = compile_ok("data as Event", &after_is(&signature, "data is Event"));
         let result = eval(
             &tree,
             &BTreeMap::from([(
@@ -6270,6 +7016,20 @@ mod tests {
             .expect("an unknown external discriminant is an ordinary failed predicate"),
             EvalValue::Bool(false)
         );
+
+        // A missing discriminator configuration is a fault of `is`, not
+        // an ordinary non-match that the optional assertion could hide.
+        let plain = Signature::new()
+            .with("data", DataType::Variant)
+            .with_type("Event", tree.ty.clone());
+        let untagged = BTreeMap::from([("data".into(), EvalValue::Struct(vec![]))]);
+        for op in ["is", "as?"] {
+            let read = compile_ok(&format!("data {op} Event"), &plain);
+            assert!(matches!(
+                eval(&read, &untagged).unwrap_err().kind,
+                ErrorKind::Narrowing(NarrowingFailure::DiscriminatorRequired)
+            ));
+        }
 
         let invalid = Discriminator::new(
             "kind",
@@ -6358,7 +7118,8 @@ mod tests {
                 compile("has(data.usage)", &Signature::new().with("data", ty)).unwrap_err();
             assert!(errors[0].message.contains("resolved object"), "{errors:?}");
         }
-        let guarded = compile_ok("has(data.usage) && data.usage is int", &signature);
+        assert!(compile("has(data.usage) && data.usage is int", &signature).is_err());
+        let guarded = compile_ok("has(data.usage) && data.?usage is int", &signature);
         for value in [EvalValue::Null, EvalValue::Text(String::from("not tokens"))] {
             let data = EvalValue::Map(BTreeMap::from([(String::from("usage"), value)]));
             assert_eq!(
@@ -6382,7 +7143,17 @@ mod tests {
             "data",
             DataType::text_map(DataType::text_map(DataType::Variant)),
         );
-        let tree = compile_ok("has(data.usage.tokens)", &signature);
+        assert!(compile("has(data.usage.tokens)", &signature).is_err());
+        let tree = Tree {
+            root: Expr::Call {
+                function: Function::Has,
+                args: vec![
+                    Expr::Path(vec!["data".into(), "usage".into()]),
+                    Expr::Literal(Value::Text("tokens".into())),
+                ],
+            },
+            ty: DataType::Bool,
+        };
         let bindings = BTreeMap::from([(String::from("data"), EvalValue::Map(BTreeMap::new()))]);
         assert!(
             eval(&tree, &bindings).is_err(),
@@ -6503,13 +7274,22 @@ mod tests {
 
     #[test]
     fn duration_components_never_round_or_saturate_at_execution() {
-        let dynamic = compile("duration(x)", &Signature::new().with("x", DataType::Text)).unwrap();
+        let dynamic = compile(
+            "duration(x) == null",
+            &Signature::new().with("x", DataType::Text),
+        )
+        .unwrap();
         for text in ["0.1ns", "0.0000001ms", "1s0.5ns0.5ns", ".000000000001m"] {
             let input = BTreeMap::from([("x".into(), EvalValue::Text(text.into()))]);
-            let error = eval(&dynamic, &input).unwrap_err();
+            assert_eq!(
+                eval(&dynamic, &input).unwrap(),
+                EvalValue::Bool(true),
+                "{text}"
+            );
+            let errors = compile(&format!(r#"duration("{text}")"#), &Signature::new()).unwrap_err();
             assert!(
-                error.message.contains("whole nanoseconds"),
-                "{text}: {error}"
+                errors[0].message.contains("whole nanoseconds"),
+                "{text}: {errors:?}"
             );
         }
         for text in [
@@ -6519,7 +7299,11 @@ mod tests {
             ".s",
         ] {
             let input = BTreeMap::from([("x".into(), EvalValue::Text(text.into()))]);
-            assert!(eval(&dynamic, &input).is_err(), "{text}");
+            assert_eq!(
+                eval(&dynamic, &input).unwrap(),
+                EvalValue::Bool(true),
+                "{text}"
+            );
         }
     }
 
@@ -6545,13 +7329,13 @@ mod tests {
             eval_const("duration(\"1h\") + duration(\"30m\")"),
             EvalValue::Duration(5_400_000_000_000)
         );
-        let tree = compile_ok("duration(\"2d\")", &Signature::new());
-        assert!(eval(&tree, &BTreeMap::new()).is_err(), "`d` is not a unit");
-        let minutes = compile_ok("duration(\"5min\")", &Signature::new());
-        assert!(
-            eval(&minutes, &BTreeMap::new()).is_err(),
-            "`min` is not a unit"
-        );
+        for source in ["duration(\"2d\")", "duration(\"5min\")"] {
+            let diagnostics = compile(source, &Signature::new()).unwrap_err();
+            assert!(
+                diagnostics[0].message.contains("valid duration"),
+                "{diagnostics:?}"
+            );
+        }
     }
 
     #[test]
@@ -6606,17 +7390,21 @@ mod tests {
             eval_const("timestamp(\"2026-01-05T01:00:00Z\") - timestamp(\"2026-01-05T00:00:00Z\")"),
             EvalValue::Duration(3_600_000_000_000)
         );
-        let offset = compile_ok(
+        let offset = compile(
             "timestamp(\"2026-01-05T00:00:00+01:00\")",
             &Signature::new(),
+        )
+        .unwrap_err();
+        assert!(
+            offset[0].message.contains("valid UTC timestamp"),
+            "{offset:?}"
         );
-        assert!(eval(&offset, &BTreeMap::new()).is_err(), "UTC only");
     }
 
     #[test]
     fn the_guard_rails_refuse_explicitly() {
         let cases: &[(&str, &str)] = &[
-            ("data.?text", "outside this build's subset"),
+            ("data.?text", "needs a nullable struct"),
             ("items.map(i, i * 2)", "outside this build's subset"),
             ("has(data)", "dotted member selector"),
             ("1 in [1]", "outside this build's subset"),
@@ -6717,8 +7505,11 @@ mod tests {
             "26-01-01T00:00:00Z",
             "2026-01-01T00:00:00",
         ] {
-            let tree = compile_ok(&format!("timestamp(\"{bad}\")"), &Signature::new());
-            assert!(eval(&tree, &BTreeMap::new()).is_err(), "{bad} must refuse");
+            let errors = compile(&format!("timestamp(\"{bad}\")"), &Signature::new()).unwrap_err();
+            assert!(
+                errors[0].message.contains("valid UTC timestamp"),
+                "{bad}: {errors:?}"
+            );
         }
     }
 
@@ -6729,8 +7520,11 @@ mod tests {
             "2026-04-31T00:00:00Z",
             "2025-02-29T00:00:00Z",
         ] {
-            let tree = compile_ok(&format!("timestamp(\"{bad}\")"), &Signature::new());
-            assert!(eval(&tree, &BTreeMap::new()).is_err(), "{bad} must refuse");
+            let errors = compile(&format!("timestamp(\"{bad}\")"), &Signature::new()).unwrap_err();
+            assert!(
+                errors[0].message.contains("valid UTC timestamp"),
+                "{bad}: {errors:?}"
+            );
         }
         assert_eq!(
             eval_const("timestamp(\"2024-02-29T00:00:00Z\")"),

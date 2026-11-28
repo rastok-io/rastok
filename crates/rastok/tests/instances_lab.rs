@@ -550,7 +550,7 @@ fn only_a_key_and_a_bound_exempt_an_unpaired_call_join() {
             source
         } else {
             source.replace(
-                "    instance = { key = meta.sys.parent_id as string }\n",
+                "    instance = { key = (meta.sys.parent_id as? string).orValue(meta.sys.id) }\n",
                 "",
             )
         };

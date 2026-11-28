@@ -14,9 +14,8 @@ A port carries an envelope: `data` holds its payload; `meta` holds provenance
 and application metadata. The payload has one resolved logical type,
 inferred before execution if the port declaration omits it.
 
-A type describes allowed values. `type Name = ...` names that description,
-not a value. `output out: Webhook` constrains a port's payload to the named
-type. The [type reference](../reference/types.md) lists the available forms.
+`type Name = ...` names a set of allowed values. `output out: Webhook`
+requires one of those values. See the [type reference](../reference/types.md).
 
 The webhook example names the shape it needs. This declaration is from
 `examples/webhook-to-partner.rkg`, lines 3–7:
@@ -29,11 +28,8 @@ type Webhook = struct {
 }
 ```
 
-A `struct` names fields and their types. This one requires string for the
-event identifier and email, and an integer for the amount. `int` is a
-signed 32-bit type, not a machine-dependent integer. The annotation on
-`email` adds personal-data policy metadata; it does not change `string` into
-a second payload type. Running for real returns to that policy later.
+A `Webhook` requires two strings and a signed 32-bit integer. The
+annotation on `email` adds personal-data policy without changing its type.
 
 An integer literal takes the integer type declared for it if it fits:
 `val attempts: uint = 7` means exactly the same as `7u` in that position.
@@ -79,16 +75,13 @@ branch, member access such as `data.amount` is checked with the narrower
 shape. `as` requests a conversion that succeeds only for a compatible value.
 The final `_` branch makes the alternative visible.
 
-The two rejections here are expected application outcomes. They become
-ordinary emissions on `failed`, with a typed `Rejected` payload. A decoded
-object with a negative amount is not the same problem as malformed JSON
-that the boundary could not decode. The next chapter follows that distinction
-through the Connector.
+These rejections emit `Rejected` on `failed`. A negative amount is a
+business outcome; malformed JSON is a Connector outcome.
 
-Optional state needs the same test. With `type Open = struct { title: string }`
-and `var dossier: Open? = null`, an unchecked `dossier.title` is refused.
-A match can use `dossier is Open => out = dossier.title` and the absence
-branch `_ => out = "No dossier is open"`.
+When `dossier: Open?` may be absent, use `dossier.?title.orValue("No dossier is open")`.
+A missing array element or map key gives null: `names[?i]`, `counts.?pending`.
+If the payload might not fit a type, `data as? Webhook` returns the value
+or null. A plain cast needs a proof, as in the successful branch above.
 
 A string can be tested directly: `subject.startsWith("RE:")` checks a
 prefix, `subject.contains("urgent")` a substring, and
@@ -128,12 +121,10 @@ not read a file, contact a server or obtain randomness. Guards such as
 Echo's `on in where data != ""` decide whether a handler runs; `match`
 selects an explicit branch inside the transition.
 
-Bounded evaluation is not a guarantee that every value succeeds. An invalid
-cast can produce a typed `NarrowingFailure`; such an evaluation fault does
-not invent an `err` envelope or commit a partial transaction. Test expected
-alternatives with `is` and emit the domain result you intend. The Lab runs
-these same expressions rather than mocking the Operators. Committed
-transactions preserve their state changes and ordered emissions in the journal.
+Malformed dynamic text passed to `duration`, `timestamp`, `decimal` or
+`media_type` yields null; a malformed constant is refused at check.
+Division by zero still faults without committing a partial transaction
+or inventing an `err` output. The Lab runs the same expressions.
 
 The authorities are `docs/spec/types.md`, `docs/spec/expressions.md` and
 `docs/spec/stdlib.md`. This chapter covers the executable examples, not

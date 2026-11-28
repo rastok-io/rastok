@@ -24,6 +24,35 @@ origin proof. `meta.ext` keeps its Contract-specific vocabulary and rules.
 Rejected: making a proven read optional, and letting a known missing field
 fault a reaction when the compiler can name the route that omitted it.
 
+## D-2026-11-28-3: Represent a missing selection or conversion as a value
+
+An array index, map key, nullable field or narrowing cannot silently fail in
+a reaction. Its plain form needs a proof: the static types already fit, the
+operation succeeds on plan constants, or a positive `is` fact covers this
+same path. In an invocation setting, `data as T` is also proven by types
+when the resolved payload type on every incoming producer route fits `T`.
+An unconnected input or one dynamic producer is not evidence. No reasoning
+about `size` or `has` establishes a proof.
+
+Use `base[?key]`, `base.?field` or `value as? T` when the result can be
+absent. Each step that can lose a value is marked. The result is the ordinary
+nullable type, flattened, not a separate optional container. A lookup of a
+`variant` stays `variant`, which already includes null. Its typed default
+requires a narrowing such as `(m[?k] as? string).orValue("missing")`.
+For a nullable type, `.orValue(default)` evaluates the default only on absence. A failed type or
+case test gives null; an ambiguous conversion or malformed discriminator
+remains a fault. Overflow and division by zero are not absence.
+
+Constructing a timestamp, duration, decimal or media type from a dynamic
+string likewise returns an optional. A good constant proves the result
+present and keeps its old type; a malformed constant is a check error,
+including in a reaction. No new constructor spelling is needed.
+
+The marks and lazy default follow CEL; the ordinary nullable type, a mark
+at each nullable step, `as?` and the proof required for plain access are
+Rastok rules. Rejected: an implicit default, a failing unwrap, `??`, and
+turning an existing plain index into an optional without telling its author.
+
 ## D-2026-11-28-2: An integer literal takes the integer type it is written for
 
 An integer literal, sign included, enters any integer type whose range holds

@@ -1139,6 +1139,9 @@ fn expression_requirement(expr: &expr::Expr, expected: &DataType) -> Option<Type
                 expr::Function::Size
                 | expr::Function::Has
                 | expr::Function::String
+                | expr::Function::OptionalMember
+                | expr::Function::OptionalIndex
+                | expr::Function::OrValue
                 | expr::Function::Member => None,
             }?;
             args.first()
@@ -1200,7 +1203,7 @@ fn expression_requirement(expr: &expr::Expr, expected: &DataType) -> Option<Type
         }
         // Narrowing inspects the input but does not infer that every value on
         // the source port inhabits the tested target.
-        expr::Expr::Is { .. } | expr::Expr::As { .. } => None,
+        expr::Expr::Is { .. } | expr::Expr::As { .. } | expr::Expr::TryAs { .. } => None,
     }
 }
 
@@ -1279,6 +1282,26 @@ pub(super) fn resolved_expression_type(expr: &expr::Expr, input: &DataType) -> O
             _ => None,
         },
         expr::Expr::Call { function, args } => Some(match function {
+            expr::Function::OptionalIndex
+            | expr::Function::OptionalMember
+            | expr::Function::OrValue => {
+                let [base, key] = args.as_slice() else {
+                    return None;
+                };
+                let base = resolved_expression_type(base, input)?;
+                if base == DataType::Variant && !matches!(function, expr::Function::OrValue) {
+                    // Dispatch may have proved a map of variant. The full
+                    // expression check verifies that proof in its actual arm.
+                    return Some(DataType::Variant);
+                }
+                expr::optional_call_type(
+                    function,
+                    &base,
+                    &resolved_expression_type(key, input)?,
+                    key,
+                )
+                .ok()?
+            }
             expr::Function::Member => {
                 let [receiver, expr::Expr::Literal(Value::Text(name))] = args.as_slice() else {
                     return None;
@@ -1336,6 +1359,7 @@ pub(super) fn resolved_expression_type(expr: &expr::Expr, input: &DataType) -> O
         expr::Expr::Tagged { union, .. } => Some(DataType::TaggedUnion((**union).clone())),
         expr::Expr::Is { .. } => Some(DataType::Bool),
         expr::Expr::As { target, .. } => Some(narrow_target_type(target)),
+        expr::Expr::TryAs { target, .. } => expr::nullable_result(narrow_target_type(target)).ok(),
     }
 }
 
@@ -1363,6 +1387,20 @@ fn intrinsic_expression_type(expr: &expr::Expr) -> Option<DataType> {
             }
         },
         expr::Expr::Call { function, args } => Some(match function {
+            expr::Function::OptionalIndex
+            | expr::Function::OptionalMember
+            | expr::Function::OrValue => {
+                let [base, key] = args.as_slice() else {
+                    return None;
+                };
+                expr::optional_call_type(
+                    function,
+                    &intrinsic_expression_type(base)?,
+                    &intrinsic_expression_type(key)?,
+                    key,
+                )
+                .ok()?
+            }
             expr::Function::Member => {
                 let [receiver, expr::Expr::Literal(Value::Text(name))] = args.as_slice() else {
                     return None;
@@ -1420,6 +1458,7 @@ fn intrinsic_expression_type(expr: &expr::Expr) -> Option<DataType> {
         expr::Expr::Tagged { union, .. } => Some(DataType::TaggedUnion((**union).clone())),
         expr::Expr::Is { .. } => Some(DataType::Bool),
         expr::Expr::As { target, .. } => Some(narrow_target_type(target)),
+        expr::Expr::TryAs { target, .. } => expr::nullable_result(narrow_target_type(target)).ok(),
         expr::Expr::Path(_) | expr::Expr::Ternary { .. } | expr::Expr::Index { .. } => None,
     }
 }
@@ -1540,7 +1579,8 @@ pub(crate) fn expression_reads_root(expr: &expr::Expr, expected: &str) -> bool {
             expr::Expr::Path(_) | expr::Expr::Literal(_) | expr::Expr::Asset(_) => {}
             expr::Expr::Unary { expr, .. }
             | expr::Expr::Is { expr, .. }
-            | expr::Expr::As { expr, .. } => stack.push(expr),
+            | expr::Expr::As { expr, .. }
+            | expr::Expr::TryAs { expr, .. } => stack.push(expr),
             expr::Expr::Binary { left, right, .. } => {
                 stack.push(left);
                 stack.push(right);

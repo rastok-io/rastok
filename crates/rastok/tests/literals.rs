@@ -110,13 +110,13 @@ lab widths {
 }
 
 #[test]
-fn duration_precision_is_checked_for_constants_and_faults_only_for_bad_input() {
+fn duration_precision_refuses_constants_and_returns_absence_for_bad_input() {
     let catalog = ContractCatalog::try_m0().unwrap();
     let source = r#"
 val spelling = "0.1ns"
 graph app : App {
-  input in: string; output out: duration
-  operator read { input in: string; output out: duration
+  input in: string; output out: duration?
+  operator read { input in: string; output out: duration?
     on in { out = duration(data) } }
   in -> read -> out
 }
@@ -125,7 +125,10 @@ lab durations {
     app.in = "1m4.1s"
     expect app.out == duration("64100ms")
   }
-  scenario too_precise { app.in = "0.1ns" }
+  scenario too_precise {
+    app.in = "0.1ns"
+    expect app.out == null
+  }
 }
 "#;
     for invalid in [
@@ -158,15 +161,7 @@ lab durations {
     );
     assert_eq!(runs.len(), 2);
     assert!(runs[0].report.passed(), "{:?}", runs[0].report);
-    assert!(
-        runs[1]
-            .report
-            .failures
-            .iter()
-            .any(|f| f.contains("whole nanoseconds")),
-        "{:?}",
-        runs[1].report
-    );
+    assert!(runs[1].report.passed(), "{:?}", runs[1].report);
     // The duration checker must use the same float-width witness as the
     // evaluator. Rendering the widened carrier would invent subnanoseconds.
     let from_single = source
@@ -175,7 +170,11 @@ lab durations {
             "val part: float = 4.099999904632568359375 as float\ngraph app",
         )
         .replace("duration(data)", r#"duration(string(part) + "ms")"#)
-        .replace("64100ms", "4100us");
+        .replace("64100ms", "4100us")
+        .replace(
+            "expect app.out == null",
+            "expect app.out == duration(\"4100us\")",
+        );
     let compiled = compile(&[&from_single], &catalog).unwrap();
     let runs = rastok::lab::run_program(
         &compiled.plan,
@@ -184,7 +183,8 @@ lab durations {
         &compiled.labs[0],
         None,
     );
-    assert!(runs[0].report.passed(), "{:?}", runs[0].report);
+    assert_eq!(runs.len(), 2);
+    assert!(runs.iter().all(|run| run.report.passed()), "{runs:?}");
 }
 
 #[test]
@@ -193,7 +193,7 @@ fn a_declared_decimal_reads_back_at_its_declared_type() {
 graph app : App {
   input in: Price; output rendered: string; output same: bool
   operator render { input in: Price; output rendered: string; output same: bool
-    on in { rendered = string(data); same = (decimal(string(data)) as Price) == data } }
+    on in { rendered = string(data); same = (decimal(string(data)) as? Price) == data } }
   in -> render; render.rendered -> rendered; render.same -> same
 }
 lab prices { scenario zero_scale {
@@ -736,11 +736,15 @@ lab test {
 #[test]
 fn empty_collections_keep_nested_and_non_text_key_types() {
     for (ty, value, predicate) in [
-        ("array<array<string>>", "[[]]", "size(data[0]) == 0"),
+        (
+            "array<array<string>>",
+            "[[]]",
+            "data[?0] != null && size(data[?0].orValue([\"absent\"])) == 0",
+        ),
         (
             "map<string, array<string>>",
             r#"{"first": []}"#,
-            r#"size(data["first"]) == 0"#,
+            r#"data[?"first"] != null && size(data[?"first"].orValue(["absent"])) == 0"#,
         ),
         ("array<string>?", "[]", "data is Texts && size(data) == 0"),
         (

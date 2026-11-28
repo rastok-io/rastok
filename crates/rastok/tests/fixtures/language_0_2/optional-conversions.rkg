@@ -1,0 +1,29 @@
+type Ask = struct { at: string, wait: string, price: string }
+type Read = struct { day: string, wait: string, cents: int }
+graph app : App {
+  input in: Ask
+  output out: Read
+  operator o {
+    input in: Ask
+    output out: Read
+    on in {
+      val at = timestamp(data.at)
+      out = {
+        day = at is timestamp ? (at < now() ? "past" : "future") : "unreadable"
+        wait = string(duration(data.wait).orValue(duration("0s")))
+        cents = (decimal(data.price) as? int).orValue(0)
+      }
+    }
+  }
+  in -> o -> out
+}
+lab L {
+  scenario readable_texts_convert {
+    app.in = { at = "1969-07-20T20:17:40Z"; wait = "90s"; price = "12" }
+    expect app.out == { day = "past"; wait = "90s"; cents = 12 }
+  }
+  scenario unreadable_texts_have_a_value_too {
+    app.in = { at = "demain"; wait = "5 minutes"; price = "abc" }
+    expect app.out == { day = "unreadable"; wait = "0s"; cents = 0 }
+  }
+}

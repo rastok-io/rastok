@@ -436,7 +436,8 @@ expr       := [1, tagged_value]                   — literal
             | [6, expr, expr]                     — index
             | [7, fn (uint), [expr*]]             — call    (1 duration · 2 timestamp · 3 size · 4 decimal ·
                                                   //   5 asset · 6 media_type · 7 has · 8 string · 9 computed member ·
-                                                  //   10 contains · 11 startsWith · 12 endsWith;
+                                                  //   10 contains · 11 startsWith · 12 endsWith ·
+                                                  //   13 optional member · 14 optional index · 15 lazy orValue;
                                                   //   member takes a receiver and a literal field name; asset is a decoder-recognized pre-binding
                                                   //   form that validation refuses)
             | [8, [expr*]]                        — list literal
@@ -448,6 +449,7 @@ expr       := [1, tagged_value]                   — literal
             | [12, type, case (text), [[field, expr]*]] — tagged constructor
             | [13, expr, narrow_target]           — is
             | [14, expr, narrow_target]           — as
+            | [15, expr, narrow_target]           — as?
 narrow_target := [1, type]                        — resolved type
                | [1, type, discriminator]         — external discriminator
                | [2, case (text), struct_type]    — tagged case
@@ -459,6 +461,13 @@ For `string` (function 8), an outer `as float` marks a binary32 operand:
 the reader checks that the enclosed expression already has type `float`.
 The renderer rounds its result to binary32. An assertion written by the
 author stays inside that marker and is evaluated normally.
+
+A nullable lookup, conversion or default whose result has a structural
+union type carries an outer `as` (14) with that exact result type. It
+materializes the selected branch, including null. The reader re-derives
+the operand type and rejects a missing or different witness, also inside
+a collection. A variant map value needs no such witness: presence and
+absence are already values of `variant`. These forms use package format 2.
 
 Every sequence that is semantically unordered is constructor-canonical before
 encoding: struct fields, enum symbols, tagged cases and resolved-port rows are
