@@ -1122,6 +1122,16 @@ fn expression_requirement(expr: &expr::Expr, expected: &DataType) -> Option<Type
         expr::Expr::Call { function, args } => {
             let argument = match function {
                 expr::Function::Asset => Some(DataType::Text),
+                expr::Function::Contains
+                | expr::Function::StartsWith
+                | expr::Function::EndsWith => {
+                    return args.iter().fold(None, |merged, argument| {
+                        merge_optional_requirements(
+                            merged,
+                            expression_requirement(argument, &DataType::Text),
+                        )
+                    });
+                }
                 expr::Function::Duration
                 | expr::Function::Timestamp
                 | expr::Function::Decimal
@@ -1281,7 +1291,10 @@ pub(super) fn resolved_expression_type(expr: &expr::Expr, input: &DataType) -> O
             expr::Function::Size => DataType::INT,
             expr::Function::Decimal => DataType::Number,
             expr::Function::MediaType => DataType::MediaType,
-            expr::Function::Has => DataType::Bool,
+            expr::Function::Has
+            | expr::Function::Contains
+            | expr::Function::StartsWith
+            | expr::Function::EndsWith => DataType::Bool,
             expr::Function::String => DataType::Text,
         }),
         expr::Expr::List(items) => {
@@ -1362,7 +1375,10 @@ fn intrinsic_expression_type(expr: &expr::Expr) -> Option<DataType> {
             expr::Function::Size => DataType::INT,
             expr::Function::Decimal => DataType::Number,
             expr::Function::MediaType => DataType::MediaType,
-            expr::Function::Has => DataType::Bool,
+            expr::Function::Has
+            | expr::Function::Contains
+            | expr::Function::StartsWith
+            | expr::Function::EndsWith => DataType::Bool,
             expr::Function::String => DataType::Text,
         }),
         expr::Expr::List(items) => {

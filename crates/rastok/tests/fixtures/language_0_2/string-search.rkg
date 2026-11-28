@@ -1,0 +1,27 @@
+type Read = struct { urgent: bool, reply: bool, csv: bool }
+graph app : App {
+  input in: string
+  output out: Read
+  operator o {
+    input in: string
+    output out: Read
+    on in {
+      out = {
+        urgent = data.contains("urgent")
+        reply = data.startsWith("RE:")
+        csv = data.endsWith(".csv")
+      }
+    }
+  }
+  in -> o -> out
+}
+lab L {
+  scenario a_subject_line {
+    app.in = "RE: urgent export.csv"
+    expect app.out == { urgent = true; reply = true; csv = true }
+  }
+  scenario a_code {
+    app.in = "FR-2026"
+    expect app.out == { urgent = false; reply = false; csv = false }
+  }
+}

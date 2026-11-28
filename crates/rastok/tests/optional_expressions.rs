@@ -39,6 +39,7 @@ graph app : App {
   }
   in -> read -> out
 }
+
 lab L {
   scenario selected_case {
     app.in = Box { side = 9 }
@@ -50,4 +51,9 @@ lab L {
 "#,
         1,
     );
+}
+
+#[test]
+fn string_member_functions_compare_strings_in_a_decoded_package() {
+    assert_roundtrip_scenarios(include_str!("fixtures/language_0_2/string-search.rkg"), 2);
 }

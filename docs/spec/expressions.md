@@ -33,6 +33,8 @@ An expression:
 The admitted CEL-compatible core includes literals, paths,
 member/index access, arithmetic, comparisons, short-circuit logic,
 ternary expressions, lists, maps and the existing bounded functions.
+Strings have three boolean member functions: `contains`, `startsWith` and
+`endsWith`. The receiver and the argument must both be strings.
 Member selection does not require a binding. A computed receiver is
 evaluated once; selecting its declared field gives the same value and type
 as naming the receiver in a local `val` and selecting the field there.
@@ -91,6 +93,7 @@ the oracle detects accidental drift only in this named common subset.
 
 | Surface | Relationship to CEL | Rastok authority |
 |---|---|---|
+| string substring, prefix and suffix tests | same spelling and Unicode scalar comparisons | D-2026-11-28-1 |
 | literals/operators/ternary/list/map/`size` in the harness | differentially equal | pinned oracle test plus Rastok tests |
 | `//` comments and ordinary string escapes | compatible subset, with Rastok's line boundary made explicit | lexer and recovery tests |
 | `/* ... */` comments | Rastok extension | shared `trivia` recognizer |

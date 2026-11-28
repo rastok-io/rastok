@@ -1816,6 +1816,7 @@ expr_continuation ::= expr                                             // the re
 
 expr              ::= /* a Rastok expression (homegrown parser+checker+eval).
                        CEL-compatible subset : literals, member/index access, operators, ternary,
+                       string member functions (contains, startsWith, endsWith),
                        exists/all/map/filter/has/size macros,
                        duration()/timestamp()/media_type()/string(),
                        optional_types (`.?` / `.orValue()`), declared join aggregates.
