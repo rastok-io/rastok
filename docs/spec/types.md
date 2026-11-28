@@ -120,8 +120,10 @@ repeat that tree merely because its payload is materialized.
 
 Where a declaration, field, collection element, port, Lab step or Connector
 setting expects an integer, an integer literal takes that type if its signed
-value fits. Otherwise `E-PORT-TYPE` gives the literal and both bounds.
-A computed integer does not gain an implicit conversion.
+value fits. The `u` suffix does not override this context: `7u` in an
+`int` position is the signed value 7. Otherwise `E-PORT-TYPE` gives the
+literal and both bounds. A computed integer does not gain an implicit
+conversion: a `uint` destination does not retype `c ? 1 : 2`.
 
 An optional default and the opposite operand of an integer comparison or
 arm of a conditional also supply an expected integer type. With a `uint`
