@@ -35,6 +35,10 @@ signed 32-bit type, not a machine-dependent integer. The annotation on
 `email` adds personal-data policy metadata; it does not change `string` into
 a second payload type. Running for real returns to that policy later.
 
+An integer literal takes the integer type declared for it if it fits:
+`val attempts: uint = 7` means exactly the same as `7u` in that position.
+A computed value keeps its own type.
+
 Named type declarations are structural aliases: their checked shape matters,
 not their name. Tagged-union case names remain part of the value. For
 `enum { Pending, Cancelled }`, write `out = Cancelled` where that enum is

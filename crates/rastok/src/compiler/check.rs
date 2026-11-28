@@ -699,8 +699,9 @@ impl Checker<'_, '_> {
         expr: &ExprSource,
         signature: &expr::Signature,
         expected: Option<&DataType>,
+        port: &str,
     ) -> Option<(expr::Tree, Option<String>)> {
-        self.expr_with_asset_policy(expr, signature, true, expected)
+        self.expr_with_asset_policy(expr, signature, true, expected.map(|ty| (ty, port)))
             .and_then(|(tree, content_type)| {
                 self.inline_unit_constants(tree, signature, expr.span)
                     .map(|tree| (tree, content_type))
@@ -725,7 +726,7 @@ impl Checker<'_, '_> {
         source: &ExprSource,
         signature: &expr::Signature,
         allow_root_content_type: bool,
-        expected: Option<&DataType>,
+        expected: Option<(&DataType, &str)>,
     ) -> Option<(expr::Tree, Option<String>)> {
         let signature = self.unit_signature(signature);
         let signature = self
@@ -736,7 +737,7 @@ impl Checker<'_, '_> {
                 signature.with_type(name.clone(), ty.clone())
             });
         let compiled = match expected {
-            Some(expected) => expr::compile_with_expected_type(&source.text, &signature, expected),
+            Some((ty, _)) => expr::compile_with_expected_type(&source.text, &signature, ty),
             None => expr::compile(&source.text, &signature),
         };
         match compiled {
@@ -764,6 +765,7 @@ impl Checker<'_, '_> {
                             E_EXPR
                         }
                         expr::DiagnosticKind::DuplicateMapKey => E_DUP_KEY,
+                        expr::DiagnosticKind::IntegerRange(_) => E_PORT_TYPE,
                         expr::DiagnosticKind::AssetCall => E_ASSET,
                         // The depth gate: the same named refusal the
                         // plan validator maps at the plan phase, first
@@ -784,6 +786,10 @@ impl Checker<'_, '_> {
                             adapted.with_field("depth", depth.to_string())
                         }
                         expr::DiagnosticKind::AssetCall => adapted.with_field("path", ""),
+                        expr::DiagnosticKind::IntegerRange(ty) => adapted
+                            .with_field("port", expected.map_or("value", |(_, port)| port))
+                            .with_field("expected", DataType::Integer(ty).to_string())
+                            .with_field("found", &source.text[diagnostic.range]),
                         _ => adapted.with_field("detail", diagnostic.message),
                     });
                 }
@@ -6556,7 +6562,7 @@ impl Checker<'_, '_> {
     ) -> Option<expr::Tree> {
         let tree = match value {
             SynValue::Expr(source) => self
-                .expr_with_asset_policy(source, signature, false, expected)
+                .expr_with_asset_policy(source, signature, false, expected.map(|ty| (ty, place)))
                 .and_then(|(tree, _)| self.inline_unit_constants(tree, signature, source.span))?,
             SynValue::Tagged { case, body } => {
                 return self.tagged_value_tree(case, body, signature, expected, span, place);
@@ -7353,7 +7359,8 @@ impl Checker<'_, '_> {
                 .typed_value_tree(value, signature, expected, at, port_name)
                 .map(EmitValue::Data),
             SynValue::Expr(expr) => {
-                let (tree, content_type) = self.payload_expr(expr, signature, expected)?;
+                let (tree, content_type) =
+                    self.payload_expr(expr, signature, expected, port_name)?;
                 let tree = match expected {
                     Some(expected) => {
                         self.contextualize_tree(tree, expected, expr.span, port_name)?
@@ -7627,7 +7634,7 @@ impl Checker<'_, '_> {
                         SynValue::Expr(expr) => {
                             let whole_data = matches!(&target, crate::envelope::WriteTarget::Data(path) if path.is_empty());
                             let compiled = if whole_data {
-                                self.payload_expr(expr, signature, None)
+                                self.payload_expr(expr, signature, data_type, "data")
                             } else {
                                 self.expr(expr, signature).map(|tree| (tree, None))
                             };

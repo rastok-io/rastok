@@ -5,6 +5,19 @@
 > evidence. Companion to [`errata.md`](errata.md) (defects found);
 > git history carries the full context of each entry.
 
+## D-2026-11-28-2: An integer literal takes the integer type it is written for
+
+An integer literal, sign included, enters any integer type whose range holds
+its value. This applies to declared bindings and state, fields, list elements,
+map values, ports, Lab injections and expectations, and Connector settings.
+Writing `7` for a `uint` produces exactly the same plan as writing `7u`.
+A literal outside the range refuses at check with `E-PORT-TYPE`, naming the
+literal and both bounds.
+
+Only a literal adapts. A computed value keeps its type; a conversion stays
+explicit. Rejected: requiring a suffix where the destination determines the
+type, converting computed values implicitly, or giving this refusal a new code.
+
 ## D-2026-11-28-1: Test a string for a substring, prefix or suffix
 
 `s.contains(t)`, `s.startsWith(t)` and `s.endsWith(t)` take two strings and

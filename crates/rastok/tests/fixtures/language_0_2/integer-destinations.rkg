@@ -1,0 +1,36 @@
+type Reading = struct { sensor: string, count: uint }
+graph app : App {
+  input in: Reading
+  output out: Reading
+  output total: uint
+  output steps: array<uint>
+  output limits: map<string, uint>
+  operator o {
+    input in: Reading
+    output out: Reading
+    output total: uint
+    output steps: array<uint>
+    output limits: map<string, uint>
+    val start: uint = 7
+    on in {
+      out = { sensor = data.sensor; count = 3 }
+      total = start
+      steps = [1, 2]
+      limits = { "pump": 120 }
+    }
+  }
+  in -> o
+  o.out -> out
+  o.total -> total
+  o.steps -> steps
+  o.limits -> limits
+}
+lab L {
+  scenario every_position_takes_an_integer_literal {
+    app.in = { sensor = "pump"; count = 7 }
+    expect app.out == { sensor = "pump"; count = 3 }
+    expect app.total == 7
+    expect app.steps == [1, 2]
+    expect app.limits == { "pump": 120 }
+  }
+}
