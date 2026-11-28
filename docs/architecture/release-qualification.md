@@ -307,10 +307,11 @@ limit on either fixed workload does not merge.
 | 2, authored keyed lifetimes and birth-state checks | 920,056 (0) | 83,332 (0) | 989,632 (0) | 68,044 (0) |
 | 3, owner key reads, scalar text, exact durations and UTC responses | 916,412 (-3,644) | 83,332 (0) | 985,876 (-3,756) | 68,044 (0) |
 | 4, computed projections, proven reads, optional operations and string tests | 926,368 (+9,956) | 83,332 (0) | 995,864 (+9,988) | 68,044 (0) |
+| 4 review, typed defaults and integer comparisons | 926,408 (+40) | 83,332 (0) | 995,912 (+48) | 68,044 (0) |
 
 Gate 4: Echo retains 67 records and Retry retains 17 after recovery. Both
-report `SPIKE_OK`. Echo leaves 122,208 B of code and 47,740 B of heap;
-Retry leaves 52,712 B of code and 63,028 B of heap. These fixed workloads
+report `SPIKE_OK`. After review Echo leaves 122,168 B of code and 47,740 B
+of heap; Retry leaves 52,664 B of code and 63,028 B of heap. These fixed workloads
 measure the linked reader and evaluator, not the cost of compiling source
 on the host.
 

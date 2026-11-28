@@ -66,6 +66,14 @@ Only a literal adapts. A computed value keeps its type; a conversion stays
 explicit. Rejected: requiring a suffix where the destination determines the
 type, converting computed values implicitly, or giving this refusal a new code.
 
+The present type supplies the destination in `.orValue(d)`. In `==`, `!=`,
+`<`, `<=`, `>` and `>=`, either integer operand can supply the type for
+a literal on the other side. Either arm of a conditional can do the same:
+if `n` is a `long`, `ok ? n : 1` and `ok ? 1 : n` both return a `long`.
+Equality between computed signed and unsigned integers refuses at check,
+as ordering does. It must not silently report unequal values on the sole
+basis of their carriers. Arithmetic is unchanged.
+
 ## D-2026-11-28-1: Test a string for a substring, prefix or suffix
 
 `s.contains(t)`, `s.startsWith(t)` and `s.endsWith(t)` take two strings and

@@ -44,6 +44,13 @@ refused at `rastok check` with `E-EXPR`, as is arithmetic or ordering on
 and keep the exact decimal for carrying and projection. Exact decimal
 arithmetic is later work.
 
+If `u` is a `uint` holding 7, `u == 7` is true and `3 < u` is true:
+the literal takes the other operand's integer type if it fits. The rule
+also applies across the arms of a conditional: for a `long` named `n`,
+`ready ? n : 1` and `ready ? 1 : n` both return a `long`. Comparing a
+calculated `int` or `long` with a calculated `uint` is a check error,
+including for `==` and `!=`. Write an explicit conversion when intended.
+
 `value as T` with `T` a declared `decimal(p,s)` (for example
 `type Price = decimal(18,2)`) accepts `int`, `long`, `uint` and `number`.
 `7 as Price` produces exactly `7.00`; exceeding the declared precision or

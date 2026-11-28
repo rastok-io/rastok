@@ -123,6 +123,11 @@ setting expects an integer, an integer literal takes that type if its signed
 value fits. Otherwise `E-PORT-TYPE` gives the literal and both bounds.
 A computed integer does not gain an implicit conversion.
 
+An optional default and the opposite operand of an integer comparison or
+arm of a conditional also supply an expected integer type. With a `uint`
+holding seven, `u == 7` is true. With a computed signed integer in place
+of the literal, both equality and ordering refuse at check.
+
 The materialized carriers are consequently smaller than the type algebra:
 
 - signed integers use one `i64` carrier and unsigned integers one `u64`

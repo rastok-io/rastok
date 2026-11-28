@@ -1,0 +1,25 @@
+type U = struct { u: uint, us: array<uint>, l: long }
+type Out = struct { fallback: uint, greater: bool, equal: bool, branch: long }
+graph app : App {
+  input in: U
+  output out: Out
+  operator o {
+    input in: U
+    output out: Out
+    on in {
+      out = {
+        fallback = data.us[?0].orValue(3)
+        greater = data.u > 3
+        equal = data.u == 7
+        branch = data.l > 3 ? data.l : 1
+      }
+    }
+  }
+  in -> o -> out
+}
+lab L {
+  scenario literals_take_the_integer_type_they_meet {
+    app.in = { u = 7; us = []; l = 9 }
+    expect app.out == { fallback = 3; greater = true; equal = true; branch = 9 }
+  }
+}

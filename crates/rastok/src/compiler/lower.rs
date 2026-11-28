@@ -944,9 +944,8 @@ fn canonical_target(target: &crate::envelope::WriteTarget) -> String {
     }
 }
 
-/// Rewrites every constant reference into its literal value; member
-/// access on a constant becomes evaluable indexing. Sound because
-/// shadowing is refused at check time.
+/// Substitute resolved constants without erasing a type witness used by a
+/// receiving operation. Shadowing is refused at check time.
 fn substitute_tree(
     tree: &expr::Tree,
     consts: &std::collections::BTreeMap<String, crate::value::Value>,
@@ -966,7 +965,7 @@ fn substitute_constants(
         Contains, EndsWith, Member, OptionalIndex, OptionalMember, OrValue, StartsWith,
     };
     super::constants::substitute(root, &|expression| {
-        // These operations check the type of the receiver or default.
+        // These operations use the type of the receiver, default or peer.
         // A raw struct literal has no declared field types in the package;
         // its lexical owner value does. Outside these operands, preserve
         // the existing constant projections and their depth accounting.
@@ -974,6 +973,16 @@ fn substitute_constants(
             && matches!(
                 expression,
                 expr::Expr::TryAs { .. }
+                    | expr::Expr::Ternary { .. }
+                    | expr::Expr::Binary {
+                        op: expr::BinaryOp::Eq
+                            | expr::BinaryOp::Ne
+                            | expr::BinaryOp::Lt
+                            | expr::BinaryOp::Le
+                            | expr::BinaryOp::Gt
+                            | expr::BinaryOp::Ge,
+                        ..
+                    }
                     | expr::Expr::Call {
                         function: Member
                             | OptionalIndex

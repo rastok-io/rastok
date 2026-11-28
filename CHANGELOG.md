@@ -35,6 +35,11 @@ returns an optional. A malformed constant is refused even in a reaction.
 Integer literals take the declared integer type when they fit. Writing
 `7` for a `uint` produces the same plan as `7u`; an out-of-range literal
 reports both bounds. Computed values still require an explicit conversion.
+The same rule applies to an optional default, either side of an integer
+comparison and either arm of a conditional. For a `uint` holding 7,
+`u == 7` now returns true. Equality and inequality between computed
+signed and unsigned integers are check errors rather than constant
+answers based on their carriers. Arithmetic is unchanged.
 
 Strings support `contains`, `startsWith` and `endsWith` as exact,
 case-sensitive tests. Regex matching is not implemented.
