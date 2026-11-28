@@ -1569,6 +1569,8 @@ fn binop_code(op: expr::BinaryOp) -> u64 {
         expr::BinaryOp::Ge => 11,
         expr::BinaryOp::And => 12,
         expr::BinaryOp::Or => 13,
+        expr::BinaryOp::NumberEq => 14,
+        expr::BinaryOp::NumberNe => 15,
     }
 }
 
@@ -2309,6 +2311,8 @@ fn binop_from(code: u64) -> Result<expr::BinaryOp, DecodeError> {
         11 => expr::BinaryOp::Ge,
         12 => expr::BinaryOp::And,
         13 => expr::BinaryOp::Or,
+        14 => expr::BinaryOp::NumberEq,
+        15 => expr::BinaryOp::NumberNe,
         _ => return Err(err("binary op")),
     })
 }

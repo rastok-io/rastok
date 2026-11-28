@@ -54,6 +54,8 @@ seven; it is false when `u` is null. A binary float against an integer,
 or a `number` against a `uint`, is a check error even if one is optional.
 Different floating widths, different signed widths, and `number` against
 a signed integer still compare without a conversion.
+Two integers compared as `number` are equal when their values agree:
+`(7u as number) == (7 as number)` is true.
 
 `value as T` with `T` a declared `decimal(p,s)` (for example
 `type Price = decimal(18,2)`) accepts `int`, `long`, `uint` and `number`.

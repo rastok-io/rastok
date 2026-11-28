@@ -2,6 +2,8 @@
 
 > **Format 2, diagnostic recording 1.**
 > Function code 8 is `string(x)`. See the [package inventory](../architecture/language-0.2-identity.md#gate-3-rendering-and-the-package-version).
+> Binary operator codes 14 and 15 retain exact-number equality and its
+> complement; general equality and inequality remain 6 and 7.
 > The [time-carrier inventory](../architecture/time-carriers-identity.md)
 > records the relative logical timeline, immutable civil origin and wide
 > timestamp carriers, with witness regeneration approved on 24 October.
