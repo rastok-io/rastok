@@ -49,6 +49,10 @@ the comparison is false. Arithmetic is unchanged.
 Equality of integers compared as `number` no longer depends on their
 signed or unsigned storage. Inequality is its complement.
 
+An annotated `val` keeps its declared type when read or folded, including
+through another binding: `val seven: number = 7u` is a `number`, while
+`val seven = 7u` is still a `uint`.
+
 Strings support `contains`, `startsWith` and `endsWith` as exact,
 case-sensitive tests. Regex matching is not implemented.
 

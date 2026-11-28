@@ -227,3 +227,10 @@ conversion to `number`. Its hash changes from
 `dddc3ef08b179540af67cd763980f4f2d0d3831eece291f1caef90f4d3729dec`:
 the checked comparison now records its numeric domain. No existing operator
 or value tag is reassigned. No golden trace is regenerated.
+
+Against `557dd080`, all 153 previously tracked sources keep their check
+verdict, all 95 accepted hashes and all 130 scenario verdicts. This includes
+the 17 published examples (15 accepted, two still refused). All eight gallery
+trace sets compare, and the 120 causal traces from 60 successfully simulated
+sources are byte-identical. A `val` annotated as `number` keeps its declared
+type even when folded; an unannotated `7u` still infers `uint`.

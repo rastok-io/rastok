@@ -135,6 +135,9 @@ pub struct Const {
 pub struct Val {
     /// The binding name.
     pub name: String,
+    /// Preserve the type supplied by a declaration, path or cast instead of
+    /// inferring the binding's type again from its folded value.
+    pub retain_type: bool,
     /// Authored expression; evaluation time does not erase its identity.
     pub tree: expr::Tree,
     /// A closed plan value. Per-instance expressions have no such value.

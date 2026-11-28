@@ -18,6 +18,9 @@ fixed, not chosen by the machine. Arithmetic and ordering require two operands
 from the same carrier family; signed integers, unsigned integers and binary
 floats are distinct families.
 
+An annotation is the type you read back: `val seven: number = 7u`
+binds a `number`, while `val seven = 7u` binds a `uint`.
+
 | Source type | Representation and bounds | Computation in this alpha |
 |---|---|---|
 | `int`, `long` | Signed 32-bit and 64-bit integers, respectively; both use a signed 64-bit carrier | `+`, `-`, `*`, `/`, `%`, ordering and equality; division truncates toward zero; carrier overflow and division by zero fault, and a result must fit its destination type |

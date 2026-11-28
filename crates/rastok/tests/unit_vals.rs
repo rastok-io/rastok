@@ -3,6 +3,70 @@
 
 use rastok::{compiler::compile, connector::contract::ContractCatalog, plan};
 
+#[test]
+fn an_immutable_binding_keeps_its_declared_type_at_every_scope() {
+    let catalogue = ContractCatalog::try_m0().unwrap();
+    let program = r#"UNIT
+graph app : App {
+  input in: number; output out: bool
+  GRAPH
+  operator o { input in: number; output out: bool
+    OPERATOR
+    on in { LOCAL
+      out = seven == data } }
+  in -> o -> out
+}
+lab L { scenario same_number {
+  app.in = 7u
+  expect app.out == true
+  app.in = 7
+  expect app.out == true
+} }"#;
+    for scope in ["UNIT", "GRAPH", "OPERATOR", "LOCAL"] {
+        let mut source = program.to_owned();
+        for slot in ["UNIT", "GRAPH", "OPERATOR", "LOCAL"] {
+            source = source.replace(
+                slot,
+                if scope == slot {
+                    "val seven: number = 7u"
+                } else {
+                    ""
+                },
+            );
+        }
+        // Reading the same binding through a name must not re-infer its
+        // type from a folded unsigned carrier.
+        let alias = source.replace(
+            "val seven: number = 7u",
+            "val original: number = 7u\n val seven = original",
+        );
+        for program in [&source, &alias] {
+            let built =
+                compile(&[program], &catalogue).unwrap_or_else(|d| panic!("{scope}: {d:?}"));
+            let (decoded, hash) = plan::decode(&plan::encode(&built.plan, &built.hash)).unwrap();
+            let runs = rastok::lab::run_program(
+                &decoded,
+                hash,
+                plan::GraphVersion(1),
+                &built.labs[0],
+                None,
+            );
+            assert_eq!(runs.len(), 1);
+            assert!(runs[0].report.passed(), "{scope}: {:?}", runs[0].report);
+        }
+
+        let inferred = source.replace("seven: number", "seven");
+        let error = compile(&[&inferred], &catalogue).expect_err(scope);
+        assert!(
+            error
+                .diagnostics()
+                .iter()
+                .any(|d| d.code().as_str() == "E-EXPR" && d.message().contains("uint and number")),
+            "{scope}: {error:?}"
+        );
+    }
+}
+
 const GRAPH: &str = r#"
 graph constants : App {
   input in: string

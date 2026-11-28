@@ -377,6 +377,10 @@ therefore records both the effective type and whether the constraint was
 declared or inferred; it never represents “no effective type” with an
 `Option<DataType>`.
 
+An explicitly typed immutable binding keeps its declared type at every
+read, even when its initializer has a more specific type. For example,
+`val seven: number = 7u` is a `number`; `val seven = 7u` is a `uint`.
+
 Every Node has typed input and output ports under this one mechanism.
 `in`, `out` and `err` are conventional default names, not another port
 category. Connector contracts conventionally use `exit` for the terminal
