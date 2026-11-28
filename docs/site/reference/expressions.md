@@ -116,7 +116,7 @@ number or another narrower type. The receiver still has to be evaluable.
 | `value as? T` | Optional conversion | A mismatch returns null; an ambiguous or malformed discriminator is still a fault |
 | `rows[?i]`, `entries[?key]`, `entries.?name` | Optional lookup | Returns null for an absent receiver, an out-of-range index or a missing key |
 | `row.?name` | Optional struct field | The field must be declared; a null receiver gives null |
-| `result.orValue(default)` | Default for `T?` | The default must fit `T` and is evaluated only when the result is absent |
+| `result.orValue(default)` | Default for `T?` | The default must fit `T` and is evaluated only when the result is absent. For a `uint?`, `.orValue(3)` and `.orValue(3u)` are equivalent. |
 | `match value { Case => ... }` | Closed match | Tagged union, enum or bool; exhaustive, disjoint case sets. A single-case arm exposes the matched path's payload fields; the whole value keeps its case |
 | `match { predicate => ...; _ => ... }` | Ordered predicates | First true predicate wins; fallback is mandatory |
 | `on in where predicate { ... }` | Single-input filter | False consumes the input and emits nothing |

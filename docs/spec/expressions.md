@@ -233,6 +233,8 @@ lookup. A required read of a declared nonoptional struct field needs no
 mark. A mark on that struct or a default on a nonoptional value refuses.
 A fallback can be a graph `val`: a closed struct keeps its declared
 field types here, just as it does when the same value is bound in a handler.
+An integer fallback literal takes the present type if it fits: for
+`array<uint>`, `xs[?0].orValue(3)` has the same plan as the spelling with `3u`.
 For a Connector invocation setting, the types of all producers of its
 input may also prove `data as T`. Every incoming route must carry a type
 assignable to `T`; one unknown or incompatible producer defeats the proof.
