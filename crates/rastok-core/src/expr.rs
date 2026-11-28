@@ -2190,6 +2190,32 @@ fn one<'a>(pos: &mut usize, tok: Tok<'a>) -> Tok<'a> {
 
 // ===== parsing =====
 
+/// Only a source literal can take its peer's type. Keep its token range
+/// until both operands are known; a binding never becomes a literal here.
+enum PeerOperand {
+    Integer(Range<usize>),
+    Parsed(Expr),
+}
+
+fn comparison(token: Option<&Tok<'_>>) -> Option<BinaryOp> {
+    Some(match token? {
+        Tok::EqEq => BinaryOp::Eq,
+        Tok::NotEq => BinaryOp::Ne,
+        Tok::Lt => BinaryOp::Lt,
+        Tok::Le => BinaryOp::Le,
+        Tok::Gt => BinaryOp::Gt,
+        Tok::Ge => BinaryOp::Ge,
+        _ => return None,
+    })
+}
+
+fn ends_operand(token: Option<&Tok<'_>>) -> bool {
+    matches!(
+        token,
+        None | Some(Tok::Colon | Tok::Comma | Tok::RParen | Tok::RBrace | Tok::RBrack)
+    )
+}
+
 struct ExprParser<'t, 'a> {
     tokens: &'t [Spanned<'a>],
     pos: usize,
@@ -2325,16 +2351,31 @@ impl<'a> ExprParser<'_, 'a> {
     fn ternary_inner(&mut self) -> Result<Expr, Diagnostic> {
         let cond = self.or()?;
         if self.eat(&Tok::Question) {
-            let then = self.under_true_fact(&cond, |parser| parser.or())?;
-            self.expect(&Tok::Colon, "`:`")?;
-            let otherwise = self.ternary()?;
-            return Ok(Expr::Ternary {
-                cond: Box::new(cond),
-                then: Box::new(then),
-                otherwise: Box::new(otherwise),
-            });
+            return self.ternary_arms(cond);
         }
         Ok(cond)
+    }
+
+    fn ternary_arms(&mut self, cond: Expr) -> Result<Expr, Diagnostic> {
+        let yes = if let Some(n) = self.take_integer_before(|t| t == Some(&Tok::Colon)) {
+            PeerOperand::Integer(n)
+        } else {
+            PeerOperand::Parsed(self.under_true_fact(&cond, |parser| parser.or())?)
+        };
+        self.expect(&Tok::Colon, "`:`")?;
+        self.descend()?;
+        let no = if let Some(n) = self.take_integer_before(ends_operand) {
+            PeerOperand::Integer(n)
+        } else {
+            PeerOperand::Parsed(self.ternary_inner()?)
+        };
+        self.depth -= 1;
+        let (then, otherwise) = self.peer_operands(yes, no, Some(&cond))?;
+        Ok(Expr::Ternary {
+            cond: Box::new(cond),
+            then: Box::new(then),
+            otherwise: Box::new(otherwise),
+        })
     }
 
     fn or(&mut self) -> Result<Expr, Diagnostic> {
@@ -2378,24 +2419,95 @@ impl<'a> ExprParser<'_, 'a> {
     }
 
     fn relation(&mut self) -> Result<Expr, Diagnostic> {
-        let mut left = self.addition()?;
+        let mut left = if let Some(n) = self.take_integer_before(|t| comparison(t).is_some()) {
+            let op = comparison(self.peek()).ok_or_else(|| self.fail("expected a comparison"))?;
+            self.compare_peer(PeerOperand::Integer(n), op)?
+        } else {
+            self.addition()?
+        };
         loop {
             if matches!(self.peek(), Some(Tok::Ident("is"))) {
                 left = self.is_suffix(left)?;
                 continue;
             }
-            let op = match self.peek() {
-                Some(Tok::EqEq) => BinaryOp::Eq,
-                Some(Tok::NotEq) => BinaryOp::Ne,
-                Some(Tok::Lt) => BinaryOp::Lt,
-                Some(Tok::Le) => BinaryOp::Le,
-                Some(Tok::Gt) => BinaryOp::Gt,
-                Some(Tok::Ge) => BinaryOp::Ge,
-                _ => return Ok(left),
+            let Some(op) = comparison(self.peek()) else {
+                return Ok(left);
             };
-            self.pos += 1;
-            let right = self.addition()?;
-            left = binary(op, left, right);
+            left = self.compare_peer(PeerOperand::Parsed(left), op)?;
+        }
+    }
+
+    fn compare_peer(&mut self, left: PeerOperand, op: BinaryOp) -> Result<Expr, Diagnostic> {
+        self.pos += 1;
+        let right = if let Some(n) = self.take_integer_before(|t| {
+            ends_operand(t)
+                || comparison(t).is_some()
+                || matches!(t, Some(Tok::AndAnd | Tok::OrOr | Tok::Question))
+        }) {
+            PeerOperand::Integer(n)
+        } else {
+            PeerOperand::Parsed(self.addition()?)
+        };
+        let (left, right) = self.peer_operands(left, right, None)?;
+        Ok(binary(op, left, right))
+    }
+
+    fn peer_operands(
+        &self,
+        left: PeerOperand,
+        right: PeerOperand,
+        condition: Option<&Expr>,
+    ) -> Result<(Expr, Expr), Diagnostic> {
+        let literal_for = |range, peer: &Expr, sig: &Signature| {
+            let ty = self.peer_type(peer, sig);
+            let value = self.integer_operand(range, ty.as_ref())?;
+            Ok::<_, Diagnostic>(if condition.is_some() {
+                integer_arm(value, ty.as_ref(), sig)
+            } else {
+                value
+            })
+        };
+        match (left, right) {
+            (PeerOperand::Parsed(left), PeerOperand::Parsed(right)) => Ok((left, right)),
+            (PeerOperand::Integer(n), PeerOperand::Parsed(right)) => {
+                Ok((literal_for(n, &right, self.signature)?, right))
+            }
+            (PeerOperand::Parsed(left), PeerOperand::Integer(n)) => {
+                let narrowed;
+                let sig = if let Some(cond) = condition {
+                    narrowed = self.signature.narrowed_by(cond);
+                    &narrowed
+                } else {
+                    self.signature
+                };
+                let right = literal_for(n, &left, sig)?;
+                Ok((left, right))
+            }
+            (PeerOperand::Integer(a), PeerOperand::Integer(b)) => {
+                let unsigned = [&a, &b]
+                    .iter()
+                    .any(|r| self.text[self.tokens[r.end - 1].range.clone()].ends_with('u'));
+                let carrier = if unsigned {
+                    DataType::UINT
+                } else {
+                    DataType::LONG
+                };
+                let a = self.integer_operand(a, Some(&carrier))?;
+                let b = self.integer_operand(b, Some(&carrier))?;
+                if condition.is_some()
+                    && !unsigned
+                    && [&a, &b]
+                        .iter()
+                        .any(|v| check(v, self.signature, None) == Ok(DataType::LONG))
+                {
+                    Ok((
+                        integer_arm(a, Some(&carrier), self.signature),
+                        integer_arm(b, Some(&carrier), self.signature),
+                    ))
+                } else {
+                    Ok((a, b))
+                }
+            }
         }
     }
 
@@ -2533,13 +2645,9 @@ impl<'a> ExprParser<'_, 'a> {
         if function == Function::OrValue
             && let Some(literal) = self.take_integer_before(|next| next == Some(&Tok::RParen))
         {
-            let ty = if structural_depth(&receiver) <= MAX_EXPRESSION_DEPTH {
-                check(&receiver, self.signature, None)
-                    .ok()
-                    .and_then(|ty| present_type(&ty))
-            } else {
-                None
-            };
+            let ty = self
+                .peer_type(&receiver, self.signature)
+                .and_then(|ty| present_type(&ty));
             let default = self.integer_operand(literal, ty.as_ref())?;
             self.pos += 1; // the closing parenthesis matched above
             return Ok(Expr::Call {
@@ -2564,6 +2672,9 @@ impl<'a> ExprParser<'_, 'a> {
         let tok = |i| self.tokens.get(i).map(|t: &Spanned<'_>| &t.tok);
         while tok(at) == Some(&Tok::LParen) {
             at += 1;
+            if self.depth + at - self.pos > MAX_EXPRESSION_DEPTH {
+                return None;
+            }
         }
         let groups = at - self.pos;
         let start = at;
@@ -2608,6 +2719,36 @@ impl<'a> ExprParser<'_, 'a> {
             depth: self.depth,
         }
         .unary()
+    }
+
+    fn peer_type(&self, peer: &Expr, signature: &Signature) -> Option<DataType> {
+        // A comparison chain already has a boolean left operand. Do not
+        // walk an ever longer prefix before the parser reaches its depth gate.
+        if matches!(
+            peer,
+            Expr::Binary {
+                op: BinaryOp::Eq
+                    | BinaryOp::Ne
+                    | BinaryOp::Lt
+                    | BinaryOp::Le
+                    | BinaryOp::Gt
+                    | BinaryOp::Ge,
+                ..
+            }
+        ) {
+            return Some(DataType::Bool);
+        }
+        if structural_depth(peer) > MAX_EXPRESSION_DEPTH {
+            return None;
+        }
+        // A peer can itself contain a contextual enum symbol, e.g.
+        // `(status == Done ? u : v) == 7`. Resolve on a copy only when
+        // needed; the normal check still owns all diagnostics on the source.
+        check(peer, signature, None).ok().or_else(|| {
+            let mut resolved = peer.clone();
+            resolve_enum_symbols(&mut resolved, signature, None, self.text).ok()?;
+            check(&resolved, signature, None).ok()
+        })
     }
 
     // Keep narrowing's resolved `DataType` locals out of the recursive hot
@@ -3016,6 +3157,22 @@ fn binary(op: BinaryOp, left: Expr, right: Expr) -> Expr {
         op,
         left: Box::new(left),
         right: Box::new(right),
+    }
+}
+
+/// Comparisons only need the value's integer carrier. A conditional also
+/// exports its width: a small signed literal otherwise re-derives as `int`
+/// when a `long` branch is decoded. The existing typed node records it.
+fn integer_arm(value: Expr, ty: Option<&DataType>, signature: &Signature) -> Expr {
+    if let Some(ty @ DataType::Integer(_)) = ty
+        && check(&value, signature, None).ok().as_ref() != Some(ty)
+    {
+        Expr::As {
+            expr: Box::new(value),
+            target: Box::new(NarrowTarget::Type(Box::new(NarrowType::new(ty.clone())))),
+        }
+    } else {
+        value
     }
 }
 
@@ -4038,7 +4195,17 @@ fn binary_type(op: BinaryOp, lhs: &DataType, rhs: &DataType) -> Option<DataType>
     }
     match op {
         And | Or => (lhs == &DataType::Bool && rhs == &DataType::Bool).then_some(DataType::Bool),
-        Eq | Ne => Some(DataType::Bool),
+        Eq | Ne => (!matches!(
+            (lhs, rhs),
+            (
+                DataType::Integer(IntegerType::Signed(_)),
+                DataType::Integer(IntegerType::Unsigned(_))
+            ) | (
+                DataType::Integer(IntegerType::Unsigned(_)),
+                DataType::Integer(IntegerType::Signed(_))
+            )
+        ))
+        .then_some(DataType::Bool),
         Lt | Le | Gt | Ge => {
             let comparable = numeric(lhs, rhs).is_some()
                 || (lhs == rhs

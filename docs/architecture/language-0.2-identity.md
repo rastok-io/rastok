@@ -198,3 +198,14 @@ bytes. Field 4 goes from
 `083d65d972912fd157b331b8b4e1dd98540424d078b1a26d2a28335636194210`.
 Its causal trace and sealed request digest still match byte for byte.
 No reference trace was regenerated.
+
+In the gate 4 review, none of the 149 previously tracked `.rkg` sources
+changed check verdict, accepted hash or scenario verdict. All eight gallery
+trace sets still compare. A new one-Operator witness with `uint` input and
+the expression `data == 7` illustrates the intentional change: the old
+plan compared different carriers and returned false for seven; the new
+one contains the same unsigned literal as `data == 7u` and returns true.
+Its semantic hash changes from
+`a9df7fca05a64552a8a9d4f861b6de9fcfb58887b4343a0f23a588419ee78dce` to
+`da5d23cc489d37fce44a9414f76eec05f6ea91f00850ede515322b3991284d5a`.
+Neither the operator codes nor the package and recording versions change.

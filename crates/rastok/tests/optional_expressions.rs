@@ -237,6 +237,98 @@ fn an_optional_integer_default_is_a_typed_literal_site() {
 }
 
 #[test]
+fn integer_peers_in_a_decoded_package() {
+    let source = include_str!("fixtures/language_0_2/integer-peers.rkg");
+    assert_roundtrip_scenarios(source, 1);
+    // A field of a graph constant supplies the same peer type as an input.
+    let constants = source
+        .replace(
+            "  operator o {",
+            "  val limits: U = { u = 7; us = []; l = 9 }\n  operator o {",
+        )
+        .replace("data.", "limits.");
+    assert_roundtrip_scenarios(&constants, 1);
+    // The peer's condition needs contextual enum resolution before it has
+    // an integer result. An operand must not depend on resolution order.
+    assert_roundtrip_scenarios(
+        r#"type Status = enum { Pending, Done }
+type P = struct { s: Status, u: uint, v: uint }
+graph app : App { input in: P; output out: bool
+  operator o { input in: P; output out: bool
+    on in { out = (data.s == Done ? data.u : data.v) == 7 } }
+  in -> o -> out
+}
+lab L { scenario selected {
+  app.in = { s = Done; u = 7u; v = 8u }
+  expect app.out == true
+} }"#,
+        1,
+    );
+}
+
+#[test]
+fn integer_comparisons_contextualize_only_whole_literals_on_either_side() {
+    use rastok::{datatype::DataType, expr};
+    let sig = expr::Signature::new()
+        .with("u", DataType::UINT)
+        .with("i", DataType::INT);
+    let values = std::collections::BTreeMap::from([("u".into(), expr::EvalValue::Uint(7))]);
+    // Expected results for (7 vs 7), (7 vs MAX), and (MAX vs 7).
+    for (op, equal, less, greater) in [
+        ("==", true, false, false),
+        ("!=", false, true, true),
+        ("<", false, true, false),
+        ("<=", true, true, false),
+        (">", false, false, true),
+        (">=", true, false, true),
+    ] {
+        for (literal, left, right) in [("7", equal, equal), ("18446744073709551615", less, greater)]
+        {
+            for (source, answer) in [
+                (format!("u {op} {literal}"), left),
+                (format!("{literal} {op} u"), right),
+            ] {
+                let tree = expr::compile(&source, &sig).unwrap();
+                let explicit = source.replace(literal, &format!("{literal}u"));
+                assert_eq!(tree, expr::compile(&explicit, &sig).unwrap(), "{source}");
+                assert_eq!(
+                    expr::eval(&tree, &values).unwrap(),
+                    expr::EvalValue::Bool(answer),
+                    "{source}"
+                );
+            }
+        }
+        for (lhs, rhs) in [
+            ("i", "u"),
+            ("u", "i"),
+            ("u", "(i + 1)"),
+            ("u", "-1"),
+            ("-1", "u"),
+        ] {
+            let source = format!("{lhs} {op} {rhs}");
+            assert!(expr::compile(&source, &sig).is_err(), "{source}");
+        }
+    }
+    assert!(expr::compile("u + 7", &sig).is_err());
+}
+
+#[test]
+fn either_conditional_arm_can_supply_the_integer_type() {
+    use rastok::{datatype::DataType, expr};
+    for (ty, literal) in [
+        (DataType::LONG, "1"),
+        (DataType::LONG, "-9223372036854775808"),
+        (DataType::UINT, "18446744073709551615"),
+    ] {
+        let sig = expr::Signature::new().with("n", ty.clone());
+        for arms in [format!("n : {literal}"), format!("{literal} : n")] {
+            let source = format!("true ? {arms}");
+            assert_eq!(expr::compile(&source, &sig).unwrap().ty, ty, "{source}");
+        }
+    }
+}
+
+#[test]
 fn integer_limits_apply_to_the_literal_not_to_a_computed_value() {
     let catalog = ContractCatalog::try_m0().unwrap();
     for (ty, low, high, below, above) in [
