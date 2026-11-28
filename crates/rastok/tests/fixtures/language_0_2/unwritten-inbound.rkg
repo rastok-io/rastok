@@ -1,0 +1,29 @@
+graph app : App {
+  output out: string
+  connector listener : HttpServer {
+    listen = "127.0.0.1:8080"
+    path = "/events"
+    codec = json
+    max_body = "16 KiB"
+  }
+  connector other : HttpServer {
+    listen = "127.0.0.1:8081"
+    path = "/other"
+    codec = json
+    max_body = "16 KiB"
+  }
+  operator tag {
+    input in: variant
+    output out: variant
+    on in { out = { meta.app.id = "x"; data = data } }
+  }
+  operator read {
+    input in: variant
+    output out: string
+    on in { out = meta.app.id as string }
+  }
+  listener.out -> tag -> read -> out
+  other.out -> read
+  listener.exit -> nothing
+  other.exit -> nothing
+}

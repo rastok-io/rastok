@@ -1,0 +1,27 @@
+graph app : App {
+  input in: string
+  input direct: string
+  output out: string
+  operator tag {
+    input in: string
+    output out: string
+    on in { out = { meta.app.id = data; data = data } }
+  }
+  operator read {
+    input in: string
+    output out: string
+    on in { out = meta.app.id as string }
+  }
+  in -> tag -> read -> out
+  direct -> read
+}
+lab L {
+  scenario tagged {
+    app.in = "a"
+    expect app.out == "a"
+  }
+  scenario untagged {
+    app.direct = "b"
+    expect app.out
+  }
+}

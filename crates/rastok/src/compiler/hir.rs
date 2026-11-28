@@ -38,6 +38,8 @@ pub struct Hir {
     /// Uses of an alias lower their expanded table beside the concrete schema;
     /// the alias declaration itself never becomes a second runtime authority.
     pub named_schemas: Vec<(String, AnnotatedSchema)>,
+    /// Source positions of required production reads, never lowered into the plan.
+    pub(super) required_app_reads: std::collections::BTreeSet<(String, crate::diagnostics::Span)>,
 }
 
 pub use crate::node::PortDirection;

@@ -331,6 +331,7 @@ pub fn compile_with_assets(
         }
     };
     json_requests::check(&plan, &mut bag);
+    check_app_read_origins(&plan, &hir, &source_definitions, sources, &mut bag);
     if bag.has_errors() {
         return Err(bag);
     }
@@ -379,6 +380,48 @@ pub fn compile_with_assets(
             })
             .collect(),
     })
+}
+
+fn check_app_read_origins(
+    plan: &ValidatedExecutionPlan,
+    hir: &Hir,
+    definitions: &[SourceDefinition],
+    sources: &[&str],
+    bag: &mut Bag,
+) {
+    let mut reported = std::collections::BTreeSet::new();
+    plan.visit_unwritten_app_reads(|slot, leaf, origin| {
+        if !reported.insert((slot, leaf.to_owned(), origin.clone())) {
+            return;
+        }
+        let owner = &plan.nodes[slot.index()].path;
+        let from = &plan.nodes[origin.node.index()];
+        let origin = if from.parent.is_none() {
+            origin.port.to_string()
+        } else {
+            format!("{}.{}", from.path, origin.port)
+        };
+        let field = format!("meta.app.{leaf}");
+        let detail = format!("`{field}` is read in `{owner}`, but the route from `{origin}` reaches it without writing it; write it on that route, or read `meta.app.?{leaf}`");
+        let mut diagnostic = Diagnostic::new(check::E_META_ZONE, Phase::Check, detail)
+            .with_field("field", field)
+            .with_field("owner", owner.to_string())
+            .with_field("origin", origin);
+        if let Some(def) = definitions.iter().find(|def| &def.owner == owner) {
+            let mut sites = hir.required_app_reads.iter().filter_map(|(name, span)| {
+                if name != leaf || span.source() != def.source {
+                    return None;
+                }
+                let source = sources.get(def.source.index() as usize)?;
+                let (first, last) = source_lines(source, *span);
+                (def.first_line <= first && last <= def.last_line).then_some(*span)
+            });
+            if let Some(span) = sites.next() && sites.next().is_none() {
+                diagnostic = diagnostic.with_span(span);
+            }
+        }
+        bag.push(diagnostic);
+    });
 }
 
 fn scenario_definitions(unit: &Unit, sources: &[&str]) -> Vec<ScenarioDefinition> {

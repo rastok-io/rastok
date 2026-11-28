@@ -56,6 +56,12 @@ last-write-wins) and merges BY VALUE at joins — CommonOrAbsent per
 field, `content_type` excluded (D-2026-08-10-2/-4). `meta.sys` is
 the subject of this document.
 
+Declaring a field by writing it somewhere does not make it present everywhere.
+A required `meta.app.f` read needs a write on every route that can reach it
+from an App input or an independently emitting Connector. An emission that
+writes `f` establishes it for that route; other emissions from the same Node
+do not. Use `meta.app.?f` when the field can be absent. This source check
+does not inspect Lab mocks or expectations. See D-2026-11-28-4.
 
 ## 1. `meta.sys` — the reserved namespace
 

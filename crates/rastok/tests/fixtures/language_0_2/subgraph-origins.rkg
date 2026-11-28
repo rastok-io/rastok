@@ -1,0 +1,37 @@
+graph app : App {
+  input in: string
+  input direct: string
+  output out: string
+  graph inner {
+    input in: string
+    output out: string
+    operator tag {
+      input in: string
+      output out: string
+      on in { out = { meta.app.id = data; data = data } }
+    }
+    in -> tag -> out
+  }
+  graph plain {
+    input in: string
+    output out: string
+    operator pass {
+      input in: string
+      output out: string
+      on in { out = data }
+    }
+    in -> pass -> out
+  }
+  operator read {
+    input in: string
+    output out: string
+    on in { out = meta.app.id as string }
+  }
+  operator read2 {
+    input in: string
+    output out: string
+    on in { out = meta.app.id as string }
+  }
+  in -> inner -> read -> out
+  direct -> plain -> read2 -> out
+}

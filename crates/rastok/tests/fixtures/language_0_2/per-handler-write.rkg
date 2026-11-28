@@ -1,0 +1,20 @@
+graph app : App {
+  input a: string
+  input b: string
+  output out: string
+  operator two {
+    input a: string
+    input b: string
+    output out: string
+    on a { out = { meta.app.id = data; data = data } }
+    on b { out = data }
+  }
+  operator read {
+    input in: string
+    output out: string
+    on in { out = meta.app.id as string }
+  }
+  a -> two.a
+  b -> two.b
+  two -> read -> out
+}

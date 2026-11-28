@@ -1,0 +1,32 @@
+graph app : App {
+  input in: string
+  input direct: string
+  output out: variant
+  operator tag {
+    input in: string
+    output out: variant
+    on in {
+      val body = { q = data }
+      out = { meta.app.kind = data; data = body as variant }
+    }
+  }
+  operator bare {
+    input in: string
+    output out: variant
+    on in {
+      val body = { q = data }
+      out = body as variant
+    }
+  }
+  connector call : HttpClient {
+    url = "https://x.example.test/" + (meta.app.kind as string)
+    method = "POST"
+    codec = json
+    timeout = duration("5s")
+    behavior = deterministic
+  }
+  in -> tag -> call
+  direct -> bare -> call
+  call.out -> out
+  call.exit -> nothing
+}

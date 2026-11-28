@@ -5,6 +5,25 @@
 > evidence. Companion to [`errata.md`](errata.md) (defects found);
 > git history carries the full context of each entry.
 
+## D-2026-11-28-4: Prove a required application metadata read along its incoming routes
+
+A root App input and a Connector output not driven by an input can introduce
+an envelope with no application metadata. Each emission inherits the doubt
+from its own triggering port; writing a field removes it for that emission.
+A driven Connector inherits from its inputs. A required read of `meta.app.f`
+is valid only if every incoming route wrote `f`. A join can still discard a
+conflicting field. The rule applies to guards, dispatch, immutable bindings,
+instance keys and Connector settings. `meta.app.?f` tests presence instead.
+
+The source checker names a route that did not write the field. It does not
+assume a route selected by case wrote a field because of the case alone.
+Lab assertions and mocks are not executed on plan routes. Loading a package
+independently still checks join ambiguity; it does not repeat the source
+origin proof. `meta.ext` keeps its Contract-specific vocabulary and rules.
+
+Rejected: making a proven read optional, and letting a known missing field
+fault a reaction when the compiler can name the route that omitted it.
+
 ## D-2026-11-28-2: An integer literal takes the integer type it is written for
 
 An integer literal, sign included, enters any integer type whose range holds
