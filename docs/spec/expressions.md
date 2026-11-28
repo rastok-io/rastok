@@ -231,8 +231,10 @@ needs assignable types, a successful constant conversion, or a positive
 `is T` fact for this path. An index bound or `has` guard does not prove a
 lookup. A required read of a declared nonoptional struct field needs no
 mark. A mark on that struct or a default on a nonoptional value refuses.
-A fallback can be a graph `val`: a closed struct keeps its declared
-field types here, just as it does when the same value is bound in a handler.
+A graph `val` of a closed struct type keeps its declared field types in
+a fallback, a direct emission such as `out = d.a`, and an expression.
+This includes nested fields and empty typed collections; the package
+reader need not infer the element type from an empty value.
 An integer fallback literal takes the present type if it fits: for
 `array<uint>`, `xs[?0].orValue(3)` has the same plan as the spelling with `3u`.
 For a Connector invocation setting, the types of all producers of its

@@ -85,6 +85,40 @@ fn graph_struct_constants_remain_typed_in_optional_expressions() {
 }
 
 #[test]
+fn graph_constant_fields_keep_their_declared_types_in_a_decoded_package() {
+    let source = include_str!("fixtures/language_0_2/graph-struct-field.rkg");
+    assert_roundtrip_scenarios(source, 1);
+    assert_roundtrip_scenarios(&source.replace("val d: P =", "val d ="), 1);
+    let fields = source
+        .replace("type P = struct { a: int }", "type Inner = struct { a: int }\ntype P = struct { inner: Inner, ids: array<uint>, missing: int? }")
+        .replace("val d: P = { a = 7 }", "val d: P = { inner = { a = 7 }; ids = []; missing = null }");
+    for (projection, ty, expected) in [
+        ("d.inner.a", "int", "7"),
+        ("d.ids", "array<uint>", "[]"),
+        ("d.missing", "int?", "null"),
+        ("data + d.inner.a", "int", "8"),
+    ] {
+        let program = fields
+            .replace("out = d.a", &format!("out = {projection}"))
+            .replace("output out: int", &format!("output out: {ty}"))
+            .replace(
+                "expect app.out == 7",
+                &format!("expect app.out == {expected}"),
+            );
+        assert_roundtrip_scenarios(&program, 1);
+    }
+}
+
+#[test]
+fn a_closed_policy_can_read_a_graph_field_without_a_handler_scope() {
+    let source = include_str!("../../../examples/keyed-retry.rkg")
+        .replace("graph agent_retry : App {",
+            "type Settings = struct { attempts: int, ids: array<uint> }\ngraph agent_retry : App {\n  val settings: Settings = { attempts = 2; ids = [] }")
+        .replace("Retry.attempts = 2", "Retry.attempts = settings.attempts");
+    assert_roundtrip_scenarios(&source, 2);
+}
+
+#[test]
 fn runtime_text_constructors_return_absence_only_for_malformed_text() {
     assert_roundtrip_scenarios(
         include_str!("fixtures/language_0_2/optional-conversions.rkg"),

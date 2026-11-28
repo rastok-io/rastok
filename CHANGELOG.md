@@ -27,7 +27,9 @@ Read a possibly missing map key or array element with `[?key]` or `[?i]`,
 a nullable field with `.?field`, and a possibly mismatched type with `as? T`.
 Use `.orValue(default)` when absence has a fallback; it evaluates the
 default only when needed. A graph-level struct can supply the same typed
-default to several Operators. Unproven plain reads and casts now refuse at check.
+default to several Operators. Reading a field of that struct directly or
+in an expression no longer produces an internal plan error.
+Unproven plain reads and casts now refuse at check.
 An invocation setting may use `data as T` when every producer supplies `T`.
 Reading a timestamp, duration, decimal or media type from dynamic text
 returns an optional. A malformed constant is refused even in a reaction.
