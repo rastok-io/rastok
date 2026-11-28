@@ -1065,6 +1065,9 @@ pub enum Function {
     Has,
     /// `string(x)`: canonical scalar rendering, never an implicit cast.
     String,
+    /// Field selection on a computed receiver. The second operand is a
+    /// literal member name; this has no standalone source function.
+    Member,
 }
 
 impl fmt::Display for Function {
@@ -1078,6 +1081,7 @@ impl fmt::Display for Function {
             Self::MediaType => "media_type",
             Self::Has => "has",
             Self::String => "string",
+            Self::Member => ".",
         })
     }
 }
@@ -1443,7 +1447,7 @@ fn resolve_narrowed_reads(expr: &mut Expr, signature: &Signature) {
             resolve_narrowed_reads(index, signature);
         }
         Expr::Call {
-            function: Function::Has,
+            function: Function::Has | Function::Member,
             args,
         } => {
             if let Some(base) = args.first_mut() {
@@ -2229,7 +2233,6 @@ impl<'a> ExprParser<'_, 'a> {
     }
 
     fn postfix(&mut self) -> Result<Expr, Diagnostic> {
-        let start = self.pos;
         let mut expr = self.primary()?;
         loop {
             if self.eat(&Tok::Dot) {
@@ -2245,7 +2248,10 @@ impl<'a> ExprParser<'_, 'a> {
                 match &mut expr {
                     Expr::Path(segments) => segments.push(String::from(member)),
                     _ => {
-                        return Err(self.computed_member_refusal(start));
+                        expr = Expr::Call {
+                            function: Function::Member,
+                            args: vec![expr, Expr::Literal(Value::Text(String::from(member)))],
+                        }
                     }
                 }
             } else if self.eat(&Tok::LBrack) {
@@ -2261,18 +2267,6 @@ impl<'a> ExprParser<'_, 'a> {
                 return Ok(expr);
             }
         }
-    }
-
-    // Failure-only formatting must not enlarge every recursive postfix frame:
-    // ordinary parenthesized expressions still fit the exact parser depth bound.
-    fn computed_member_refusal(&self, start: usize) -> Diagnostic {
-        // `postfix` has consumed the receiver, dot and member name.
-        let receiver =
-            self.text[self.tokens[start].range.start..self.tokens[self.pos - 2].range.start].trim();
-        self.fail(format!(
-            "member access on a computed value is outside this build's subset; \
-             name the value first: `val row = {receiver}`"
-        ))
     }
 
     // Keep narrowing's resolved `DataType` locals out of the recursive hot
@@ -2315,6 +2309,14 @@ impl<'a> ExprParser<'_, 'a> {
         name: &str,
         range: Range<usize>,
     ) -> Result<NarrowTarget, Diagnostic> {
+        // A positive case test exposes the payload in this scope. An explicit
+        // repeat of the same cast still names the case of the original union.
+        if let Expr::Path(path) = expr
+            && let Some(target) = self.signature.narrowed.get(&path.join("."))
+            && matches!(target.as_ref(), NarrowTarget::Case { name: case, .. } if case == name)
+        {
+            return Ok((**target).clone());
+        }
         let source = check(expr, self.signature, Some(self.text))?;
         if let Some(union) = tagged_union_for_narrowing(&source)
             && let Some(case) = union.cases().iter().find(|case| case.name() == name)
@@ -2982,6 +2984,18 @@ fn check_path(
     Ok(current)
 }
 
+pub(crate) fn member_type<'a>(receiver: &'a DataType, member: &str) -> Option<&'a DataType> {
+    match receiver {
+        DataType::Struct(structure) => structure
+            .fields()
+            .iter()
+            .find(|field| field.name() == member)
+            .map(TypeField::ty),
+        DataType::Map(map) if map.key() == &DataType::Text => Some(map.value()),
+        _ => None,
+    }
+}
+
 fn check_function(
     function: &Function,
     args: &[Expr],
@@ -2995,6 +3009,17 @@ fn check_function(
         range: whole.clone(),
     };
     match function {
+        Function::Member => {
+            let [receiver, Expr::Literal(Value::Text(member))] = args else {
+                return Err(fail(String::from(
+                    "a field selection needs one receiver and a member name",
+                )));
+            };
+            let ty = check(receiver, signature, text)?;
+            member_type(&ty, member)
+                .cloned()
+                .ok_or_else(|| fail(format!("`{ty}` has no declared member `{member}`")))
+        }
         Function::Has => {
             let [receiver, Expr::Literal(Value::Text(_))] = args else {
                 return Err(fail(String::from(
@@ -3719,6 +3744,15 @@ fn apply_function(
     values: &[EvalValue],
 ) -> Result<EvalValue, Error> {
     match (function, values) {
+        (Function::Member, [EvalValue::Struct(fields), EvalValue::Text(key)]) => fields
+            .iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value.clone())
+            .ok_or_else(|| fault(format!("no member `{key}`"))),
+        (Function::Member, [EvalValue::Map(map), EvalValue::Text(key)]) => map
+            .get(key)
+            .cloned()
+            .ok_or_else(|| fault(format!("no member `{key}`"))),
         (Function::String, [value]) => {
             render_scalar(value, single_width_operand(&args[0]).is_some())
         }
@@ -4890,28 +4924,23 @@ mod tests {
     }
 
     #[test]
-    fn computed_member_refusals_suggest_binding_the_exact_receiver() {
-        for (source, receiver) in [
-            ("data.rows.value[0].customer", "data.rows.value[0]"),
-            ("(data.shape as Box).side", "(data.shape as Box)"),
-            ("1 + items[2].amount", "items[2]"),
-        ] {
-            let signature = Signature::new()
-                .with("data", DataType::text_map(DataType::Variant))
-                .with_type("Box", DataType::INT);
-            let errors = compile(source, &signature).unwrap_err();
-            assert_eq!(errors.len(), 1, "{source}: {errors:?}");
-            assert!(
-                errors[0].message.contains("outside this build's subset"),
-                "{source}: {errors:?}"
-            );
-            assert!(
-                errors[0]
-                    .message
-                    .contains(&format!("name the value first: `val row = {receiver}`")),
-                "{source}: {errors:?}"
-            );
-        }
+    fn computed_member_selection_has_the_declared_field_type_and_value() {
+        let row =
+            DataType::Struct(StructType::new(vec![TypeField::new("id", DataType::INT)]).unwrap());
+        let signature = Signature::new().with("row", row);
+        let bindings = BTreeMap::from([(
+            String::from("row"),
+            EvalValue::Struct(vec![(String::from("id"), EvalValue::Int(9))]),
+        )]);
+        let named = compile("row.id", &signature).unwrap();
+        let computed = compile("(true ? row : row).id", &signature).unwrap();
+        assert_eq!(computed.ty, named.ty);
+        assert_eq!(
+            eval(&computed, &bindings).unwrap(),
+            eval(&named, &bindings).unwrap()
+        );
+        assert!(compile("(true ? row : row).missing", &signature).is_err());
+        assert!(compile("row[\"id\"]", &signature).is_err());
     }
 
     #[test]

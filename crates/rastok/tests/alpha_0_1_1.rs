@@ -826,16 +826,8 @@ fn r180_optional_state_access_explains_presence_and_narrowing() {
 }
 
 #[test]
-fn r136_computed_member_access_suggests_a_local_value_without_admitting_it() {
-    assert_check_refuses(
-        "R-136-one-shot-member-access.rkg",
-        "E-EXPR",
-        &[
-            "outside this build's subset",
-            "name the value first",
-            "val row = data.rows.value[0]",
-        ],
-    );
+fn r136_a_computed_receiver_can_be_selected_without_a_local_value() {
+    assert_check_passes("R-136-one-shot-member-access.rkg");
 }
 
 #[test]

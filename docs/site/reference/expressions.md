@@ -16,7 +16,7 @@ associate left to right; the conditional's false branch associates right.
 
 | Level | Syntax | Rule |
 |---|---|---|
-| Access and narrowing | `data.name`, `items[index]`, `value as T` | Member paths require a known structure; indexes require a checked collection |
+| Access and narrowing | `data.name`, `(flag ? left : right).name`, `items[index]`, `value as T` | A named or computed receiver exposes the same declared fields; indexes require a checked collection |
 | Unary | `!value`, `-value` | Boolean negation; numeric or duration negation |
 | Multiplication | `*`, `/`, `%` | Checked numeric operations within one carrier family (below) |
 | Addition | `+`, `-` | Numeric operations within one carrier family, string concatenation, supported timestamp/duration arithmetic |
