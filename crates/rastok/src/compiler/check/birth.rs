@@ -8,7 +8,7 @@ use crate::compiler::{hir, syntax};
 use crate::diagnostics::{Bag, Diagnostic, Phase, Span};
 use crate::expr;
 use crate::node::{HandlerActivation, Lifecycle};
-use crate::plan::{Dispatch, DispatchStep, EmitValue};
+use crate::plan::{Dispatch, DispatchStep};
 use crate::value::Value;
 
 pub(super) fn check(node: &hir::Node, decl: &syntax::OperatorDecl, bag: &mut Bag) {
@@ -28,34 +28,19 @@ pub(super) fn check(node: &hir::Node, decl: &syntax::OperatorDecl, bag: &mut Bag
             }))
     };
     for (handler, source) in handlers() {
-        let Some(written) = &source.dispatch else {
-            continue;
-        };
-        let exempt = match handler.activation {
-            HandlerActivation::Lifecycle(Lifecycle::Start) => first_leaf(
+        if matches!(
+            handler.activation,
+            HandlerActivation::Lifecycle(Lifecycle::Start)
+        ) && let Some(written) = &source.dispatch
+            && first_leaf(
                 &handler.dispatch,
                 written,
                 written.span(),
                 &birth,
                 writes_or_stops,
-            ),
-            // The key alone can make closure observable. By then the cells
-            // need not hold their initial values.
-            HandlerActivation::Lifecycle(Lifecycle::Stop) => first_leaf(
-                &handler.dispatch,
-                written,
-                written.span(),
-                &BTreeMap::new(),
-                |steps| {
-                    steps
-                        .iter()
-                        .flat_map(DispatchStep::emissions)
-                        .any(|(_, value)| !matches!(value, EmitValue::Nothing))
-                },
-            ),
-            _ => continue,
-        };
-        if exempt.is_some() {
+            )
+            .is_some()
+        {
             return;
         }
     }
@@ -118,7 +103,7 @@ pub(super) fn check(node: &hir::Node, decl: &syntax::OperatorDecl, bag: &mut Bag
                     .with_field("trigger", trigger)
                     .with_field(
                         "help",
-                        "add `stop` to that branch, or use `lifetime = { kind = once }`",
+                        "add `stop` to that branch, or give the instance a delay",
                     ),
             );
         }

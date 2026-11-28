@@ -666,6 +666,10 @@ fn simulate_join_with_only_birth_warning(file: &str, owner: &str, trigger: &str)
     ] {
         assert!(warning.lines().any(|line| line == field), "{warning}");
     }
+    assert!(
+        warning.lines().any(|line| line == "  = help: add `stop` to that branch, or give the instance a delay"),
+        "{warning}"
+    );
     let simulated = cli(&["simulate", file]);
     assert_eq!(stderr(&simulated), warning);
     simulated
@@ -944,10 +948,8 @@ fn r081_eof_does_not_wait_for_a_pending_deadline_alone() {
 #[test]
 fn r181_a_join_bound_alone_still_does_not_close_its_instance() {
     let file = "R-181-open-instance.rkg";
-    assert_check_passes(file);
-    let output = cli(&["simulate", file]);
+    let output = simulate_join_with_only_birth_warning(file, "decide", "(request, decision)");
     assert_status(&output, 1);
-    assert!(stderr(&output).is_empty(), "{output:?}");
     assert_eq!(
         stdout(&output),
         concat!(

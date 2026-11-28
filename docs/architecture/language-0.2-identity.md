@@ -155,3 +155,15 @@ No reference trace is re-blessed. A recording's version-1 header already
 represents its package as an opaque byte string; no field or record grammar
 changes. Old recordings are not silently compatible: a version-1 embedded
 package is refused by the plan reader, not by the recording header.
+
+### Persistent instance warning witnesses
+
+`W-EMPTY-INSTANCE` does not enter the plan. Two test fixtures now declare
+`persistent` instead of a 48-hour `idle` lifetime so they can demonstrate
+an instance that does not close on its own. Only that authored change
+moves their hashes; the old and new checkers agree on either source.
+
+| Fixture under `crates/rastok/tests/fixtures/instance-birth/` | Idle | Persistent |
+|---|---|---|
+| `join.rkg` | `b37a11fcd7ffa8df447ed71bf37d147e8a7712af837dbaa372c2f5702b1662a8` | `8ec7e63df87a1aac52fd6e1c10b96bb4663bee788ae9e4e5e8e4bdfea362c5c6` |
+| `note.rkg` | `ec0a4effa5e93fcf966583ffa120e9d99113040e59a3e1bb844ff65009d8d0a3` | `cca682792359524ec4e294a5e7c7f68a4adf5424e3646c82c4a70361d57deee3` |

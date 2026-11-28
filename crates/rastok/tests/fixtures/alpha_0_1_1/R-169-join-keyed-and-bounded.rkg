@@ -17,7 +17,7 @@
 //
 // Expected after the fix:
 //   No pairing warning: the Operator is keyed by the Call and the join is bounded.
-//   Its fired branch leaves the instance open, so the birth-state warning applies.
+//   Its fired branch leaves the persistent instance open, so the birth-state warning applies.
 
 type Ask = struct { id: string }
 type Item = struct { name: string }
