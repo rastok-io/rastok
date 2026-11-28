@@ -4218,7 +4218,10 @@ pub fn literal_struct_type(value: &Value) -> Option<DataType> {
     shape(value, 1, &mut left).filter(|ty| ty.check_bounds().is_ok())
 }
 
-fn literal_type(value: &Value) -> DataType {
+/// The type a bare literal supplies to an expression without a declaration.
+/// A materialized value alone does not retain a wider binding type such as `number`.
+#[must_use]
+pub fn literal_type(value: &Value) -> DataType {
     match value {
         Value::Bool(_) => DataType::Bool,
         Value::Int(value) => {

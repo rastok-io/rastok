@@ -1019,8 +1019,8 @@ fn substitute_constants(
             return None;
         }
         let mut result = expr::Expr::Literal(value.clone());
-        if segments.len() > 1
-            && let Some(ty) = consts.struct_witnesses.get(name)
+        if let Some(ty) = consts.literal_witnesses.get(name)
+            && (segments.len() > 1 || !matches!(value, crate::value::Value::Struct(_)))
         {
             // As with a unit constant, carry the declaration when the bytes
             // are insufficient. Plan constants must also work without a
@@ -1088,7 +1088,7 @@ fn graph_for_path<'hir>(
 #[derive(Default)]
 struct LowerConstants {
     values: std::collections::BTreeMap<String, crate::value::Value>,
-    struct_witnesses: std::collections::BTreeMap<String, DataType>,
+    literal_witnesses: std::collections::BTreeMap<String, DataType>,
 }
 
 impl LowerConstants {
@@ -1097,12 +1097,15 @@ impl LowerConstants {
             let Some(value) = &binding.resolved else {
                 continue;
             };
-            // Do not replace a typed field with a less precise carrier (for
-            // example an empty list, which cannot witness its element type).
-            if matches!(value, crate::value::Value::Struct(_))
-                && expr::literal_struct_type(value).as_ref() != Some(&binding.tree.ty)
-            {
-                self.struct_witnesses
+            // A folded carrier cannot witness every type: an empty list
+            // forgets its elements, and an unsigned integer can be a number.
+            let needs_witness = if matches!(value, crate::value::Value::Struct(_)) {
+                expr::literal_struct_type(value).as_ref() != Some(&binding.tree.ty)
+            } else {
+                binding.retain_type && expr::literal_type(value) != binding.tree.ty
+            };
+            if needs_witness {
+                self.literal_witnesses
                     .insert(binding.name.clone(), binding.tree.ty.clone());
             }
             self.values.insert(binding.name.clone(), value.clone());

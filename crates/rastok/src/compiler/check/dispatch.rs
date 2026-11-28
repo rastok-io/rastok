@@ -606,13 +606,9 @@ impl Checker<'_, '_> {
                         if val.ty.is_some() && expected.is_none() {
                             continue;
                         }
-                        if let Some(tree) = self.typed_value_tree(
-                            &val.value,
-                            signature,
-                            expected.as_ref(),
-                            val.span,
-                            &val.name.text,
-                        ) {
+                        if let Some(tree) =
+                            self.binding_initializer(val, signature, expected.as_ref())
+                        {
                             *signature = signature
                                 .clone()
                                 .with(val.name.text.clone(), tree.ty.clone());

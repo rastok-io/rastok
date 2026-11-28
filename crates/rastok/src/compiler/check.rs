@@ -3130,14 +3130,35 @@ impl Checker<'_, '_> {
             }
             None => (None, AnnotationTable::empty()),
         };
-        let tree = self.typed_value_tree(
-            &val.value,
-            signature,
-            expected.as_ref(),
-            val.span,
-            &val.name.text,
-        )?;
+        let tree = self.binding_initializer(val, signature, expected.as_ref())?;
         Some((tree, annotations))
+    }
+
+    fn binding_initializer(
+        &mut self,
+        val: &ValDecl,
+        signature: &expr::Signature,
+        expected: Option<&DataType>,
+    ) -> Option<expr::Tree> {
+        let tree =
+            self.typed_value_tree(&val.value, signature, expected, val.span, &val.name.text)?;
+        let Some(ty) = expected.filter(|ty| **ty != tree.ty) else {
+            return Some(tree);
+        };
+        // An assignable initializer can be narrower than its binding. Make
+        // that widening visible to the independent package type checker.
+        self.checked_expression_depth(
+            expr::Tree {
+                root: expr::Expr::As {
+                    expr: Box::new(tree.root),
+                    target: Box::new(expr::NarrowTarget::Type(Box::new(expr::NarrowType::new(
+                        ty.clone(),
+                    )))),
+                },
+                ty: ty.clone(),
+            },
+            val.span,
+        )
     }
 
     fn constant_val(
@@ -3186,6 +3207,10 @@ impl Checker<'_, '_> {
         }
         let (tree, annotations) = self.binding_tree(val, signature)?;
         let name = val.name.text.clone();
+        // A declared type, a read of another binding, or a checked cast
+        // already determines the binding's type before constant folding.
+        let retain_type =
+            val.ty.is_some() || matches!(tree.root, expr::Expr::Path(_) | expr::Expr::As { .. });
         let (tree, resolved, ty) = if self.reads_instance_value(&tree.root, owner) {
             // A partially dynamic expression still cannot capture mutable state
             // or a message. Each free path must name an immutable dependency.
@@ -3207,7 +3232,11 @@ impl Checker<'_, '_> {
             (tree, None, ty)
         } else {
             let constant = self.reduce_constant(tree, val.span, consts)?;
-            let ty = self.constant_binding_type(&constant, val.span)?;
+            let ty = if retain_type {
+                constant.tree.ty.clone()
+            } else {
+                self.constant_binding_type(&constant, val.span)?
+            };
             consts.insert(name.clone(), constant.value.clone());
             (constant.tree, Some(constant.value), ty)
         };
@@ -3217,6 +3246,7 @@ impl Checker<'_, '_> {
         };
         Some(Val {
             name,
+            retain_type,
             tree,
             resolved,
             annotations,
