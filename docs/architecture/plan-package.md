@@ -467,9 +467,14 @@ expr       := [1, tagged_value]                   — literal
 narrow_target := [1, type]                        — resolved type
                | [1, type, discriminator]         — external discriminator
                | [2, case (text), struct_type]    — tagged case
+               | [3, source_type, target_type]    — checked value conversion
 discriminator := [field (text), [[external (text), case (text)]*]]
 struct_type  := type constrained to discriminant 11
 ```
+
+The source type in a value conversion supplies information absent from a
+carrier, such as its floating width. The reader re-derives this type from
+the operand. A type test cannot carry a conversion.
 
 For `string` (function 8), an outer `as float` marks a binary32 operand:
 the reader checks that the enclosed expression already has type `float`.

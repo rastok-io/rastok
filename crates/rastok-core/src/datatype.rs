@@ -14,6 +14,8 @@ use mediatype::{MediaType, ReadParams};
 
 use crate::value::{Value, ValueDefect, ValueKind, ValuePathSegment, map_key_label};
 
+pub(crate) mod numeric;
+
 /// Stable refusal returned by the open `media_type` logical scalar.
 ///
 /// Third-party parser details deliberately do not cross the core boundary:
@@ -1031,6 +1033,15 @@ impl DataType {
     #[must_use]
     pub fn empty_struct() -> Self {
         Self::Struct(StructType(Vec::new()))
+    }
+
+    /// Whether the logical type is an integer, binary float, or exact number.
+    #[must_use]
+    pub const fn is_numeric(&self) -> bool {
+        matches!(
+            self,
+            Self::Integer(_) | Self::Float(_) | Self::Number | Self::Decimal(_)
+        )
     }
 
     /// Whether every value admitted by `self` is also admitted by `target`.

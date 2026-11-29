@@ -31,6 +31,8 @@ default to several Operators. Reading a field of that struct directly or
 in an expression no longer produces an internal plan error.
 Unproven plain reads and casts now refuse at check.
 An invocation setting may use `data as T` when every producer supplies `T`.
+Numeric `as?` conversions preserve the displayed value or return null.
+`0.1 as float` succeeds, and `7.5 as? int` returns null without truncating.
 Reading a timestamp, duration, decimal or media type from dynamic text
 returns an optional. A malformed constant is refused even in a reaction.
 

@@ -697,6 +697,7 @@ impl Signature {
 pub struct NarrowType {
     ty: DataType,
     discriminator: Option<Discriminator>,
+    source: Option<Box<DataType>>,
 }
 
 impl NarrowType {
@@ -706,7 +707,25 @@ impl NarrowType {
         Self {
             ty,
             discriminator: None,
+            source: None,
         }
+    }
+
+    /// A checked representation change. The reader verifies the source type
+    /// against the operand; the carrier alone does not encode its float width.
+    #[must_use]
+    pub fn conversion(source: DataType, target: DataType) -> Self {
+        Self {
+            ty: target,
+            discriminator: None,
+            source: Some(Box::new(source)),
+        }
+    }
+
+    /// The independently checkable source of a representation change.
+    #[must_use]
+    pub fn source(&self) -> Option<&DataType> {
+        self.source.as_deref()
     }
 
     /// A target with its resolved boundary discriminator.
@@ -728,6 +747,7 @@ impl NarrowType {
         Ok(Self {
             ty,
             discriminator: Some(discriminator),
+            source: None,
         })
     }
 
@@ -2789,8 +2809,7 @@ impl<'a> ExprParser<'_, 'a> {
     // ordinary parenthesized-expression frame.
     fn is_suffix(&mut self, expr: Expr) -> Result<Expr, Diagnostic> {
         self.pos += 1;
-        let (name, range) = self.narrowing_name()?;
-        let target = self.resolve_narrow_target(&expr, name, range)?;
+        let target = self.narrowing_target(&expr)?;
         Ok(Expr::Is {
             expr: Box::new(expr),
             target: Box::new(target),
@@ -2800,8 +2819,17 @@ impl<'a> ExprParser<'_, 'a> {
     fn as_suffix(&mut self, expr: Expr) -> Result<Expr, Diagnostic> {
         let optional = self.peek() == Some(&Tok::TryAs);
         self.pos += 1;
-        let (name, range) = self.narrowing_name()?;
-        let target = self.resolve_narrow_target(&expr, name, range)?;
+        let mut target = self.narrowing_target(&expr)?;
+        if let NarrowTarget::Type(target) = &mut target
+            && (target.ty().is_numeric() || target.ty() == &DataType::Variant)
+            && let Some(source) = self.peer_type(&expr, self.signature)
+            && source != *target.ty()
+            && source.is_numeric()
+            && (target.ty().is_numeric()
+                || matches!(source, DataType::Float(width) if width != crate::datatype::FloatType::Binary64))
+        {
+            **target = NarrowType::conversion(source, target.ty().clone());
+        }
         let expr = Box::new(expr);
         let target = Box::new(target);
         Ok(if optional {
@@ -2809,6 +2837,31 @@ impl<'a> ExprParser<'_, 'a> {
         } else {
             Expr::As { expr, target }
         })
+    }
+
+    fn narrowing_target(&mut self, expr: &Expr) -> Result<NarrowTarget, Diagnostic> {
+        let (name, range) = self.narrowing_name()?;
+        if name == "decimal" && self.eat(&Tok::LParen) {
+            let Some(Tok::Int(p)) = self.bump().map(|t| &t.tok) else {
+                return Err(self.fail("expected decimal precision"));
+            };
+            let precision =
+                u32::try_from(*p).map_err(|_| self.fail("invalid decimal precision"))?;
+            self.expect(&Tok::Comma, "`,`")?;
+            let negative = self.eat(&Tok::Minus);
+            let Some(Tok::Int(s)) = self.bump().map(|t| &t.tok) else {
+                return Err(self.fail("expected decimal scale"));
+            };
+            let scale = i32::try_from(if negative { -*s } else { *s })
+                .map_err(|_| self.fail("invalid decimal scale"))?;
+            self.expect(&Tok::RParen, "`)`")?;
+            let ty = crate::datatype::DecimalType::new(precision, scale)
+                .map_err(|e| self.fail(e.to_string()))?;
+            return Ok(NarrowTarget::Type(Box::new(NarrowType::new(
+                DataType::Decimal(ty),
+            ))));
+        }
+        self.resolve_narrow_target(expr, name, range)
     }
 
     fn narrowing_name(&mut self) -> Result<(&'a str, Range<usize>), Diagnostic> {
@@ -3526,6 +3579,11 @@ fn check_node(
         }
         Expr::Is { expr, target } => {
             let source = check_node(expr, signature, child)?;
+            if matches!(target.as_ref(), NarrowTarget::Type(t) if t.source().is_some()) {
+                return Err(fail(String::from(
+                    "a type test does not convert its operand",
+                )));
+            }
             check_narrowing_compatibility(&source, target, expr).map_err(fail)?;
             Ok(DataType::Bool)
         }
@@ -3557,6 +3615,16 @@ fn check_node(
                 _ => None,
             };
             let source = check_node(expr, scope, pass.operand(witness))?;
+            if let NarrowTarget::Type(t) = target.as_ref()
+                && let Some(claimed) = t.source()
+                && (claimed != &source
+                    || !source.is_numeric()
+                    || !(t.ty().is_numeric() || t.ty() == &DataType::Variant))
+            {
+                return Err(fail(String::from(
+                    "the conversion source does not match its operand",
+                )));
+            }
             check_narrowing_compatibility(&source, target, expr).map_err(fail)?;
             let result = match target.as_ref() {
                 NarrowTarget::Type(target) => target.ty().clone(),
@@ -4185,6 +4253,9 @@ fn check_narrowing_compatibility(
             )),
         },
         NarrowTarget::Type(target) => {
+            if target.source().is_some() && source.is_numeric() && target.ty().is_numeric() {
+                return Ok(());
+            }
             let target = target.ty();
             if matches!(source, DataType::Variant)
                 || matches!(target, DataType::Variant)
@@ -4644,6 +4715,13 @@ fn eval_expr(expr: &Expr, bindings: &dyn Bindings) -> Result<EvalValue, Error> {
 
 fn narrow_value(value: Value, target: &NarrowTarget) -> Result<Value, NarrowingFailure> {
     match target {
+        NarrowTarget::Type(ty) if let Some(source) = ty.source() => {
+            crate::datatype::numeric::convert(value, source, ty.ty()).ok_or_else(|| {
+                NarrowingFailure::NoMatch {
+                    target: Box::new(ty.ty().clone()),
+                }
+            })
+        }
         NarrowTarget::Type(ty) => ty.ty().narrow(value, ty.discriminator()),
         NarrowTarget::Case { name, payload } => narrow_case(value, name, payload),
     }
@@ -5232,6 +5310,97 @@ fn parse_timestamp(text: &str) -> Result<crate::time::Timestamp, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checked_numeric_conversion_preserves_values_in_both_directions() {
+        let test = |src, from: DataType, value: EvalValue, expected: Value| {
+            let sig = Signature::new().with("x", from);
+            let tree = compile(src, &sig).unwrap();
+            assert_eq!(
+                rederive_type(&tree.root, &sig),
+                Some(tree.ty.clone()),
+                "{src}"
+            );
+            let actual = eval(&tree, &BTreeMap::from([("x".into(), value)]))
+                .unwrap()
+                .into_value()
+                .unwrap();
+            let Value::StructuralUnion { value, .. } = actual else {
+                panic!("missing optional: {actual:?}");
+            };
+            assert_eq!(*value, expected, "{src}");
+        };
+        test(
+            "x as? int",
+            DataType::UINT,
+            EvalValue::Uint(7),
+            Value::Int(7),
+        );
+        test(
+            "x as? int",
+            DataType::UINT,
+            EvalValue::Uint(u64::MAX),
+            Value::Null,
+        );
+        test("x as? uint", DataType::INT, EvalValue::Int(-1), Value::Null);
+        test(
+            "x as? number",
+            DataType::DOUBLE,
+            EvalValue::Double(0.1),
+            Value::Decimal {
+                unscaled: 1,
+                scale: 1,
+            },
+        );
+        test(
+            "x as? int",
+            DataType::DOUBLE,
+            EvalValue::Double(7.0),
+            Value::Int(7),
+        );
+        test(
+            "x as? int",
+            DataType::DOUBLE,
+            EvalValue::Double(7.5),
+            Value::Null,
+        );
+        test(
+            "x as? double",
+            DataType::LONG,
+            EvalValue::Int(1_i64 << 53),
+            Value::Double((1_i64 << 53) as f64),
+        );
+        test(
+            "x as? double",
+            DataType::LONG,
+            EvalValue::Int((1_i64 << 53) + 1),
+            Value::Null,
+        );
+        test(
+            "x as? double",
+            DataType::Number,
+            EvalValue::Decimal {
+                unscaled: 19990,
+                scale: 3,
+            },
+            Value::Double(19.99),
+        );
+        test(
+            "x as? decimal(5,2)",
+            DataType::INT,
+            EvalValue::Int(7),
+            Value::Decimal {
+                unscaled: 700,
+                scale: 2,
+            },
+        );
+        test(
+            "x as? int",
+            DataType::DOUBLE,
+            EvalValue::Double(f64::INFINITY),
+            Value::Null,
+        );
+    }
 
     #[test]
     fn exact_number_comparisons_are_validated_in_their_own_domain() {
