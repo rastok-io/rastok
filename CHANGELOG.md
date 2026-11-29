@@ -39,6 +39,10 @@ that order, without silently rounding. A numeric `as?` on a `variant`
 uses the same checked conversion. Declared decimals read the exact token.
 JSON Schema `number` projects to `double`; `integer` projects to `long`.
 
+Declared decimals and 64-bit integers accept JSON numbers written as strings.
+The conversion reads the exact value and refuses malformed or out-of-range
+input. Checked casts of a materialized value use the same numeric rule.
+
 The exact free-scale type is now `decimal`, not `number`.
 `decimal("19.99")` returns it. `decimal(p,s)` keeps its fixed precision
 and scale. When two fixed exact types need more than 38 digits to share

@@ -285,6 +285,91 @@ mod tests {
     }
 
     #[test]
+    fn materialized_numeric_fields_agree_with_strict_codec_conversion() {
+        let ty = record(vec![
+            ("ids", DataType::array(DataType::LONG)),
+            (
+                "amounts",
+                DataType::text_map(
+                    DataType::Decimal(DecimalType::new(10, 2).unwrap())
+                        .optional()
+                        .unwrap(),
+                ),
+            ),
+        ]);
+        for (body, accepted) in [
+            (
+                r#"{"ids":["9007199254740993",7],"amounts":{"one":"19.99","none":null}}"#,
+                true,
+            ),
+            (r#"{"ids":[],"amounts":{}}"#, true),
+            (r#"{"ids":["1.5"],"amounts":{}}"#, false),
+            (r#"{"ids":[],"amounts":{"too_precise":"0.001"}}"#, false),
+            (r#"{"ids":[],"wrong":{}}"#, false),
+            (r#"{"ids":[],"amounts":{},"extra":0}"#, false),
+        ] {
+            let value = crate::json::parse_value(body).unwrap().0;
+            let cast = ty.read_materialized(value);
+            assert_eq!(cast.is_some(), accepted, "{body}");
+            assert_eq!(cast, read(&ty, body).ok(), "{body}");
+        }
+    }
+
+    #[test]
+    fn only_declared_decimal_long_and_ulong_read_numeric_strings() {
+        use crate::datatype::{DecimalType, numeric};
+        for (ty, spelling, expected) in [
+            (
+                DataType::Number,
+                "19.990",
+                numeric::exact_text("19.990").unwrap(),
+            ),
+            (
+                DataType::Decimal(DecimalType::new(10, 2).unwrap()),
+                "19.99",
+                Value::Decimal {
+                    unscaled: 1999,
+                    scale: 2,
+                },
+            ),
+            (
+                DataType::LONG,
+                "9007199254740993",
+                Value::Int(9_007_199_254_740_993),
+            ),
+            (
+                DataType::ULONG,
+                "18446744073709551615",
+                Value::Uint(u64::MAX),
+            ),
+        ] {
+            assert_eq!(
+                deserialize(&ty, Value::Text(spelling.into())).unwrap(),
+                expected
+            );
+            for bad in ["abc", "+7", "01", " 7", "7.", "7e"] {
+                assert!(
+                    deserialize(&ty, Value::Text(bad.into())).is_err(),
+                    "{ty:?} {bad}"
+                );
+            }
+        }
+        assert!(read(&DataType::INT, r#""7""#).is_err());
+        assert!(read(&DataType::ULONG, r#""-1""#).is_err());
+        assert!(read(&DataType::LONG, r#""1.5""#).is_err());
+        assert!(read(&DataType::LONG, r#""9223372036854775808""#).is_err());
+        assert!(matches!(
+            read(&DataType::Variant, r#""7""#).unwrap(),
+            Value::Text(_)
+        ));
+        assert_eq!(
+            super::super::write_value(&read(&DataType::LONG, r#""9007199254740993""#).unwrap())
+                .unwrap(),
+            "9007199254740993"
+        );
+    }
+
+    #[test]
     fn a_declared_utc_timestamp_converts_only_a_valid_utc_string() {
         let ty = record(vec![("due", DataType::TIMESTAMP)]);
         let value = read(&ty, r#"{"due":"1969-12-31T23:59:59.75Z"}"#).unwrap();

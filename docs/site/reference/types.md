@@ -223,6 +223,11 @@ not become type identity.
 | `InvalidMapKey` | Key outside the canonical-key domain |
 | `BudgetExceeded` | Resolved type exceeds a type-tree bound |
 
+A declared `decimal`, `decimal(p,s)`, `long` or `ulong` field also accepts a
+JSON string that spells an exact number in range. For example, the string
+`"9007199254740993"` enters a `long` unchanged; `"01"` is not a valid JSON
+number. Output uses an unquoted number.
+
 ### JSON Schema 2020-12
 
 | Source or direction | Projection or refusal |
