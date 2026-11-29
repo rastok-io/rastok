@@ -774,7 +774,7 @@ graph app : App {{
         let value = Value::Enum("Cancelled".into());
         let json = rastok_core::json::write_value(&value).unwrap();
         assert_eq!(json, "\"Cancelled\"");
-        let (decoded, consumed) = rastok_core::json::parse_value(&json).unwrap();
+        let (decoded, consumed) = rastok_core::json::parse_schema_value(&json).unwrap();
         assert_eq!(consumed, json.len());
         assert_eq!(rastok_core::json::deserialize(&ty, decoded).unwrap(), value);
     }
@@ -1497,14 +1497,10 @@ fn json_reads_every_form_directly() {
     // The integer fold: a WRITTEN scale of zero or less collapses
     // to the int the program would otherwise spell (D-2026-08-10-7).
     assert_eq!(emitted("decimal(\"2\")"), Data::materialized(Value::Int(2)));
-    // A fraction inside a DOCUMENT stays exact too — value-canonical
-    // (the document's numbers are standard JSON).
+    // A schemaless fraction uses the double that renders the same number.
     assert_eq!(
         emitted("json! [19.99]"),
-        Data::materialized(Value::Array(vec![Value::Decimal {
-            unscaled: 1999,
-            scale: 2
-        }]))
+        Data::materialized(Value::Array(vec![Value::Double(19.99)]))
     );
 }
 

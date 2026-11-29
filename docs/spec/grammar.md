@@ -1071,7 +1071,7 @@ the DSL an explicit data literal uses the tagged-block / list pattern :
 | numeric | `7`, `7.0`, `0.1` | A typed position or numeric peer supplies the type, including in conditional arms. A floating literal must fit exactly, keep its displayed value, or fit binary64 by either test with an exact conversion from there to the narrower float. |
 | `string`    | `"…"` ; `string! { … }`                         | Rastok string, or the verbatim frontend — first newline excluded, margin set by the closing delimiter, no interpolation |
 | `array<byte>` | `base64! { … }` ; `asset("path")` | RFC 4648 standard, mandatory padding, ASCII whitespace ignored; or build-time bytes (D-2026-08-10-5). |
-| `variant` | `json! <json-value>`                           | the complete JSON value grammar (object, array, string, exact number, boolean, null); always `variant`; duplicate keys refuse |
+| `variant` | `json! <json-value>`                           | Object, array, string, number, boolean or null. Numbers use `long`, then `ulong`, then `double` if its shortest rendering preserves the input value. Duplicate keys and lossy numbers refuse. |
 | `string(max)` | `"image/png"` | A string of at most `max` Unicode scalar values. |
 | whole payload | `asset("path", "content_type")` ; `base64!("ct") { … }` | fresh bytes + canonical `meta.ext.content_type`, whole-data position ONLY (a nested field has no `meta.ext`) |
 

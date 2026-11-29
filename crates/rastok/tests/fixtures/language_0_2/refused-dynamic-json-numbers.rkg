@@ -1,0 +1,7 @@
+type R = struct { v: variant, w: variant }
+graph app : App { input in: bool; output out: R
+  operator o { input in: bool; output out: R; on in {
+    out = { v = json! 12345678901234567890123; w = json! 0.1234567890123456789 }
+  } }
+  in -> o -> out
+}

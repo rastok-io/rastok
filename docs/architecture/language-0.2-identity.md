@@ -322,3 +322,15 @@ literal checked against the bounded request-header field. Its semantic hash
 changes from `5709aa5ae68fbb2175be2aa3a0937902927be8f2c5feff4fe1be9d05890d8629`
 to `434e357af935e68e8ca147e89d3e4d510af6fee33342a24ca7b927fe02a125b6`.
 The companion `HttpServer` and both WebSocket hashes stay unchanged.
+
+On the 4b sources, changing **only** the schemaless JSON number reader
+left all 101 accepted hashes among 160 tracked programs and all 140 saved
+causal traces unchanged. A control that emits `json! 19.99` has a different
+carrier: its hash changes from
+`99c1865c72ddb7469d0371bbd5849c28a1eb40fb5803fc8d93359959ab320c14` to
+`2819ec97183e96e38a5339c6ba6dcf12bbe51dc1e63153493f06bd1af43217bf`.
+Its one scenario still passes; the SHA-256 of its trace changes from
+`d9ae9f40f7e74bc8705151b6ba0fed7d9fec8ab80599d8a23b346efb20e29dda` to
+`c71e45528624fc758b875f16dcbad4051ef8b4b915ff838fc8048112eeb9231d`.
+The package and recording already distinguish a decimal from a double;
+neither encoding needs a new format number for the reader change.

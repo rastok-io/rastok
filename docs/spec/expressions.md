@@ -353,8 +353,8 @@ json! "Ada"    // variant containing a JSON string
 The house JSON reader consumes exactly one value and reports its end.
 Trailing non-trivia before the host position's terminator is a JSON
 diagnostic, never a continuation in the expression language. Duplicate
-keys refuse. Numbers keep the existing exact integer/decimal128 rules;
-parsing never silently narrows a JSON number to `double`.
+keys refuse. A number in `json!` takes the first lossless carrier among
+`long`, `ulong` and `double`; a token none of them can represent is refused.
 
 ## 5. Narrowing
 
@@ -382,8 +382,10 @@ The implemented minimum is deliberately small and deterministic:
   value converts exactly to the target width.
   From a float, its shortest rendering supplies the exact value. Thus a
   `double` of 7.5 does not enter `int`, but a `double` of 0.1 enters
-  `decimal` as 0.1. NaN and infinity enter only floating types. This rule
-  changes neither a type test nor conformance of a received payload;
+  `decimal` as 0.1. NaN and infinity enter only floating types. With a
+  numeric carrier in a `variant`, `as? T` uses this conversion: a JSON
+  integer seven becomes 7.0 under `as? double`. An `is T` test still
+  tests the carried type without converting the value;
 - structural unions require exactly one conforming branch and record its
   canonical branch index;
 - a fixed decimal target rescales integer or exact-decimal carriers to its

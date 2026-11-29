@@ -227,7 +227,7 @@ not become type identity.
 
 | Source or direction | Projection or refusal |
 |---|---|
-| `null`, `boolean`, `string`, `number` | `null`, `bool`, `string`, exact `decimal` |
+| `null`, `boolean`, `string`, `number`, `integer` | `null`, `bool`, `string`, `double`, `long` |
 | Integer with inclusive bounds exactly matching a machine width | Corresponding signed or unsigned integer |
 | Integer range `0..10` | `LossyProjection`, rather than widening to a machine integer |
 | String enum; homogeneous array; equal `minItems` and `maxItems` | Enum; variable array; fixed array |

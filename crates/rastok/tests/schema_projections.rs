@@ -89,7 +89,8 @@ fn json_schema_supported_rows_project_to_the_exact_logical_type() {
             r#"{"type":"integer","minimum":0,"maximum":65535}"#,
             DataType::Integer(IntegerType::Unsigned(IntegerWidth::Bits16)),
         ),
-        (r#"{"type":"number"}"#, DataType::Number),
+        (r#"{"type":"number"}"#, DataType::DOUBLE),
+        (r#"{"type":"integer"}"#, DataType::LONG),
         (r#"{"type":["string"]}"#, DataType::Text),
         (
             r#"{"type":"string","enum":["ready","done"]}"#,
@@ -146,7 +147,7 @@ fn json_schema_reverse_projection_round_trips_or_refuses_a_named_loss() {
     let exact = [
         DataType::Bool,
         DataType::Integer(IntegerType::Unsigned(IntegerWidth::Bits64)),
-        DataType::Number,
+        DataType::DOUBLE,
         structure([
             ("a", DataType::Text),
             ("z", DataType::array(DataType::Bool)),

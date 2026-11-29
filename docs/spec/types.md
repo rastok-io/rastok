@@ -232,7 +232,7 @@ by an explicit conversion to `variant`.
 `decimal` is a closed exact-numeric scalar, not a floating-point escape
 hatch: it preserves whether its value is an integer or a bounded exact
 decimal until an explicit narrowing chooses a fixed integer, decimal or
-floating representation. It is useful for JSON Schema's numeric domain;
+floating representation. A declared JSON decimal is read exactly;
 it does not make unrelated fields dynamically typed. Equality of two
 `decimal` values uses their mathematical value, including inside a
 collection, a record or a Lab expectation. For example, seven and the

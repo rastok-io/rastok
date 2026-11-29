@@ -144,7 +144,7 @@ pub(crate) fn type_error(path: &str, error: TypeError) -> ProjectionError {
 }
 
 pub(crate) fn parse_json_document(text: &str) -> Result<Value, ProjectionError> {
-    let (value, consumed) = rastok_core::json::parse_value(text).map_err(|error| {
+    let (value, consumed) = rastok_core::json::parse_schema_value(text).map_err(|error| {
         ProjectionError::new(
             format!("$@{}", error.offset),
             LossReason::InvalidSchema,
