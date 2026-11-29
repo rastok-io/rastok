@@ -33,14 +33,14 @@ graph app : App {
   }
   operator feed {
     input in: string
-    output out: bytes
+    output out: array<byte>
     on in match {
       data == "empty" => out = base64! { }
       _ => out = base64! { YQ== }
     }
   }
   operator pair {
-    input body: bytes
+    input body: array<byte>
     input exit: ProcessExit
     output out: Run
     on (body, exit) match {

@@ -52,7 +52,7 @@ impl Drop for TestRoot {
 
 fn source(mode: &str, path: &str, max_read: Option<&str>) -> String {
     let input = if mode == "replace" {
-        "bytes"
+        "array<byte>"
     } else {
         "variant"
     };

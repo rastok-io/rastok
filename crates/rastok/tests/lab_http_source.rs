@@ -257,7 +257,7 @@ fn decoded_text_bytes_and_json_requests_use_their_resolved_pins() {
     let catalogue = ContractCatalog::try_m0().unwrap();
     for (codec, ty, value) in [
         ("string", "string", "\"hello\""),
-        ("bytes", "bytes", "base64! { aGVsbG8= }"),
+        ("bytes", "array<byte>", "base64! { aGVsbG8= }"),
         ("json", "variant", "json! { \"ok\": true }"),
     ] {
         let source = format!(

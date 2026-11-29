@@ -455,7 +455,7 @@ checked at the boundary; it is not parked under raw with guessed access.
 
 1. An identity pass-through or a route using only metadata does not force
    payload decoding. Encoded bytes are shared immutably.
-2. **Raw means external bytes.** A `bytes` reading port always sees
+2. **Raw means external bytes.** A `array<byte>` reading port always sees
    `Value::Bytes`; a `string` port sees `Value::Text` and rejects malformed
    UTF-8 with a typed fault. No content sniffing selects between them.
    For `é\n`, `size` is three on bytes and two on text.
@@ -538,7 +538,7 @@ D-2026-08-25-2 reserves the following optional leaves alongside
 | Leaf | Logical type | Meaning |
 |---|---|---|
 | `content_type` | `media_type` | canonical concrete Content-Type including parameters; absent when a peer spelling is invalid |
-| `http_headers` | `map<string,array<bytes>>` | lossless fields; non-empty lowercase ASCII token names and value arrays, repeated values in wire order, no HTTP/2-3 pseudo-fields |
+| `http_headers` | `map<string,array<array<byte>>>` | lossless fields; non-empty lowercase ASCII token names and value arrays, repeated values in wire order, no HTTP/2-3 pseudo-fields |
 | `http_method` | `string` | admitted request method |
 | `http_uri` | `string` | admitted or selected request URI under the contract |
 | `http_version` | `string` | observed `http/1.1`, `http/2`, or `http/3`; never semantic identity |

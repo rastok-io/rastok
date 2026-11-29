@@ -821,7 +821,6 @@ fn builtin_type(name: &str) -> Option<DataType> {
         "decimal" => DataType::Number,
         "string" => DataType::Text,
         "media_type" => DataType::MediaType,
-        "bytes" => DataType::BYTES,
         "duration" => DataType::DURATION,
         "timestamp" => DataType::TIMESTAMP,
         "variant" => DataType::Variant,
@@ -1830,7 +1829,19 @@ fn resolve_narrowed_reads(expr: &mut Expr, signature: &Signature) {
                 }
             }
         }
-        Expr::List(items) => resolve_numeric_elements(items.iter_mut(), signature),
+        Expr::List(items) => {
+            resolve_numeric_elements(items.iter_mut(), signature);
+            if !items.is_empty()
+                && items
+                    .iter()
+                    .all(|item| check(item, signature, None) == Ok(DataType::BYTE))
+            {
+                *expr = byte_array_literal(
+                    core::mem::take(items),
+                    crate::datatype::BinaryType::Variable,
+                );
+            }
+        }
         Expr::MapLit(fields) => {
             resolve_numeric_elements(fields.iter_mut().map(|(_, v)| v), signature)
         }
@@ -2218,6 +2229,7 @@ fn contextual_integer_tokens(
         // Brackets belonging to indices, calls or compound expressions do not.
         let (element, map) = match (ty, &first.tok, &last.tok) {
             (DataType::Array(a), Tok::LBrack, Tok::RBrack) => (a.element(), false),
+            (DataType::Bytes(_), Tok::LBrack, Tok::RBrack) => (&DataType::BYTE, false),
             (DataType::Map(m), Tok::LBrace, Tok::RBrace) => (m.value(), true),
             _ => continue,
         };
@@ -3388,6 +3400,25 @@ impl<'a> ExprParser<'_, 'a> {
 
     fn narrowing_target(&mut self, expr: &Expr) -> Result<NarrowTarget, Diagnostic> {
         let (name, range) = self.narrowing_name()?;
+        if name == "array" && self.eat(&Tok::Lt) {
+            if self.narrowing_name()?.0 != "byte" {
+                return Err(self.fail("use a named type for this array conversion"));
+            }
+            let ty = if self.eat(&Tok::Comma) {
+                let Some(Tok::Int(n)) = self.bump().map(|t| &t.tok) else {
+                    return Err(self.fail("expected a fixed byte length"));
+                };
+                let length = u32::try_from(*n)
+                    .ok()
+                    .and_then(|n| crate::datatype::ByteLength::new(n).ok())
+                    .ok_or_else(|| self.fail("invalid fixed byte length"))?;
+                DataType::Bytes(crate::datatype::BinaryType::Fixed(length))
+            } else {
+                DataType::BYTES
+            };
+            self.expect(&Tok::Gt, "`>`")?;
+            return Ok(NarrowTarget::Type(Box::new(NarrowType::new(ty))));
+        }
         if name == "decimal" && self.eat(&Tok::LParen) {
             let Some(Tok::Int(p)) = self.bump().map(|t| &t.tok) else {
                 return Err(self.fail("expected decimal precision"));
@@ -4019,12 +4050,16 @@ fn check_node(
                 DataType::Variant => Err(fail(String::from(
                     "variant must be narrowed with `is` or `as` before indexing",
                 ))),
-                DataType::Array(array) => {
+                ty @ (DataType::Array(_) | DataType::Bytes(_)) => {
                     if matches!(index_ty, DataType::Integer(_) | DataType::Variant) {
                         if text.is_some() && !signature.diagnostic_recovery {
                             prove_lookup(expr, signature, "this index can be out of range; write `[?…]` and handle the absent case").map_err(fail)?;
                         }
-                        Ok(array.element().clone())
+                        Ok(if let DataType::Array(array) = ty {
+                            array.element().clone()
+                        } else {
+                            DataType::BYTE
+                        })
                     } else {
                         Err(fail(String::from("a list index must be an integer")))
                     }
@@ -4420,6 +4455,11 @@ pub(crate) fn optional_call_type(
         {
             array.element().clone()
         }
+        (Function::OptionalIndex, DataType::Bytes(_), _)
+            if matches!(argument, DataType::Integer(_)) =>
+        {
+            DataType::BYTE
+        }
         (Function::OptionalIndex, DataType::Map(map), _)
             if argument.is_assignable_to(map.key()) =>
         {
@@ -4710,7 +4750,7 @@ fn check_function(
             let arg = check_node(&args[0], signature, child)?;
             match arg {
                 DataType::Text
-                | DataType::BYTES
+                | DataType::Bytes(_)
                 | DataType::Array(_)
                 | DataType::Map(_)
                 | DataType::Variant => Ok(DataType::INT),
@@ -4957,6 +4997,18 @@ fn join_types(left: &DataType, right: &DataType) -> DataType {
         left.clone()
     } else {
         left.common_numeric_type(right).unwrap_or(DataType::Variant)
+    }
+}
+
+/// A source list of bytes constructs compact data. The type witness belongs
+/// to the list expression, never to a JSON array or an arbitrary variant.
+#[must_use]
+pub fn byte_array_literal(items: Vec<Expr>, length: crate::datatype::BinaryType) -> Expr {
+    Expr::As {
+        expr: Box::new(Expr::List(items)),
+        target: Box::new(NarrowTarget::Type(Box::new(NarrowType::new(
+            DataType::Bytes(length),
+        )))),
     }
 }
 
@@ -5280,8 +5332,24 @@ fn eval_expr(expr: &Expr, bindings: &dyn Bindings) -> Result<EvalValue, Error> {
             expr: operand,
             target,
         } => {
-            let value =
-                materialize_deep(eval_expr(operand, bindings)?, bindings, true)?.into_value()?;
+            let value = if let Expr::As { .. } = expr
+                && let NarrowTarget::Type(ty) = target.as_ref()
+                && matches!(ty.ty(), DataType::Bytes(_))
+                && let Expr::List(items) = operand.as_ref()
+            {
+                let mut bytes = Vec::with_capacity(items.len());
+                for item in items {
+                    let EvalValue::Uint(n) = concrete(eval_expr(item, bindings)?, bindings)? else {
+                        return Err(fault(String::from("a byte array element must be a byte")));
+                    };
+                    bytes.push(u8::try_from(n).map_err(|_| {
+                        fault(String::from("a byte array element is out of range"))
+                    })?);
+                }
+                Value::Bytes(bytes)
+            } else {
+                materialize_deep(eval_expr(operand, bindings)?, bindings, true)?.into_value()?
+            };
             match narrow_value(value, target) {
                 Ok(v) => Ok(EvalValue::from(v)),
                 Err(e) if matches!(expr, Expr::TryAs { .. }) && e.is_mismatch() => {
@@ -5317,6 +5385,20 @@ fn eval_index(
     }
     let index = concrete(eval_expr(index, bindings)?, bindings)?;
     let (selected, missing) = match (base, index) {
+        (EvalValue::Bytes(bytes), EvalValue::Int(i)) => (
+            usize::try_from(i)
+                .ok()
+                .and_then(|i| bytes.get(i))
+                .map(|b| EvalValue::Uint(u64::from(*b))),
+            "byte index out of range",
+        ),
+        (EvalValue::Bytes(bytes), EvalValue::Uint(i)) => (
+            usize::try_from(i)
+                .ok()
+                .and_then(|i| bytes.get(i))
+                .map(|b| EvalValue::Uint(u64::from(*b))),
+            "byte index out of range",
+        ),
         (EvalValue::List(items), EvalValue::Int(i)) => (
             usize::try_from(i)
                 .ok()

@@ -33,7 +33,7 @@ See [instance ownership and bounded admission](../execution.md#instances-own-sta
 
 | Mode | Port | Direction | Type rule |
 |---|---|---|---|
-| all | `in` | input | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = string` → `string` |
+| all | `in` | input | `codec = bytes` → `array<byte>`; `codec = json` → `variant`; `codec = string` → `string` |
 | all | `out` | output | Same as `in` |
 | all | `exit` | output | WebSocketExit, below |
 

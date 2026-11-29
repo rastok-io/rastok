@@ -102,13 +102,13 @@ prefix, `subject.contains("urgent")` a substring, and
 
 ## Keep bytes and text distinct
 
-File reads produce `bytes`. Its inspection Operator, from
+File reads produce `array<byte>`. Its inspection Operator, from
 `examples/file-pipeline.rkg`, lines 16–25, accepts only nonempty bytes:
 
 ```rkg
 operator inspect {
-  input in: bytes
-  output accepted: bytes
+  input in: array<byte>
+  output accepted: array<byte>
   output bytes_read: int
   output empty: bool
   on in match {

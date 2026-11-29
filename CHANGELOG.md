@@ -24,6 +24,11 @@ The other source widths are `sbyte`, `byte`, `short`, `ushort`, `int`,
 `long`, `half`, `float` and `double`. A literal with a `u` suffix is a
 `uint` if it fits and a `ulong` otherwise; `4294967296u` cannot enter a `uint`.
 
+The binary value type is `array<byte>`, or `array<byte,N>` for a fixed length.
+It keeps its compact encoding. `size(b)` counts bytes and `b[?i]` returns the
+byte at the index, or null. The `bytes` wire codec keeps its name. JSON does
+not implicitly encode or decode these values as base64, even with a schema.
+
 The exact free-scale type is now `decimal`, not `number`.
 `decimal("19.99")` returns it. `decimal(p,s)` keeps its fixed precision
 and scale. When two fixed exact types need more than 38 digits to share

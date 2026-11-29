@@ -9,6 +9,59 @@ use rastok::compiler::compile;
 use rastok::connector::contract::ContractCatalog;
 
 #[test]
+fn byte_arrays_remain_compact_and_have_no_json_wire_spelling() {
+    use rastok::{datatype::DataType, value::Value};
+    let compiled = compile(
+        &[include_str!(
+            "fixtures/language_0_2/compact-byte-arrays.rkg"
+        )],
+        &ContractCatalog::try_m0().unwrap(),
+    )
+    .unwrap();
+    let (plan, hash) =
+        rastok::plan::decode(&rastok::plan::encode(&compiled.plan, &compiled.hash)).unwrap();
+    let scenarios = rastok::lab::run_program(
+        &plan,
+        hash,
+        rastok::plan::GraphVersion(1),
+        &compiled.labs[0],
+        None,
+    );
+    assert_eq!(scenarios.len(), 1);
+    assert!(scenarios[0].report.passed(), "{:?}", scenarios[0].report);
+    assert_eq!(DataType::array(DataType::BYTE), DataType::BYTES);
+    assert!(rastok_core::json::write_value(&Value::Bytes(vec![104, 105])).is_err());
+    assert!(!rastok_core::json::supports_type(&DataType::BYTES));
+}
+
+#[test]
+fn byte_array_literals_construct_the_same_buffer_as_a_binary_frontend() {
+    let source = r#"graph app : App {
+      input in: byte; output direct: array<byte>; output inferred: array<byte>
+      operator collect { input in: byte; output direct: array<byte>; output inferred: array<byte>
+        on in { val xs = [data]; direct = [data, 255]; inferred = xs }
+      }
+      in -> collect; collect.direct -> direct; collect.inferred -> inferred
+    }
+    lab L { scenario buffer {
+      app.in = 0
+      expect app.direct == base64! { AP8= }
+      expect app.inferred == base64! { AA== }
+    } }"#;
+    let compiled = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap();
+    let (plan, hash) =
+        rastok::plan::decode(&rastok::plan::encode(&compiled.plan, &compiled.hash)).unwrap();
+    let scenarios = rastok::lab::run_program(
+        &plan,
+        hash,
+        rastok::plan::GraphVersion(1),
+        &compiled.labs[0],
+        None,
+    );
+    assert!(scenarios[0].report.passed(), "{:?}", scenarios[0].report);
+}
+
+#[test]
 fn scalar_rendering_folds_constants_and_preserves_dynamic_width_on_transport() {
     use rastok::expr::{Expr, Function};
     use rastok::plan::{Dispatch, DispatchStep, EmitValue, NodeKind};
@@ -2160,10 +2213,10 @@ fn nested_dispatch_arms_follow_the_canonical_asset_remap() {
         r#"
 graph app : App {{
   input in: bool
-  output out: bytes
+  output out: array<byte>
   operator choose {{
     input in: bool
-    output out: bytes
+    output out: array<byte>
     on in match data {{
       true => match {{
         data => out = asset("{first_name}")

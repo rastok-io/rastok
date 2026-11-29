@@ -14,8 +14,8 @@ graph file_pipeline : App {
     timeout = duration("2s")
   }
   operator inspect {
-    input in: bytes
-    output accepted: bytes
+    input in: array<byte>
+    output accepted: array<byte>
     output bytes_read: int
     output empty: bool
     on in match {

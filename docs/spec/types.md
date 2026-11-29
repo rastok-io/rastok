@@ -34,11 +34,11 @@ These planes are orthogonal:
 | External content type | What does the outside protocol call those bytes? | `meta.ext.content_type` |
 
 The persisted and transported representation of `data` is bytes. That
-does **not** make every logical payload `bytes`: `bytes` is the logical
+does **not** make every logical payload `array<byte>`: `array<byte>` is the logical
 type of opaque binary content. An Avro document can be a logical
 `struct` represented as Avro; an Arrow IPC buffer can be a logical
 `array<struct>`; a PDF whose structure Rastok does not interpret is
-logical `bytes` represented as raw bytes.
+logical `array<byte>` represented as raw bytes.
 
 The full logical type is resolved through the emitting graph's schema
 and `graph_version`; it is not repeated as a complete tree in every
@@ -61,7 +61,7 @@ DataType = scalar
 
 Scalars include `null`, `bool`, signed and unsigned integers with an
 explicit width, floating-point values with an explicit width, exact
-`decimal(p,s)`, exact `decimal`, `string`, open canonical `media_type`, `bytes`
+`decimal(p,s)`, exact `decimal`, `string`, open canonical `media_type`, `array<byte>`
 and the logical families anchored on
 Arrow semantics (`date`, `time`, `timestamp`, `timestamp_ntz`,
 `duration`, `interval`, `uuid`). Fixed-size binary and fixed-size lists
@@ -80,7 +80,7 @@ The canonical scalar constructors and source aliases are exact:
 | `float(bits)` | IEEE binary16, binary32 or binary64 | `half`, `float`, `double` |
 | `decimal(precision, scale)` | decimal128 only: `1 ≤ precision ≤ 38`, `-38 ≤ scale ≤ 38` | `decimal(p,s)` |
 | Free-scale decimal | 38 significant digits, scale from -6143 to 6144, never binary floating point | `decimal` |
-| `bytes(length?)` | absent = variable; fixed `1 ≤ length ≤ 2³¹-1` | `bytes`, `bytes(n)` |
+| Compact byte array | variable, or fixed `1 ≤ length ≤ 2³¹-1` | `array<byte>`, `array<byte,N>` |
 | `string`, `bool`, `null`, `uuid` | no parameter | same word |
 | `media_type` | one concrete RFC media type; wildcards are ranges and refuse | `media_type`; values use `media_type(string)` or a contextually typed literal |
 | `date(unit)` | `day | millisecond`; `date` defaults to `day` | `date`, `date(unit)` |
@@ -97,8 +97,8 @@ alternative spellings. An unsigned literal takes the first of `uint` and
 
 Current source subset: temporal declarations accept the bare `date`,
 `time`, `timestamp`, `timestamp_ntz` and `duration` names with the defaults
-listed above. Parameterized temporal types, `interval(unit)`, `bytes(n)`
-and `array<T,N>` belong to the logical model and schema projections, but
+listed above. Parameterized temporal types, `interval(unit)`, and fixed
+arrays with an element other than `byte` belong to the logical model, but
 their source declarations are deferred explicitly with `E-PARSE-DEFERRED`.
 There is no built-in bare `interval` type in this subset. This restriction
 does not apply to value constructors such as `duration("2s")`.
@@ -394,7 +394,7 @@ not logical types. A dictionary with a schema-known closed value set may
 project to an `enum`; otherwise it projects to its decoded value type.
 An extension or recursive external schema outside the supported v1
 profile is refused with its path and reason. It is never silently
-flattened to `bytes` or `variant`.
+flattened to `array<byte>` or `variant`.
 
 Schema translation lives at std/Connector boundaries. The no_std core
 owns only the canonical `DataType` and `Value` algebra; it does not depend
@@ -485,7 +485,7 @@ codec selects `variant | string | bytes` for both `in` and `out`, and one
 complete HTTP body or WebSocket message is one value without line framing.
 They declare no `err`: usable HTTP bodies stay on `out`, while protocol and
 transport termination is a case of the connector's tagged `exit` union.
-Lossless HTTP fields live in metadata as `map<string,array<bytes>>`; the array
+Lossless HTTP fields live in metadata as `map<string,array<array<byte>>>`; the array
 preserves repeated-value order and avoids pretending every valid field value
 is UTF-8.
 
@@ -523,7 +523,7 @@ guessed.
 `JsonEncodable(T)` is checked, not assumed. A JSON-encoding input
 (`codec = json | jsonl | ndjson`) refuses at check with `E-TYPE-INVALID`
 when the resolved type of an attached producer contains, at any depth,
-`bytes`, a temporal type (`duration`, `timestamp`, `date`, `time`,
+`array<byte>`, a temporal type (`duration`, `timestamp`, `date`, `time`,
 `timestamp_ntz`, `interval`), `uuid`, a map whose key is not a string, or a
 tagged union. The diagnostic names the first offending field path.
 

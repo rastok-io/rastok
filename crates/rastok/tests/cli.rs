@@ -1109,7 +1109,7 @@ fn run_can_bind_the_real_file_driver_with_an_explicit_root() {
         &source_path,
         r#"graph file_cli : App {
   input in: variant
-  output out: bytes
+  output out: array<byte>
   connector file : File {
     mode = read
     path = "artifact.bin"
@@ -1156,7 +1156,7 @@ fn a_recorded_file_run_replays_after_the_world_and_source_are_removed() {
         &source,
         r#"graph file_read : App {
   input in: variant
-  output out: bytes
+  output out: array<byte>
   connector file : File { mode = read ; path = "input.bin" }
   in -> file -> out
   file.exit -> nothing

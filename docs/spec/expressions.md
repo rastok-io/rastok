@@ -317,7 +317,7 @@ The common syntax does not erase semantic distinctions:
 |---|---|---|
 | `json!` | data reader | `variant` |
 | `string!` | verbatim reader | `string` |
-| `base64!` | binary reader | `bytes` |
+| `base64!` | binary reader | `array<byte>` |
 | `jq!` | pure guest compiler | normally `variant -> variant` |
 | `sql!` | pure guest compiler | relational view over `array<struct>` |
 | registered name, e.g. `starlark!` | contract-selected frontend | its declared input/output types |

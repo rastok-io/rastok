@@ -762,7 +762,7 @@ fn whitepaper_retry_example_checks_with_its_real_contract() {
         .unwrap()
         .0;
     let source = format!(
-        "graph demo : App {{\ninput in: bytes\n{declaration}\nin -> partner\npartner.out -> nothing\npartner.exit -> nothing\n}}"
+        "graph demo : App {{\ninput in: array<byte>\n{declaration}\nin -> partner\npartner.out -> nothing\npartner.exit -> nothing\n}}"
     );
     rastok::compiler::compile(
         &[&source],

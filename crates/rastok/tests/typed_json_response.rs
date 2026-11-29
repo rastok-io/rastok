@@ -192,7 +192,7 @@ fn the_independent_validator_rechecks_projected_json_restrictions() {
 #[test]
 fn unsupported_json_target_encodings_refuse_at_check() {
     for ty in [
-        "bytes",
+        "array<byte>",
         "date",
         "duration",
         "timestamp_ntz",

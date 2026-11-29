@@ -154,8 +154,8 @@ fn graph_file_profiles_rederive_never_and_exactly_one_frame_production() {
         let source = format!(
             r#"
 graph app : App + Loop {{
-  input in: bytes
-  output err: union {{ LoopExpired {{ last_state: bytes }} }}
+  input in: array<byte>
+  output err: union {{ LoopExpired {{ last_state: array<byte> }} }}
   Loop.fuel = 2
   connector file : File {{ mode = {mode}; path = "unused.bin"; timeout = duration("1s") }}
   in -> file

@@ -301,3 +301,9 @@ match byte for byte.
 | `variant-numeric-equality.rkg` | `uint` | `13ea59523dfccd14b062492976c6a2b642def315e49d0d729e5bbc4a65162c4d` → `a209d84d22de58eea0c0f908cc4b26ccf29de78a2da54fa1b18650be82615dd8` | Compares small unsigned values erased into a variant. |
 | `ui-two-retries.rkg` | `ulong` | Unchanged | The Process overflow limit remains a 64-bit contract field. |
 | `agent-http.rkg` | `ulong` | Unchanged | Published token measurements retain their 64-bit domain. |
+
+The two published programs that changed from `bytes` to `array<byte>`
+keep the same compact type and semantic hash: `file-pipeline.rkg`
+(`850c57014dd9a7240ea670306bbdef0040e96ff2d78bfebfde32938a9ef9d44d`)
+and `agent-chat.rkg`
+(`2d223f6e218a42204ff7bd3214320832160d9a9944c29a145314a29ac68e35fa`).

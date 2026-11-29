@@ -92,7 +92,7 @@ fn assert_non_json_request(ty: &str, sort: &str) {
 
 #[test]
 fn json_requests_refuse_bytes() {
-    assert_non_json_request("bytes", "bytes");
+    assert_non_json_request("array<byte>", "array<byte>");
 }
 #[test]
 fn json_requests_refuse_duration() {
@@ -293,7 +293,7 @@ fn a_json_refusal_identifies_the_bad_producer_among_two_routes() {
 
 #[test]
 fn a_known_non_json_field_refuses_even_beside_a_variant_field() {
-    for known in ["bytes", "timestamp"] {
+    for known in ["array<byte>", "timestamp"] {
         refusal_with(
             &json_request_graph(&format!("struct {{ arbitrary: variant, known: {known} }}")),
             "E-TYPE-INVALID",

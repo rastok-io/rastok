@@ -33,8 +33,8 @@ Calls on one instance are serialized; [queue time counts toward `timeout`](../ex
 
 | Mode | Port | Direction | Type rule |
 |---|---|---|---|
-| all | `in` | input | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = string` → `string` |
-| all | `out` | output | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = string` → `string`; explicit JSON response type admitted |
+| all | `in` | input | `codec = bytes` → `array<byte>`; `codec = json` → `variant`; `codec = string` → `string` |
+| all | `out` | output | `codec = bytes` → `array<byte>`; `codec = json` → `variant`; `codec = string` → `string`; explicit JSON response type admitted |
 | all | `exit` | output | HttpClientExit, below |
 
 | Mode | Output cardinality |
