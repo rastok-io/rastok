@@ -955,6 +955,13 @@ fn expression_fields_tree(fields: &[(String, expr::Expr)]) -> Cbor {
 
 fn narrow_target_tree(target: &expr::NarrowTarget) -> Cbor {
     match target {
+        expr::NarrowTarget::Type(target) if let Some(source) = target.source() => {
+            Cbor::Array(vec![
+                Cbor::Uint(3),
+                type_tree(source),
+                type_tree(target.ty()),
+            ])
+        }
         expr::NarrowTarget::Type(target) => {
             let mut parts = vec![Cbor::Uint(1), type_tree(target.ty())];
             if let Some(discriminator) = target.discriminator() {
@@ -1561,6 +1568,9 @@ fn narrow_target_level(target: &expr::NarrowTarget) -> usize {
     match target {
         expr::NarrowTarget::Type(target) => {
             let base = 1 + data_type_level(target.ty());
+            if let Some(source) = target.source() {
+                return base.max(1 + data_type_level(source));
+            }
             if let Some(discriminator) = target.discriminator() {
                 base.max(if discriminator.mapping().is_empty() {
                     2
@@ -2288,6 +2298,9 @@ fn expression_fields_from(tree: &Cbor) -> Result<Vec<(String, expr::Expr)>, Deco
 
 fn narrow_target_from(tree: &Cbor) -> Result<expr::NarrowTarget, DecodeError> {
     match array_of(tree, "narrow target")? {
+        [Cbor::Uint(3), source, target] => Ok(expr::NarrowTarget::Type(alloc::boxed::Box::new(
+            expr::NarrowType::conversion(type_from(source)?, type_from(target)?),
+        ))),
         [Cbor::Uint(1), ty] => Ok(expr::NarrowTarget::Type(alloc::boxed::Box::new(
             expr::NarrowType::new(type_from(ty)?),
         ))),

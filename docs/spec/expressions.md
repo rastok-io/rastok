@@ -376,6 +376,13 @@ The implemented minimum is deliberately small and deterministic:
 - `is T` returns false for an ordinary non-match, but ambiguity or malformed
   discriminator configuration is a typed evaluation fault;
 - `as T` requires a proof (§1.5); `as? T` represents an ordinary mismatch as null;
+- between numeric types, a checked conversion preserves the value. A float
+  accepts the exact binary value, or a value whose shortest rendering at
+  the target width denotes the same decimal number as the source.
+  From a float, its shortest rendering supplies the exact value. Thus a
+  `double` of 7.5 does not enter `int`, but a `double` of 0.1 enters
+  `number` as 0.1. NaN and infinity enter only floating types. This rule
+  changes neither a type test nor conformance of a received payload;
 - structural unions require exactly one conforming branch and record its
   canonical branch index;
 - a fixed decimal target rescales integer or exact-decimal carriers to its

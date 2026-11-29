@@ -2,6 +2,7 @@
 
 use super::{EvalValue, keyed_map_eq_by, struct_fields_eq, values_equal, without_optional_null};
 use crate::datatype::{DataType, IntegerType, StructType};
+use crate::datatype::{FloatType, numeric};
 use crate::value::Value;
 
 fn contains_number(ty: &DataType) -> bool {
@@ -57,31 +58,11 @@ fn exact(value: &EvalValue) -> Option<(i128, i64)> {
         EvalValue::Decimal { unscaled, scale } => (*unscaled, i64::from(*scale)),
         _ => return None,
     };
-    Some(normalized(coefficient, scale))
-}
-
-fn normalized(mut coefficient: i128, mut scale: i64) -> (i128, i64) {
-    if coefficient == 0 {
-        return (0, 0);
-    }
-    while coefficient % 10 == 0 {
-        coefficient /= 10;
-        scale -= 1;
-    }
-    (coefficient, scale)
+    Some(numeric::normalized(coefficient, scale))
 }
 
 fn rendered_double(value: f64) -> Option<(i128, i64)> {
-    use crate::json::{DeclaredNumber, parse_declared_number};
-    if !value.is_finite() {
-        return None;
-    }
-    // The same shortest significand as Display, without hundreds of padding
-    // zeros for very large values. The decimal reader keeps its normal budget.
-    match parse_declared_number(&alloc::format!("{value:e}")).ok()? {
-        DeclaredNumber::Int(n) => Some(normalized(i128::from(n), 0)),
-        DeclaredNumber::Decimal { unscaled, scale } => Some(normalized(unscaled, i64::from(scale))),
-    }
+    exact(&numeric::rendered_exact(value, FloatType::Binary64)?.into())
 }
 
 pub(super) fn numeric_values_equal(a: &EvalValue, b: &EvalValue) -> bool {

@@ -144,6 +144,13 @@ number or another narrower type. The receiver still has to be evaluable.
 | `on in where predicate { ... }` | Single-input filter | False consumes the input and emits nothing |
 | `on (a, b) where predicate ...` | Join candidate selection | False consumes nothing; bounded waiting is covered in [Instances, state and time](../guide/06-instances-state-and-time.md) |
 
+Between numeric types, `as?` returns null if the value would change. A
+binary float is worth the number shown by its shortest rendering:
+`0.1 as? number` gives the exact number 0.1, while `7.5 as? int` gives
+null. A float also accepts an exactly representable value even if it displays
+fewer digits: `4.099999904632568359375 as float` displays `4.1`. A declared
+decimal can be the target directly: `n as? decimal(5,2)`.
+
 For a `map<string,variant>`, `m[?k]` returns the stored value or null.
 Use `(m[?k] as? string).orValue("missing")` if you need a string even
 when the key is missing or the stored value is not a string.

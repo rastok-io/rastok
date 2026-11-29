@@ -198,7 +198,7 @@ fn unproven_reads_and_invalid_constants_refuse_at_check() {
     }
     // A reaction checks closed conversions just as a declaration does.
     for (value, ty) in [
-        ("0.1 as float", "float"),
+        ("0.123456789 as float", "float"),
         ("media_type(\"bad\")", "media_type"),
     ] {
         let source = format!(
@@ -210,6 +210,25 @@ fn unproven_reads_and_invalid_constants_refuse_at_check() {
         assert_eq!(d.code().as_str(), "E-EXPR", "{err:?}");
         assert_eq!(d.phase(), rastok::diagnostics::Phase::Check);
     }
+}
+
+#[test]
+fn a_checked_float_conversion_keeps_the_displayed_value_in_a_decoded_package() {
+    assert_roundtrip_scenarios(
+        r#"graph app : App {
+            input in: int; output out: string
+            operator o { input in: int; output out: string; on in {
+                val f = 0.1 as float
+                out = string(f as double)
+            } }
+            in -> o -> out
+        }
+        lab numbers { scenario displayed {
+            app.in = 1
+            expect app.out == "0.1"
+        } }"#,
+        1,
+    );
 }
 
 #[test]
