@@ -822,7 +822,8 @@ impl Checker<'_, '_> {
                             E_EXPR
                         }
                         expr::DiagnosticKind::DuplicateMapKey => E_DUP_KEY,
-                        expr::DiagnosticKind::IntegerRange(_) => E_PORT_TYPE,
+                        expr::DiagnosticKind::IntegerRange(_)
+                        | expr::DiagnosticKind::NumericLiteral(_) => E_PORT_TYPE,
                         expr::DiagnosticKind::AssetCall => E_ASSET,
                         // The depth gate: the same named refusal the
                         // plan validator maps at the plan phase, first
@@ -848,6 +849,10 @@ impl Checker<'_, '_> {
                         expr::DiagnosticKind::IntegerRange(ty) => adapted
                             .with_field("port", expected.map_or("value", |(_, port)| port))
                             .with_field("expected", DataType::Integer(ty).to_string())
+                            .with_field("found", &source.text[diagnostic.range]),
+                        expr::DiagnosticKind::NumericLiteral(ty) => adapted
+                            .with_field("port", expected.map_or("value", |(_, port)| port))
+                            .with_field("expected", ty.to_string())
                             .with_field("found", &source.text[diagnostic.range]),
                         _ => adapted.with_field("detail", diagnostic.message),
                     });

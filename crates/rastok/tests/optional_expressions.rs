@@ -237,6 +237,52 @@ fn string_member_functions_compare_strings_in_a_decoded_package() {
 }
 
 #[test]
+fn numeric_literals_and_written_conversions_agree_on_both_float_criteria() {
+    let source = r#"graph numbers : App {
+        input in: int; output out: string
+        operator read { input in: int; output out: string; on in {
+            val direct: float = LITERAL
+            val cast = LITERAL as float
+            out = string(direct) + "/" + string(cast)
+        } }
+        in -> read -> out
+    }
+    lab numbers { scenario agrees { app.in = 1
+        expect app.out == "RESULT/RESULT"
+    } }"#;
+    for (literal, result) in [("4.099999904632568359375", "4.1"), ("0.1", "0.1")] {
+        assert_roundtrip_scenarios(
+            &source.replace("LITERAL", literal).replace("RESULT", result),
+            1,
+        );
+    }
+    for (literal, candidate) in [("0.123456789", "0.12345679"), ("16777217", "16777216")] {
+        let source = source.replace("LITERAL", literal);
+        let bag = compile(&[&source], &ContractCatalog::try_m0().unwrap()).unwrap_err();
+        assert!(
+            bag.diagnostics()
+                .iter()
+                .any(|d| d.code().as_str() == "E-PORT-TYPE"
+                    && d.message().contains(literal)
+                    && d.message().contains(candidate)),
+            "{bag:?}"
+        );
+    }
+}
+
+#[test]
+fn literals_use_their_numeric_destination_in_reactions_and_expectations() {
+    assert_roundtrip_scenarios(
+        include_str!("fixtures/language_0_2/contextual-numeric-literals.rkg"),
+        1,
+    );
+    assert_roundtrip_scenarios(
+        include_str!("fixtures/language_0_2/binary32-arithmetic.rkg"),
+        2,
+    );
+}
+
+#[test]
 fn integer_literals_take_the_declared_type_without_changing_the_suffixed_plan() {
     let source = include_str!("fixtures/language_0_2/integer-destinations.rkg");
     let compilation = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap();
@@ -355,7 +401,6 @@ fn mixed_numeric_equality_refuses_in_both_directions_at_check() {
         ("ou", "i"),
         ("oi", "u"),
         ("f", "i"),
-        ("f", "7"),
         ("f", "u"),
         ("n", "u"),
         ("ou", "oi"),
@@ -371,6 +416,9 @@ fn mixed_numeric_equality_refuses_in_both_directions_at_check() {
                 );
             }
         }
+    }
+    for comparison in ["f == 7", "7 == f", "f != 7", "7 != f"] {
+        assert_eq!(expr::compile(comparison, &sig).unwrap().ty, DataType::Bool);
     }
 }
 
@@ -677,7 +725,7 @@ fn integer_comparisons_contextualize_only_whole_literals_on_either_side() {
             assert!(expr::compile(&source, &sig).is_err(), "{source}");
         }
     }
-    assert!(expr::compile("u + 7", &sig).is_err());
+    assert_eq!(expr::compile("u + 7", &sig).unwrap().ty, DataType::UINT);
 }
 
 #[test]
