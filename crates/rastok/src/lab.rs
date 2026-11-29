@@ -1169,7 +1169,7 @@ fn draft(port: &node::Port, value: &EmitValue) -> Result<EnvelopeDraft, String> 
                         // the external context (D-2026-08-10-1).
                         ext.insert(
                             field.clone(),
-                            runtime::to_meta_value(&value)
+                            runtime::to_ext_meta_value(field, &value)
                                 .map_err(|fault| format!("the injection: {fault}"))?,
                         );
                     }

@@ -135,7 +135,7 @@ fn json_requests_accept_the_writers_scalar_and_collection_types() {
         "string?",
         "map<string, int>",
         "double",
-        "media_type",
+        "string(255)",
     ] {
         compile_one(&json_request_graph(ty)).unwrap();
     }
@@ -584,11 +584,11 @@ fn all_four_network_contracts_cross_the_source_to_validated_plan_boundary() {
     let cases = [
         (
             "HttpClient",
-            "    url = \"https://example.test/v1\"\n    headers = { content_type = media_type(\"application/octet-stream\") }\n    custom_headers = { \"X-Trace-Id\": [\"one\"] }\n    tls_certificate = base64! { Y2VydA== }\n    tls_private_key = base64! { a2V5 }\n    timeout = duration(\"5s\")\n    codec = bytes\n    idempotent = true ; behavior = deterministic",
+            "    url = \"https://example.test/v1\"\n    headers = { content_type = \"application/octet-stream\" }\n    custom_headers = { \"X-Trace-Id\": [\"one\"] }\n    tls_certificate = base64! { Y2VydA== }\n    tls_private_key = base64! { a2V5 }\n    timeout = duration(\"5s\")\n    codec = bytes\n    idempotent = true ; behavior = deterministic",
             "  in -> network -> out",
             rastok::connector::stdlib::HTTP_CLIENT_CONNECTOR_ID,
             rastok::connector::ExchangeKind::Call,
-            "5709aa5ae68fbb2175be2aa3a0937902927be8f2c5feff4fe1be9d05890d8629",
+            "434e357af935e68e8ca147e89d3e4d510af6fee33342a24ca7b927fe02a125b6",
         ),
         (
             "HttpServer",
@@ -654,7 +654,7 @@ fn all_four_network_contracts_cross_the_source_to_validated_plan_boundary() {
 fn typed_http_headers_keep_known_fields_precise_and_extensions_open() {
     let source = network_graph(
         "HttpClient",
-        "    url = \"https://example.test/v1\"\n    headers = { content_type = media_type(\"Application/Problem+JSON; Charset=UTF-8\") }\n    custom_headers = { \"X-Trace-ID\": [\"one\", \"two\"] }\n    timeout = duration(\"5s\")\n    codec = bytes\n    idempotent = true ; behavior = deterministic",
+        "    url = \"https://example.test/v1\"\n    headers = { content_type = \"Application/Problem+JSON; Charset=UTF-8\" }\n    custom_headers = { \"X-Trace-ID\": [\"one\", \"two\"] }\n    timeout = duration(\"5s\")\n    codec = bytes\n    idempotent = true ; behavior = deterministic",
         "  in -> network -> out",
     );
     compile_one(&source).expect("typed and extension request fields compile together");

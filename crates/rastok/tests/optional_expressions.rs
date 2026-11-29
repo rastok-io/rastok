@@ -282,7 +282,7 @@ fn unproven_reads_and_invalid_constants_refuse_at_check() {
     // A reaction checks closed conversions just as a declaration does.
     for (value, ty) in [
         ("0.123456789 as float", "float"),
-        ("media_type(\"bad\")", "media_type"),
+        ("duration(\"bad\")", "duration"),
     ] {
         let source = format!(
             "graph app : App {{ input in: int; output out: {ty}; operator o {{ input in: int; output out: {ty}; on in {{ out = {value} }} }}; in -> o -> out }}"

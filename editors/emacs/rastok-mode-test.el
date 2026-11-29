@@ -54,9 +54,9 @@
     (rastok-test--face "==" 'font-lock-builtin-face)
     (rastok-test--face "hello" 'font-lock-string-face))
   (dolist (type '("struct" "union" "enum" "map" "array" "table" "bool" "int"
-                  "long" "uint" "float" "double" "number" "decimal" "string"
-                  "bytes" "variant" "date" "time" "uuid" "timestamp"
-                  "timestamp_ntz" "duration" "media_type"))
+                  "long" "uint" "float" "double" "sbyte" "byte" "short" "ushort" "ulong" "half" "decimal" "string"
+                  "variant" "date" "time" "uuid" "timestamp"
+                  "timestamp_ntz" "duration"))
     (rastok-test--source (concat "input request: " type)
       (rastok-test--face type 'font-lock-type-face))))
 

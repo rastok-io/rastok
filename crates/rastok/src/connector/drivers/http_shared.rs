@@ -30,6 +30,38 @@ impl HttpVersion {
     }
 }
 
+/// A raw header is preserved separately even if its MIME syntax is invalid.
+#[derive(Debug)]
+pub(crate) struct ContentTypeTooLong;
+
+/// A length refusal is a refusal of delivery, not an absent metadata field.
+pub(crate) fn received_content_type(
+    headers: &std::collections::BTreeMap<String, Vec<Vec<u8>>>,
+) -> Result<Option<String>, ContentTypeTooLong> {
+    let Some(values) = headers.get("content-type") else {
+        return Ok(None);
+    };
+    let max = crate::envelope::CONTENT_TYPE_MAX_CHARS as usize;
+    for raw in values {
+        if raw.len() > max
+            && std::str::from_utf8(raw).map_or(raw.len(), |s| s.chars().count()) > max
+        {
+            return Err(ContentTypeTooLong);
+        }
+    }
+    let [only] = values.as_slice() else {
+        return Ok(None);
+    };
+    match std::str::from_utf8(only)
+        .ok()
+        .map(crate::datatype::canonical_media_type)
+    {
+        Some(Ok(canonical)) => Ok(Some(canonical)),
+        Some(Err(crate::datatype::MediaTypeError::TooLong)) => Err(ContentTypeTooLong),
+        _ => Ok(None),
+    }
+}
+
 /// Decodes one complete HTTP body under the sheet-selected logical codec.
 pub(crate) fn decode_body(codec: &str, body: Vec<u8>) -> Option<Data> {
     match codec {

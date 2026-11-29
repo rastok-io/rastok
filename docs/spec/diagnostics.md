@@ -10,7 +10,7 @@ Runtime outcome cases (`JoinExpired`, `LoopExpired`,
 ordinary typed port payloads, hashed through their resolved types and
 compared in the causal core. They live in their home specs, not here.
 
-The expression registry includes `media_type(string)` and
+The expression registry includes
 `has(object.member)`. New or renamed executable diagnostics enter this
 catalog only with focused tests. A deferred design name is not a claim that
 the CLI currently emits it; the current core may refuse through an existing

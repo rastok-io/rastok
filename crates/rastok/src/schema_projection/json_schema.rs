@@ -248,8 +248,10 @@ fn project_typed(
                     .map(DataType::Enum)
                     .map_err(|error| type_error(&symbols_path, error));
             }
-            ensure_no_constraints(map, path, &["type"])?;
-            Ok(DataType::Text)
+            ensure_no_constraints(map, path, &["type", "maxLength"])?;
+            map.get("maxLength").map_or(Ok(DataType::Text), |n| {
+                as_u32(n, &field_path(path, "maxLength")).map(DataType::BoundedText)
+            })
         }
         "integer" => {
             ensure_no_constraints(map, path, &["type", "minimum", "maximum"])?;
@@ -509,12 +511,10 @@ fn reverse_type(ty: &DataType, path: &str, root: bool) -> Result<Value, Projecti
         DataType::Null => typed("null"),
         DataType::Bool => typed("boolean"),
         DataType::Text => typed("string"),
-        DataType::MediaType => {
-            return unsupported_target(
-                path,
-                "standard JSON Schema has no exact concrete-media-type scalar",
-            );
-        }
+        DataType::BoundedText(max) => object([
+            (String::from("type"), text("string")),
+            (String::from("maxLength"), Value::Uint(u64::from(*max))),
+        ]),
         DataType::Number => typed("number"),
         DataType::Integer(integer) => reverse_integer(*integer)?,
         DataType::Enum(enumeration) => object([
@@ -730,6 +730,7 @@ fn ensure_known_keywords(
         "enum",
         "minimum",
         "maximum",
+        "maxLength",
         "items",
         "minItems",
         "maxItems",

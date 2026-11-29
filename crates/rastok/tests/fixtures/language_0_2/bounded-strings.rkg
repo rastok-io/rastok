@@ -1,0 +1,14 @@
+type T = struct { ct: string(255), name: string }
+type R = struct { ct: string, short: string(8)? }
+graph app : App { input in: T; output out: R
+  operator o { input in: T; output out: R; on in {
+    out = { ct = data.ct; short = data.name as? string(8) }
+  } }
+  in -> o -> out
+}
+lab L {
+  scenario a_bounded_string {
+    app.in = { ct = "application/vnd.acme+json"; name = "a long name" }
+    expect app.out == { ct = "application/vnd.acme+json"; short = null }
+  }
+}

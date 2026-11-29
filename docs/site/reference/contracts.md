@@ -21,7 +21,7 @@ closes. Omitted defaults become effective settings. Optional means absent,
 not null. Byte sizes use `B`, `KiB`, `MiB` or `GiB`.
 
 HTTP-derived Contracts share `headers` (a sparse typed record containing
-`content_type: media_type`) and `custom_headers`
+`content_type: string(255)`) and `custom_headers`
 (`map<string,array<string>>`). Driver-owned headers cannot be overridden.
 Certificate and private-key settings must be supplied together.
 Declared version preferences are HTTP/3, HTTP/2, HTTP/1.1; the Driver uses

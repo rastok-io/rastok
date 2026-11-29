@@ -134,8 +134,8 @@ not read a file, contact a server or obtain randomness. Guards such as
 Echo's `on in where data != ""` decide whether a handler runs; `match`
 selects an explicit branch inside the transition.
 
-Malformed dynamic text passed to `duration`, `timestamp`, `decimal` or
-`media_type` yields null; a malformed constant is refused at check.
+Malformed dynamic text passed to `duration`, `timestamp` or `decimal`
+yields null; a malformed constant is refused at check.
 Division by zero still faults without committing a partial transaction
 or inventing an `err` output. The Lab runs the same expressions.
 

@@ -112,7 +112,7 @@ fn first_non_json_type<'a>(ty: &'a DataType, path: &str) -> Option<(String, &'a 
         | DataType::Decimal(_)
         | DataType::Number
         | DataType::Text
-        | DataType::MediaType
+        | DataType::BoundedText(_)
         | DataType::Enum(_)
         | DataType::Variant => None,
     }

@@ -2867,7 +2867,21 @@ impl Checker<'_, '_> {
             for (field, ty) in &ext_fields {
                 signature = signature.with(format!("meta.ext.{field}"), ty.clone());
             }
-            let expected = pending.domain.expression_type();
+            // The request-header record is open to omission. When the literal
+            // supplies its reserved field, that field supplies a type context.
+            let expected = match (&pending.domain, &pending.value) {
+                (
+                    crate::connector::contract::ValueDomain::TypedHttpHeaders,
+                    SynValue::Braced(body),
+                ) if matches!(body.entries.as_slice(), [StructEntry::Field { key, .. }]
+                        if matches!(key.segments.as_slice(), [field] if field.text == "content_type")) =>
+                {
+                    StructType::new(vec![TypeField::new("content_type", DataType::CONTENT_TYPE)])
+                        .ok()
+                        .map(DataType::Struct)
+                }
+                _ => pending.domain.expression_type(),
+            };
             let boot_reference = match &pending.value {
                 SynValue::Expr(source) => match expr::parse_boot_reference(&source.text) {
                     Ok(reference) => reference,
@@ -5044,7 +5058,7 @@ impl Checker<'_, '_> {
                 }
             }
             BaseType::Scalar(ScalarType::Text) => DataType::Text,
-            BaseType::Scalar(ScalarType::MediaType) => DataType::MediaType,
+            BaseType::Scalar(ScalarType::BoundedText(max)) => DataType::BoundedText(*max),
             BaseType::Scalar(ScalarType::Null) => DataType::Null,
             BaseType::Scalar(ScalarType::Decimal { precision, scale }) => {
                 let scale = match i32::try_from(*scale) {
@@ -6564,25 +6578,31 @@ impl Checker<'_, '_> {
                 span,
             );
         }
-        if expected == &DataType::MediaType
-            && let expr::Expr::Literal(crate::value::Value::Text(written)) = &tree.root
+        if let DataType::BoundedText(max) = expected
+            && let expr::Expr::Literal(value @ crate::value::Value::Text(_)) = &tree.root
         {
-            return match crate::datatype::canonical_media_type(written) {
-                Ok(canonical) => Some(expr::Tree {
-                    root: expr::Expr::Literal(crate::value::Value::Text(canonical)),
-                    ty: DataType::MediaType,
-                }),
-                Err(error) => {
-                    self.port_type_refusal(
-                        span,
-                        place,
-                        expected,
-                        &tree.ty,
-                        &format!("the literal is not a concrete media type: {error}"),
-                    );
-                    None
-                }
-            };
+            if !expected.accepts(value) {
+                self.port_type_refusal(
+                    span,
+                    place,
+                    expected,
+                    &tree.ty,
+                    &format!("the string exceeds {max} characters"),
+                );
+                return None;
+            }
+            return self.checked_expression_depth(
+                expr::Tree {
+                    root: expr::Expr::As {
+                        expr: Box::new(tree.root),
+                        target: Box::new(expr::NarrowTarget::Type(Box::new(
+                            expr::NarrowType::new(expected.clone()),
+                        ))),
+                    },
+                    ty: expected.clone(),
+                },
+                span,
+            );
         }
         if let DataType::StructuralUnion(target) = expected {
             if matches!(tree.ty, DataType::StructuralUnion(_)) {
@@ -7665,7 +7685,7 @@ impl Checker<'_, '_> {
                             target: crate::envelope::WriteTarget::Ext(String::from("content_type")),
                             value: literal_tree(
                                 crate::value::Value::Text(content_type),
-                                DataType::MediaType,
+                                DataType::CONTENT_TYPE,
                             ),
                         },
                     ]),
@@ -7714,7 +7734,7 @@ impl Checker<'_, '_> {
                             target: crate::envelope::WriteTarget::Ext(String::from("content_type")),
                             value: literal_tree(
                                 crate::value::Value::Text(content_type),
-                                DataType::MediaType,
+                                DataType::CONTENT_TYPE,
                             ),
                         },
                     ]),
@@ -7929,9 +7949,27 @@ impl Checker<'_, '_> {
                             if let Some((tree, content_type)) = compiled {
                                 let tree = if matches!(&target, crate::envelope::WriteTarget::Ext(field) if field == "content_type")
                                 {
+                                    let mut tree = tree;
+                                    if let expr::Expr::Literal(crate::value::Value::Text(written)) =
+                                        &mut tree.root
+                                    {
+                                        match crate::datatype::canonical_media_type(written) {
+                                            Ok(canonical) => *written = canonical,
+                                            Err(reason) => {
+                                                self.port_type_refusal(
+                                                    key.span,
+                                                    "meta.ext.content_type",
+                                                    &DataType::CONTENT_TYPE,
+                                                    &tree.ty,
+                                                    &reason.to_string(),
+                                                );
+                                                continue;
+                                            }
+                                        }
+                                    }
                                     let Some(tree) = self.contextualize_tree(
                                         tree,
-                                        &DataType::MediaType,
+                                        &DataType::CONTENT_TYPE,
                                         key.span,
                                         "meta.ext.content_type",
                                     ) else {
@@ -7970,7 +8008,7 @@ impl Checker<'_, '_> {
                                         )),
                                         value: literal_tree(
                                             crate::value::Value::Text(content_type),
-                                            DataType::MediaType,
+                                            DataType::CONTENT_TYPE,
                                         ),
                                     });
                                 }
@@ -8040,7 +8078,7 @@ impl Checker<'_, '_> {
                                     )),
                                     value: literal_tree(
                                         crate::value::Value::Text(content_type),
-                                        DataType::MediaType,
+                                        DataType::CONTENT_TYPE,
                                     ),
                                 });
                             }
@@ -8712,7 +8750,7 @@ fn meta_type_refusal(ty: &DataType) -> Option<&'static str> {
     let leaf_scalar = |candidate: &DataType| {
         matches!(
             candidate,
-            DataType::Bool | DataType::Text | DataType::MediaType | DataType::Variant
+            DataType::Bool | DataType::Text | DataType::BoundedText(_) | DataType::Variant
         ) || candidate == &DataType::INT
             || candidate == &DataType::DOUBLE
             || candidate == &DataType::BYTES

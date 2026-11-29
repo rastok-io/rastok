@@ -554,8 +554,12 @@ fn reverse_type(
             scale: i32::from(decimal.scale()),
         },
         DataType::Text => ArrowType::Text(ArrowTextKind::Utf8),
-        DataType::MediaType => {
-            return unsupported_target(path, "Arrow V1 has no media-type logical extension");
+        DataType::BoundedText(max) => {
+            return Err(ProjectionError::new(
+                path,
+                LossReason::LossyProjection,
+                format!("Arrow cannot preserve the maximum length of string({max})"),
+            ));
         }
         DataType::Bytes(BinaryType::Variable) => ArrowType::Binary(ArrowBinaryKind::Binary),
         DataType::Bytes(BinaryType::Fixed(length)) => ArrowType::FixedBinary(length.get()),

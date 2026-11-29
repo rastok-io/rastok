@@ -67,12 +67,12 @@ test('expression single quotes protect DSL-looking content and ordinary strings 
 });
 
 test('source types, constructor calls, logical time and uint literals have the right scopes', () => {
-  for (const type of ['string', 'long', 'double', 'number', 'date', 'time', 'uuid', 'timestamp_ntz', 'table', 'duration', 'decimal']) {
+  for (const type of ['string', 'long', 'double', 'sbyte', 'byte', 'short', 'ushort', 'ulong', 'half', 'date', 'time', 'uuid', 'timestamp_ntz', 'table', 'duration', 'decimal']) {
     const parameters = type === 'table' ? '<struct { n: int }>' : type === 'decimal' ? '(18,6)' : '';
     const { tokens } = tokenize(`input request: ${type}${parameters}`);
     assert.ok(tokens.some(t => t.text === type && t.scopes.includes('storage.type.rkg')), `${type}: missing type scope`);
   }
-  for (const [name, args] of [['now', ''], ['duration', '"1s"'], ['timestamp', '"2026-09-29T00:00:00Z"'], ['media_type', '"text/plain"'], ['decimal', '"1.25", 18, 2']]) {
+  for (const [name, args] of [['now', ''], ['duration', '"1s"'], ['timestamp', '"2026-09-29T00:00:00Z"'], ['decimal', '"1.25", 18, 2']]) {
     const { tokens } = tokenize(`val result = ${name}(${args})`);
     assert.ok(tokens.some(t => t.text === name && t.scopes.includes('support.function.rkg')), `${name}: a constructor call is not a type`);
   }

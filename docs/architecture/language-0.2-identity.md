@@ -307,3 +307,18 @@ keep the same compact type and semantic hash: `file-pipeline.rkg`
 (`850c57014dd9a7240ea670306bbdef0040e96ff2d78bfebfde32938a9ef9d44d`)
 and `agent-chat.rkg`
 (`2d223f6e218a42204ff7bd3214320832160d9a9944c29a145314a29ac68e35fa`).
+
+The `base64!("image/png") { AAEC }` witness changes from
+`ee1dab9e3c3fd1924534c5709983f4e4d7c0d80140760f55520ebeafb3262f36` to
+`ea22f40b866723eb30fae85cca9258539a670f5a660d72a70267e04499b6dbc0`:
+the authored metadata write now carries `string(255)`. The media type and
+binary payload themselves have the same bytes. An authored parameterized
+Content-Type of 257 characters previously compiled
+(`fd4c04dbbe211423141367a5ae670d93d4eddd8a6388ae3b4e8ea6b682234178`);
+it now refuses at check because the limit applies to the complete field.
+
+The `HttpClient` contract witness replaces its MIME constructor with a string
+literal checked against the bounded request-header field. Its semantic hash
+changes from `5709aa5ae68fbb2175be2aa3a0937902927be8f2c5feff4fe1be9d05890d8629`
+to `434e357af935e68e8ca147e89d3e4d510af6fee33342a24ca7b927fe02a125b6`.
+The companion `HttpServer` and both WebSocket hashes stay unchanged.

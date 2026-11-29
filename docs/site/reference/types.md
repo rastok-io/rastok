@@ -70,7 +70,7 @@ for conversion examples and fault behavior.
 | `array<byte>` | Variable length | Compact byte sequence; `size(b)` counts bytes and `b[?i]` returns a `byte?` |
 | `array<byte,N>` | Fixed length in source | Exactly `N` bytes; `1 <= N <= 2147483647` |
 | `uuid` | No parameter | Exactly 16 network-order bytes |
-| `media_type` | No parameter | One concrete media type; canonical names and parameter order, no wildcard |
+| `string(max)` | Maximum length in Unicode scalar values | Use `as? string(8)` when the input may be longer. JSON Schema preserves `maxLength`; Avro and Arrow return `LossyProjection` at this field. |
 
 ## Dates, times and intervals
 
@@ -159,7 +159,6 @@ and import design still to be discussed.
 | `{ room = "kitchen", celsius = 21 }` | Declared `struct` | Braced field assignments, `name = value`, checked against the struct type expected where the literal appears |
 | `[]`, `{:}` | Empty array, empty map | Use the expected type; without one, `array<variant>` and `map<string,variant>`; `{}` is an empty struct, not a map |
 | `timestamp("2026-10-30T12:00:00Z")` | `timestamp` | Parsed civil instant |
-| `media_type("application/json")` | `media_type` | Parses and canonicalizes a concrete media type |
 | `json! { "count": 42 }` | `variant` | Also accepts scalar JSON; duplicate keys refuse; numbers stay exact |
 | `string! { message }` | `string` | Verbatim reader |
 | `base64! { SGk= }` | `array<byte>` | Standard base64, padding required; ASCII whitespace ignored |

@@ -524,7 +524,7 @@ pub(crate) fn type_tree(ty: &DataType) -> Cbor {
         ]),
         DataType::Number => Cbor::Uint(6),
         DataType::Text => Cbor::Uint(7),
-        DataType::MediaType => Cbor::Uint(18),
+        DataType::BoundedText(max) => Cbor::Array(vec![Cbor::Uint(7), Cbor::Uint(u64::from(*max))]),
         DataType::Bytes(binary) => Cbor::Array(vec![
             Cbor::Uint(8),
             match binary {
@@ -654,7 +654,6 @@ pub(crate) fn type_from(tree: &Cbor) -> Result<DataType, TypeDecodeError> {
         Cbor::Uint(2) => Ok(DataType::Bool),
         Cbor::Uint(6) => Ok(DataType::Number),
         Cbor::Uint(7) => Ok(DataType::Text),
-        Cbor::Uint(18) => Ok(DataType::MediaType),
         Cbor::Uint(10) => Ok(DataType::Uuid),
         Cbor::Uint(17) => Ok(DataType::Variant),
         Cbor::Array(parts) => type_parts_from(parts),
@@ -664,6 +663,9 @@ pub(crate) fn type_from(tree: &Cbor) -> Result<DataType, TypeDecodeError> {
 
 fn type_parts_from(parts: &[Cbor]) -> Result<DataType, TypeDecodeError> {
     let built = match parts {
+        [Cbor::Uint(7), Cbor::Uint(n)] => DataType::BoundedText(
+            u32::try_from(*n).map_err(|_| TypeDecodeError::Malformed("string limit"))?,
+        ),
         [Cbor::Uint(3), Cbor::Uint(signedness), Cbor::Uint(width)] => {
             let width = integer_width_from(*width)?;
             DataType::Integer(match signedness {

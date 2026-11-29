@@ -2670,6 +2670,11 @@ impl<'src> Parser<'src, '_> {
         }
         if let Some(scalar) = simple_scalar(token.text) {
             self.bump();
+            if token.text == "string" && self.eat(TokenKind::LParen).is_some() {
+                let max = self.int_literal("the maximum number of characters")?;
+                self.expect(TokenKind::RParen, "`)`")?;
+                return Some(BaseType::Scalar(ScalarType::BoundedText(max)));
+            }
             if self.peek().kind == TokenKind::LParen {
                 let construct = match token.text {
                     "date" => Some("parameterized date types (`date(unit)`)"),
@@ -2864,7 +2869,6 @@ fn simple_scalar(word: &str) -> Option<ScalarType> {
         "float" => ScalarType::Float,
         "double" => ScalarType::Double,
         "string" => ScalarType::Text,
-        "media_type" => ScalarType::MediaType,
         "null" => ScalarType::Null,
         "date" => ScalarType::Date,
         "timestamp" => ScalarType::Timestamp,

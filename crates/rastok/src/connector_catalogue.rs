@@ -50,7 +50,7 @@ fn type_view(ty: &DataType) -> Json {
         | DataType::Decimal(_)
         | DataType::Number
         | DataType::Text
-        | DataType::MediaType
+        | DataType::BoundedText(_)
         | DataType::Bytes(_)
         | DataType::Temporal(_)
         | DataType::Uuid => json!({

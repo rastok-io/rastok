@@ -1494,7 +1494,10 @@ impl Writer<'_> {
         match ty {
             DataType::Bool => self.tag(1),
             DataType::Text => self.tag(5),
-            DataType::MediaType => self.tag(26),
+            DataType::BoundedText(max) => {
+                self.tag(26);
+                self.u32(*max);
+            }
             DataType::Null => self.tag(9),
             DataType::Variant => self.tag(10),
             DataType::Integer(integer) => {
@@ -2024,7 +2027,6 @@ impl Writer<'_> {
                     expr::Function::Timestamp => 2,
                     expr::Function::Size => 3,
                     expr::Function::Decimal => 4,
-                    expr::Function::MediaType => 6,
                     expr::Function::Has => 7,
                     expr::Function::String => 8,
                     expr::Function::Member => 9,

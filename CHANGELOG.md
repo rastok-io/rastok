@@ -29,6 +29,11 @@ It keeps its compact encoding. `size(b)` counts bytes and `b[?i]` returns the
 byte at the index, or null. The `bytes` wire codec keeps its name. JSON does
 not implicitly encode or decode these values as base64, even with a schema.
 
+`string(max)` limits the number of Unicode scalar values. Media types are
+strings; the `media_type` type and constructor are gone. The reserved
+Content-Type keeps MIME validation and now has a 255-character limit,
+parameters included. An overlong header refuses delivery without truncation.
+
 The exact free-scale type is now `decimal`, not `number`.
 `decimal("19.99")` returns it. `decimal(p,s)` keeps its fixed precision
 and scale. When two fixed exact types need more than 38 digits to share

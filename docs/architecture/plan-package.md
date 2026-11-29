@@ -425,7 +425,7 @@ type       := 1                                   — null
             | [15, [type+]]                       — structural union
             | [16, [[case (text), [[field, type]*]]+]] — tagged union
             | 17                                  — variant
-            | 18                                  — canonical open media_type
+            | [7, uint]                           — string with a character limit
 signedness := 1 signed · 2 unsigned
 width      := uint: integer 8|16|32|64; float 16|32|64
 scale      := canonical signed CBOR integer
@@ -449,7 +449,7 @@ expr       := [1, tagged_value]                   — literal
             | [5, expr, expr, expr]               — ternary
             | [6, expr, expr]                     — index
             | [7, fn (uint), [expr*]]             — call    (1 duration · 2 timestamp · 3 size · 4 decimal ·
-                                                  //   5 asset · 6 media_type · 7 has · 8 string · 9 computed member ·
+                                                  //   5 asset · 6 retired · 7 has · 8 string · 9 computed member ·
                                                   //   10 contains · 11 startsWith · 12 endsWith ·
                                                   //   13 optional member · 14 optional index · 15 lazy orValue;
                                                   //   member takes a receiver and a literal field name; asset is a decoder-recognized pre-binding
@@ -504,9 +504,9 @@ budgets before constructing a type.
 union selectors under tag 19. A typed
 decimal may carry its declared scale, including scale zero; the integer fold
 remains a document/constructor reader rule, not a schema-blind package rule.
-`media_type` deliberately reuses tagged-value text tag 6; its surrounding
-resolved type requires the canonical concrete spelling and prevents arbitrary
-text from entering the scalar.
+A bounded string uses the same value tag as a string. Its surrounding type
+carries the maximum character count; the reserved external Content-Type
+also validates MIME syntax at the write boundary.
 The surrounding `type` in the expression/state/schema context supplies width,
 precision, units, fixed sizes and timezone rather than duplicating those
 parameters in every materialized value.

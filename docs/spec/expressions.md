@@ -3,8 +3,7 @@
 > **Status: normative and executable through M1.3 B9.** The
 > executable module is `expr` and consumes core `DataType`/`Value`. Its
 > `is`/`as`, closed-struct and tagged-constructor trees execute, are
-> type-checked, and travel in the plan with their resolved targets, alongside
-> the open `media_type(string)` constructor. The
+> type-checked, and travel in the plan with their resolved targets. The
 > `IDENT!` frontend surface and full JSON-value reader described below are
 > executable. M1.7's temporal prerequisite adds the transaction-context
 > function `now()` without changing the expression transport. A `variant` must be
@@ -40,7 +39,7 @@ evaluated once; selecting its declared field gives the same value and type
 as naming the receiver in a local `val` and selecting the field there.
 The selection does not prove that an earlier index or narrowing succeeds.
 Rastok-owned extensions include exact `decimal(...)`, canonical
-`media_type(...)`, the rendering domain of `string(...)`, checked `as` and optional `as?`,
+the rendering domain of `string(...)`, checked `as` and optional `as?`,
 type/case tests through `is`, structs, tagged unions and the
 Arrow-anchored logical types.
 
@@ -116,7 +115,7 @@ the oracle detects accidental drift only in this named common subset.
 | typed numeric literal operands and numeric peer types | Rastok extension: for example `1u + 1` and mixed-width conditional arms; a declared numeric result checks each member directly | D-2026-11-29-1; outside the differential subset |
 | `//` comments and ordinary string escapes | compatible subset, with Rastok's line boundary made explicit | lexer and recovery tests |
 | `/* ... */` comments | Rastok extension | shared `trivia` recognizer |
-| `decimal(...)`, `media_type(...)`, `is`, `as`, named types and union cases | Rastok extensions | `DataType`, `Value`, typed narrowing tests |
+| `decimal(...)`, `is`, `as`, named types and union cases | Rastok extensions | `DataType`, `Value`, typed narrowing tests |
 | `string(x)` | CEL's name; Rastok's domain and spellings | D-2026-11-27-3 |
 | `has(object.member)` | explicit final-member presence on a typed object | D-2026-09-14-3; no implicit optional access |
 | `.?`, `[?…]`, `.orValue()` | CEL spellings and null conditions; ordinary nullable types, each step marked, unproven plain forms refused | D-2026-11-28-3 |
@@ -140,13 +139,8 @@ differential capability. The crate is exact-pinned and MIT licensed; the
 exit strategy is this versioned source corpus plus a replacement oracle
 adapter, with no production API or package-format consequence.
 
-`media_type(string)` parses one concrete Internet media type and returns the
-canonical open `media_type` scalar. It rejects malformed syntax, duplicate
-parameters and wildcard media ranges. A source literal written directly in a
-position already typed `media_type` is the only implicit convenience; a
-dynamic `string` or `variant` must call the constructor or use an explicit
-`as media_type`. This keeps a failed protocol parse visible instead of hiding
-it in assignment.
+`string(max)` constrains character count, not syntax. MIME validation belongs
+to the reserved external Content-Type, not to a string conversion.
 
 ### 1.2 Transaction time
 
@@ -197,7 +191,7 @@ determines the spelling; it is not a debug printer or a JSON serializer.
 
 | Argument | Result |
 |---|---|
-| `string`, `media_type` | The string itself |
+| `string`, `string(max)` | The string itself |
 | `bool` | `true` or `false` |
 | Signed or unsigned integer | Base ten, with a minus sign only for a negative value; no suffix or leading zeros |
 | `decimal`, `decimal(p,s)` | At nonnegative scale the canonical JSON decimal, including trailing fractional zeros (`2.50`). At negative scale the coefficient followed by `e` and the positive exponent (`1e20`), preserving the carried scale |
@@ -257,7 +251,7 @@ For a Connector invocation setting, the types of all producers of its
 input may also prove `data as T`. Every incoming route must carry a type
 assignable to `T`; one unknown or incompatible producer defeats the proof.
 
-`timestamp`, `duration`, `decimal` and `media_type` return an optional
+`timestamp`, `duration` and `decimal` return an optional
 for a runtime string. Malformed input yields null. A constant string is
 checked immediately, even in a handler: success keeps the nonoptional
 type and malformed text refuses. Division by zero, overflow, an ambiguous

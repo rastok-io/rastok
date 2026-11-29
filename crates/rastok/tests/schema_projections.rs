@@ -34,6 +34,31 @@ fn arrow_lists_of_bytes_share_the_compact_binary_type() {
     );
 }
 
+#[test]
+fn string_length_projects_only_where_the_schema_carries_it() {
+    let bounded = DataType::BoundedText(8);
+    for (ty, path) in [
+        (bounded.clone(), "$"),
+        (structure([("name", bounded)]), "$.name"),
+    ] {
+        let schema = json_schema::reverse(&ty).unwrap();
+        assert_eq!(json_schema::project(&schema).unwrap(), ty);
+        assert!(schema.contains("\"maxLength\":8"));
+        for refusal in [
+            avro::reverse(&ty).unwrap_err(),
+            arrow::reverse(&ty).unwrap_err(),
+        ] {
+            assert_eq!(refusal.reason(), LossReason::LossyProjection);
+            assert_eq!(refusal.path(), path);
+        }
+    }
+    assert_eq!(avro::reverse(&DataType::Text).unwrap(), "\"string\"");
+    assert_eq!(
+        arrow::reverse(&DataType::Text).unwrap(),
+        ArrowType::Text(ArrowTextKind::Utf8)
+    );
+}
+
 fn structure(fields: impl IntoIterator<Item = (&'static str, DataType)>) -> DataType {
     DataType::Struct(
         StructType::new(

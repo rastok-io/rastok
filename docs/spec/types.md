@@ -61,7 +61,7 @@ DataType = scalar
 
 Scalars include `null`, `bool`, signed and unsigned integers with an
 explicit width, floating-point values with an explicit width, exact
-`decimal(p,s)`, exact `decimal`, `string`, open canonical `media_type`, `array<byte>`
+`decimal(p,s)`, exact `decimal`, `string`, bounded `string(max)`, `array<byte>`
 and the logical families anchored on
 Arrow semantics (`date`, `time`, `timestamp`, `timestamp_ntz`,
 `duration`, `interval`, `uuid`). Fixed-size binary and fixed-size lists
@@ -82,7 +82,7 @@ The canonical scalar constructors and source aliases are exact:
 | Free-scale decimal | 38 significant digits, scale from -6143 to 6144, never binary floating point | `decimal` |
 | Compact byte array | variable, or fixed `1 ≤ length ≤ 2³¹-1` | `array<byte>`, `array<byte,N>` |
 | `string`, `bool`, `null`, `uuid` | no parameter | same word |
-| `media_type` | one concrete RFC media type; wildcards are ranges and refuse | `media_type`; values use `media_type(string)` or a contextually typed literal |
+| `string(max)` | At most `max` Unicode scalar values; zero admits the empty string | `string(255)` |
 | `date(unit)` | `day | millisecond`; `date` defaults to `day` | `date`, `date(unit)` |
 | `time(unit)` | `second | millisecond | microsecond | nanosecond`; `time` defaults to `nanosecond` | `time`, `time(unit)` |
 | `timestamp(unit, zone)` | the four time units; `zone = utc | named(string)` | `timestamp`, `timestamp(unit, "zone")` |
@@ -274,16 +274,14 @@ their canonical bytes or rendering; a declared `decimal(p,s)` keeps its scale.
 `array<struct<...>>`; Arrow/Polars/SQL representations do not add a
 second logical family.
 
-`media_type` is an **open** logical scalar, not a closed enum of today's IANA
-registry. Its materialized carrier is canonical `Value::Text`: type, subtype,
-suffix and parameter names are lowercase ASCII, parameters are sorted,
-duplicates and wildcards refuse, and parameter values retain their semantic
-case. The standard library publishes a completion catalogue only. A vendor
-value such as `application/vnd.example+json` remains legal without a Rastok
-release. Media ranges and quality weights (notably HTTP `Accept`) are a
-different future type. Since the carrier is a string, `media_type` assigns to
-`string`; the reverse direction requires `media_type(string)` or a checked
-contextual literal and may fail. It is a canonical map/instance-key leaf.
+A `string(max)` keeps ordinary string data and at most `max` Unicode scalar
+values. It enters an unbounded `string` or a string with a larger bound.
+Use `as? string(max)` when the source does not prove the bound. JSON Schema
+carries `maxLength`. Avro and Arrow cannot preserve the bound: exact projection
+returns `LossyProjection` at the path of the bounded string.
+MIME is not a value type. The reserved external content-type field also
+requires one concrete media type, including its parameters
+([envelope §5.2](envelope.md#52-metaextcontent_type--the-payload-coupling-invariant)).
 
 Named type declarations are structural aliases. Their fully resolved
 expansion is the type identity, so renaming an alias does not change a

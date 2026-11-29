@@ -447,7 +447,7 @@ pub enum ValueDomain {
     /// A string-keyed map whose values are all strings.
     TextMap,
     /// Known request fields as a typed, width-subtyped struct. V1 owns
-    /// `content_type: media_type`; absent fields remain absent.
+    /// `content_type: string(255)`; absent fields remain absent.
     TypedHttpHeaders,
     /// Extension request fields: ordinary-case names to ordered UTF-8 lines.
     CustomHttpHeaders,
