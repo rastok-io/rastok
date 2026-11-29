@@ -1,0 +1,12 @@
+type P = struct { price: decimal(10,2), id: long, big: ulong }
+type R = struct { p: P? }
+graph app : App { input in: variant; output out: R
+  operator o { input in: variant; output out: R; on in { out = { p = data as? P } } }
+  in -> o -> out
+}
+lab L {
+  scenario strings_read_exactly { app.in = json! {"price": "19.99", "id": "9007199254740993", "big": "18446744073709551615"}
+    expect app.out == { p = { price = 19.99; id = 9007199254740993; big = 18446744073709551615 } } }
+  scenario a_bad_string_is_refused { app.in = json! {"price": "abc", "id": 1, "big": 1}
+    expect app.out == { p = null } }
+}

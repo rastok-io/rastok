@@ -25,6 +25,45 @@ fn assert_roundtrip_scenarios(source: &str, count: usize) {
 }
 
 #[test]
+fn a_checked_numeric_cast_reads_the_value_without_changing_type_tests() {
+    assert_roundtrip_scenarios(
+        r#"
+type Seen = struct { id: long?, small: uint?, was_long: bool }
+graph app : App {
+  input in: variant
+  output out: Seen
+  operator read { input in: variant; output out: Seen
+    on in { out = { id = data as? long; small = data as? uint; was_long = data is long } }
+  }
+  in -> read -> out
+}
+lab inspection {
+  scenario exact_string {
+    app.in = json! "9007199254740993"
+    expect app.out == { id = 9007199254740993; small = null; was_long = false }
+  }
+  scenario integer {
+    app.in = json! 7
+    expect app.out == { id = 7; small = 7; was_long = true }
+  }
+  scenario invalid_string {
+    app.in = json! "01"
+    expect app.out == { id = null; small = null; was_long = false }
+  }
+}"#,
+        3,
+    );
+}
+
+#[test]
+fn json_numeric_strings_are_exact_only_in_declared_numeric_positions() {
+    assert_roundtrip_scenarios(
+        include_str!("fixtures/language_0_2/exact-numeric-json-strings.rkg"),
+        2,
+    );
+}
+
+#[test]
 fn schemaless_json_numbers_choose_lossless_carriers_and_use_checked_casts() {
     assert_roundtrip_scenarios(
         include_str!("fixtures/language_0_2/dynamic-json-numbers.rkg"),

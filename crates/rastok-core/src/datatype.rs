@@ -1431,6 +1431,16 @@ impl DataType {
     /// float has erased its width and carries the value displayed by a double.
     pub(crate) fn read_materialized(&self, value: Value) -> Option<Value> {
         if self.is_numeric() {
+            let value = match value {
+                Value::Text(text)
+                    if matches!(self, Self::Decimal(_) | Self::Number)
+                        || self == &Self::LONG
+                        || self == &Self::ULONG =>
+                {
+                    numeric::exact_text(&text)?
+                }
+                other => other,
+            };
             let source = if matches!(value, Value::Double(_)) {
                 &Self::DOUBLE
             } else {

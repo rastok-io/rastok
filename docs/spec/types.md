@@ -240,6 +240,12 @@ exact decimals `7.0` and `7.00` are equal. Comparison does not change
 their canonical bytes or rendering; a declared `decimal(p,s)` keeps its scale.
 `decimal` is not a map or instance key type.
 
+At a declared `decimal`, `decimal(p,s)`, `long` or `ulong` position, a JSON
+string may spell a number. The complete string must follow the JSON number
+grammar and fit exactly. For example, `"9007199254740993"` enters `long`
+without a floating-point conversion. Writing the value emits a number, not
+a quoted string. An untyped string stays a string until explicitly converted.
+
 - `struct` is a record with named fields. Field order is presentation;
   field names and resolved types are semantics.
 - `map<K,V>` is a homogeneous keyed collection. Its admitted key domain
