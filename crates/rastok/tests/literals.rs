@@ -1028,6 +1028,37 @@ fn contextual_optional_list_constructors_round_trip_the_plan() {
 }
 
 #[test]
+fn a_declared_list_accepts_both_integer_widths_through_the_package() {
+    let source = r#"
+type Pair = struct { i: int, l: long }
+graph app : App {
+  input in: Pair; output out: array<long>
+  operator join_widths { input in: Pair; output out: array<long>
+    on in { val both: array<long> = [data.i, data.l]; out = both }
+  }
+  in -> join_widths -> out
+}
+lab widths { scenario keep_values {
+  app.in = { i = -7; l = 3000000000 }
+  expect app.out == [-7, 3000000000]
+} }
+"#;
+    let built = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap();
+    let (plan, hash) =
+        rastok::plan::decode(&rastok::plan::encode(&built.plan, &built.hash)).unwrap();
+    assert_eq!(hash, built.hash);
+    let runs = rastok::lab::run_program(
+        &plan,
+        hash,
+        rastok::plan::GraphVersion(1),
+        &built.labs[0],
+        None,
+    );
+    assert_eq!(runs.len(), 1);
+    assert!(runs[0].report.passed(), "{:?}", runs[0].report.failures);
+}
+
+#[test]
 fn inline_structs_in_arrays_are_host_values_at_every_boundary() {
     let grammar = include_str!("../../../docs/spec/grammar.md");
     let rows_from_grammar = grammar
