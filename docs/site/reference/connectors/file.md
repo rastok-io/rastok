@@ -39,9 +39,9 @@ Calls on one instance are serialized; [queue time counts toward `timeout`](../ex
 | Mode | Port | Direction | Type rule |
 |---|---|---|---|
 | read | `in` | input | `variant` |
-| read, replace | `out` | output | `bytes` |
+| read, replace | `out` | output | `array<byte>` |
 | read, replace | `exit` | output | FileExit, below |
-| replace | `in` | input | `bytes` |
+| replace | `in` | input | `array<byte>` |
 
 | Mode | Output cardinality |
 |---|---|

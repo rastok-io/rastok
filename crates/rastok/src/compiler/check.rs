@@ -5034,7 +5034,15 @@ impl Checker<'_, '_> {
             BaseType::Scalar(ScalarType::Float) => DataType::FLOAT,
             BaseType::Scalar(ScalarType::Double) => DataType::DOUBLE,
             BaseType::Scalar(ScalarType::Number) => DataType::Number,
-            BaseType::Scalar(ScalarType::Bytes) => DataType::BYTES,
+            BaseType::Scalar(ScalarType::FixedBytes(n)) => {
+                match crate::datatype::ByteLength::new(*n) {
+                    Ok(n) => DataType::Bytes(crate::datatype::BinaryType::Fixed(n)),
+                    Err(error) => {
+                        self.type_constructor_refusal(span, error);
+                        return None;
+                    }
+                }
+            }
             BaseType::Scalar(ScalarType::Text) => DataType::Text,
             BaseType::Scalar(ScalarType::MediaType) => DataType::MediaType,
             BaseType::Scalar(ScalarType::Null) => DataType::Null,
@@ -5446,12 +5454,14 @@ impl Checker<'_, '_> {
                 )
             }
             BaseType::Array(element) | BaseType::Table(element) => {
-                let DataType::Array(array) = resolved else {
-                    return None;
+                let element_type = match resolved {
+                    DataType::Array(array) => array.element(),
+                    DataType::Bytes(_) => &DataType::BYTE,
+                    _ => return None,
                 };
                 self.collect_type_annotations(
                     element,
-                    array.element(),
+                    element_type,
                     &path.child(SchemaPathSegment::ArrayElement),
                     rows,
                 )
@@ -6524,6 +6534,36 @@ impl Checker<'_, '_> {
                 span,
             );
         }
+        if let DataType::Bytes(crate::datatype::BinaryType::Fixed(length)) = expected
+            && let expr::Expr::Literal(crate::value::Value::Bytes(bytes)) = &tree.root
+        {
+            if bytes.len() != length.get() as usize {
+                self.port_type_refusal(
+                    span,
+                    place,
+                    expected,
+                    &tree.ty,
+                    &format!(
+                        "the byte literal has length {}; expected {}",
+                        bytes.len(),
+                        length.get()
+                    ),
+                );
+                return None;
+            }
+            return self.checked_expression_depth(
+                expr::Tree {
+                    root: expr::Expr::As {
+                        expr: Box::new(tree.root),
+                        target: Box::new(expr::NarrowTarget::Type(Box::new(
+                            expr::NarrowType::new(expected.clone()),
+                        ))),
+                    },
+                    ty: expected.clone(),
+                },
+                span,
+            );
+        }
         if expected == &DataType::MediaType
             && let expr::Expr::Literal(crate::value::Value::Text(written)) = &tree.root
         {
@@ -6780,9 +6820,13 @@ impl Checker<'_, '_> {
     ) -> Option<expr::Tree> {
         let element = match expected {
             Some(DataType::Array(array)) => Some(array.element()),
+            Some(DataType::Bytes(_)) => Some(&DataType::BYTE),
             Some(DataType::StructuralUnion(union)) => match union.branches() {
                 [DataType::Null, DataType::Array(array)]
                 | [DataType::Array(array), DataType::Null] => Some(array.element()),
+                [DataType::Null, DataType::Bytes(_)] | [DataType::Bytes(_), DataType::Null] => {
+                    Some(&DataType::BYTE)
+                }
                 _ => None,
             },
             _ => None,
@@ -6796,13 +6840,46 @@ impl Checker<'_, '_> {
             element,
             span,
         )?;
-        self.checked_expression_depth(
-            expr::Tree {
-                root: expr::Expr::List(trees.into_iter().map(|tree| tree.root).collect()),
-                ty: DataType::array(inferred),
-            },
-            span,
-        )
+        let items: Vec<_> = trees.into_iter().map(|tree| tree.root).collect();
+        let byte_type = expected
+            .and_then(|ty| match ty {
+                DataType::Bytes(n) => Some(*n),
+                DataType::StructuralUnion(u) => match u.branches() {
+                    [DataType::Null, DataType::Bytes(n)] | [DataType::Bytes(n), DataType::Null] => {
+                        Some(*n)
+                    }
+                    _ => None,
+                },
+                _ => None,
+            })
+            .or_else(|| {
+                (inferred == DataType::BYTE).then_some(crate::datatype::BinaryType::Variable)
+            });
+        let (root, ty) = if let Some(width) = byte_type {
+            if let crate::datatype::BinaryType::Fixed(n) = width
+                && items.len() != n.get() as usize
+            {
+                self.port_type_refusal(
+                    span,
+                    place,
+                    &DataType::Bytes(width),
+                    &DataType::BYTES,
+                    &format!(
+                        "the byte literal has length {}; expected {}",
+                        items.len(),
+                        n.get()
+                    ),
+                );
+                return None;
+            }
+            (
+                expr::byte_array_literal(items, width),
+                DataType::Bytes(width),
+            )
+        } else {
+            (expr::Expr::List(items), DataType::array(inferred))
+        };
+        self.checked_expression_depth(expr::Tree { root, ty }, span)
     }
 
     fn tagged_value_tree(

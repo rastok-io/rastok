@@ -595,7 +595,7 @@ graph app : App {
     timeout = duration("1s")
   }
   operator pair {
-    input body: bytes
+    input body: array<byte>
     input exit: FileExit
     output out: bool
     on (body, exit) { out = true }

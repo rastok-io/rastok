@@ -704,7 +704,7 @@ The type system is the common core of JSON, Avro, Rust/serde, Delta,
 Arrow/Polars and SQL-style tables. Supported JSON Schema, Avro and Arrow
 schemas project losslessly into the same algebra, including nullable,
 structural and tagged unions; an unsupported or ambiguous projection
-refuses instead of degrading to `bytes` or `variant`. It keeps logical
+refuses instead of degrading to `array<byte>` or `variant`. It keeps logical
 type, internal representation, boundary codec and external content type
 distinct. Persisted and transported payload representations are bytes,
 but bytes are the logical type only for opaque binary data. Graph-born values

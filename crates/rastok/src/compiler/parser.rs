@@ -2681,7 +2681,6 @@ impl<'src> Parser<'src, '_> {
                         Some("parameterized zone-less timestamp types (`timestamp_ntz(unit)`)")
                     }
                     "duration" => Some("parameterized duration types (`duration(unit)`)"),
-                    "bytes" => Some("fixed-length bytes types (`bytes(n)`)"),
                     _ => None,
                 };
                 if let Some(construct) = construct {
@@ -2726,6 +2725,18 @@ impl<'src> Parser<'src, '_> {
                 self.expect(TokenKind::Lt, "`<`")?;
                 let inner = Box::new(self.type_ref()?);
                 if !table && self.peek().kind == TokenKind::Comma {
+                    if !inner.optional
+                        && inner.annotations.is_empty()
+                        && matches!(
+                            inner.alternatives.as_slice(),
+                            [BaseType::Scalar(ScalarType::Byte)]
+                        )
+                    {
+                        self.bump();
+                        let n = self.int_literal("the fixed byte length")?;
+                        self.expect(TokenKind::Gt, "`>`")?;
+                        return Some(BaseType::Scalar(ScalarType::FixedBytes(n)));
+                    }
                     self.deferred("fixed-length array types (`array<T, N>`)", token.span);
                     return None;
                 }
@@ -2852,7 +2863,6 @@ fn simple_scalar(word: &str) -> Option<ScalarType> {
         "half" => ScalarType::Half,
         "float" => ScalarType::Float,
         "double" => ScalarType::Double,
-        "bytes" => ScalarType::Bytes,
         "string" => ScalarType::Text,
         "media_type" => ScalarType::MediaType,
         "null" => ScalarType::Null,
@@ -2879,7 +2889,6 @@ mod tests {
             ("timestamp_ntz(second)", "timestamp_ntz"),
             ("duration(second)", "duration"),
             ("interval(day_time)", "interval"),
-            ("bytes(16)", "bytes"),
             ("array<string, 3>", "array"),
         ] {
             let source = format!("type Item = {form}\ngraph app : App {{}}\n");
@@ -2898,7 +2907,7 @@ mod tests {
             );
         }
         parse_clean(
-            "type Times = struct { date: date, time: time, timestamp: timestamp, local: timestamp_ntz, elapsed: duration, bytes: bytes, rows: array<string>, values: map<int, string> }\ntype interval = string\ntype Alias = interval\n",
+            "type Times = struct { date: date, time: time, timestamp: timestamp, local: timestamp_ntz, elapsed: duration, bytes: array<byte>, rows: array<string>, values: map<int, string> }\ntype interval = string\ntype Alias = interval\n",
         );
     }
 

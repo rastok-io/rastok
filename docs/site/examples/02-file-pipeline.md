@@ -89,7 +89,7 @@ The Lab supplies `alpha\nbeta\n`: eleven bytes. The Operator counts them and
 forwards a nonempty value to the replacement File Connector. Empty input does
 not overwrite the target. A directory produces `NotAFile`, routed to `failed`.
 The `utf8` scenario counts `é\n` as three bytes, not two characters: the
-reader's `bytes` port determines how the value is read. `single_byte` supplies
+reader's `array<byte>` port determines how the value is read. `single_byte` supplies
 `x`, exactly one byte, and checks that it reaches the writer rather than the
 `empty` output. This is the smallest input accepted by `size(data) > 0`.
 

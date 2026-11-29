@@ -1994,7 +1994,7 @@ graph g : App {
 fn a_single_http_response_can_supply_one_idempotent_recurrence_command() {
     let source = r#"
 graph g : App {
-  input in: bytes
+  input in: array<byte>
   connector call : HttpClient + Loop {
     url = "https://example.test"
     codec = bytes

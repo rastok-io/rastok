@@ -740,9 +740,9 @@ fn render_type(ty: &DataType, output: &mut String) -> Result<(), String> {
         DataType::Number => output.push_str("decimal"),
         DataType::Text => output.push_str("string"),
         DataType::MediaType => output.push_str("media_type"),
-        DataType::Bytes(BinaryType::Variable) => output.push_str("bytes"),
+        DataType::Bytes(BinaryType::Variable) => output.push_str("array<byte>"),
         DataType::Bytes(BinaryType::Fixed(length)) => {
-            return Err(format!("bytes({})", length.get()));
+            output.push_str(&format!("array<byte,{}>", length.get()));
         }
         DataType::Temporal(TemporalType::Date(DateUnit::Day)) => output.push_str("date"),
         DataType::Temporal(TemporalType::Time(TimeUnit::Nanosecond)) => output.push_str("time"),

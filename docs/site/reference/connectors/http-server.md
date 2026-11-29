@@ -34,7 +34,7 @@ See [inbound admission and backpressure](../execution.md#instances-own-state-not
 
 | Mode | Port | Direction | Type rule |
 |---|---|---|---|
-| ack, respond | `in` | input | `codec = bytes` → `bytes`; `codec = json` → `variant`; `codec = string` → `string` |
+| ack, respond | `in` | input | `codec = bytes` → `array<byte>`; `codec = json` → `variant`; `codec = string` → `string` |
 | ack, respond | `out` | output | Same as `in` |
 | ack, respond | `exit` | output | HttpServerExit, below |
 

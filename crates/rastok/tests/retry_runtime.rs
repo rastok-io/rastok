@@ -2549,7 +2549,7 @@ fn file_read_and_replace_retry_without_reexecuting_the_prepared_request_on_recov
         ),
         (
             "replace",
-            "bytes",
+            "array<byte>",
             "base64! { b2s= }",
             "",
             "expect app.out == nothing",
@@ -2559,7 +2559,7 @@ fn file_read_and_replace_retry_without_reexecuting_the_prepared_request_on_recov
             r#"
 graph app : App {{
   input in: {input}
-  output out: bytes
+  output out: array<byte>
   output exit: variant
   connector call : File + Retry {{
     mode = {mode}; path = "object.bin"; idempotent = true

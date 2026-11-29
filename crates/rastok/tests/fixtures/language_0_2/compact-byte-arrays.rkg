@@ -1,0 +1,14 @@
+type T = struct { body: array<byte>, id: array<byte, 4> }
+type R = struct { n: int, first: byte?, same: array<byte> }
+graph app : App { input in: T; output out: R
+  operator o { input in: T; output out: R; on in {
+    out = { n = size(data.body); first = data.body[?0]; same = data.body }
+  } }
+  in -> o -> out
+}
+lab L {
+  scenario bytes_are_a_list_of_bytes {
+    app.in = { body = base64! { aGk= }; id = base64! { AAECAw== } }
+    expect app.out == { n = 2; first = 104; same = base64! { aGk= } }
+  }
+}

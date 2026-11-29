@@ -118,7 +118,7 @@ and list elements may contain an empty map.
 | `decimal(string)` | `decimal?` for runtime input | Exact decimal at its written scale, with no binary-float conversion |
 | `string(x)` | `string` | Renders a string, media type, bool, integer, exact number, float, UTC timestamp, duration or enum symbol. Narrow optional and variant values first. |
 | `media_type(string)` | `media_type?` for runtime input | Concrete media type; malformed syntax, duplicates and wildcard ranges do not produce a value |
-| `asset(path)` or `asset(path, content_type)` | `bytes` | Build-time file contents; the second argument is for a whole-payload position and sets its content type |
+| `asset(path)` or `asset(path, content_type)` | `array<byte>` | Build-time file contents; the second argument is for a whole-payload position and sets its content type |
 | `env(name)` | Boot reference | Admitted at the HttpClient URL setting, resolved by the deployment profile |
 | `secret(name)` | Boot reference | Admitted at HttpClient `auth_bearer`; no raw secret value in graph data |
 
@@ -250,7 +250,7 @@ not inherit it.
 |---|---|---|
 | `json! <JSON value>` | `variant` | One complete JSON value; duplicate keys refuse and numbers stay exact |
 | `string! { ... }` | `string` | Verbatim text, closing-delimiter margin, no interpolation |
-| `base64! { ... }` | `bytes` | Padded standard base64; whitespace ignored |
+| `base64! { ... }` | `array<byte>` | Padded standard base64; whitespace ignored |
 
 The name and `!` are adjacent. A frontend fills a complete value position,
 not an expression atom. Bind its result before combining it with arithmetic.

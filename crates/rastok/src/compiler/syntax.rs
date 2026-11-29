@@ -962,8 +962,8 @@ pub enum ScalarType {
     Double,
     /// Free-scale `decimal`.
     Number,
-    /// `bytes`
-    Bytes,
+    /// Compact fixed byte array, `array<byte, N>`.
+    FixedBytes(u32),
     /// `string`
     Text,
     /// `media_type`

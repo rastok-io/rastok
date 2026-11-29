@@ -15,6 +15,10 @@ common type is `decimal`. This replaces the source name `number` from
 D-2026-08-10-7 and D-2026-08-13-1, not the encoding of an exact value.
 There is no alias for the old name.
 
+The binary spelling is `array<byte>` or `array<byte,N>`. Both keep the
+compact representation. The `bytes` codec keeps its name. JSON still
+refuses binary data, even when a schema declares the byte array.
+
 ## D-2026-11-29-1: Widen numeric values only when nothing is lost
 
 The same assignability relation applies at ports, bindings and inside

@@ -36,9 +36,9 @@ In `job` mode, Calls on one instance are serialized and [queue time counts towar
 
 | Mode | Port | Direction | Type rule |
 |---|---|---|---|
-| job, service | `in` | input | `codec = lines` → `string`; `codec = jsonl` → `variant`; `codec = bytes` → `bytes` |
-| job, service | `out` | output | `codec = lines` → `string`; `codec = jsonl` → `variant`; `codec = bytes` → `bytes` |
-| job, service | `err` | output | `err_codec = lines` → `string`; `err_codec = bytes` → `bytes` |
+| job, service | `in` | input | `codec = lines` → `string`; `codec = jsonl` → `variant`; `codec = bytes` → `array<byte>` |
+| job, service | `out` | output | `codec = lines` → `string`; `codec = jsonl` → `variant`; `codec = bytes` → `array<byte>` |
+| job, service | `err` | output | `err_codec = lines` → `string`; `err_codec = bytes` → `array<byte>` |
 | job, service | `exit` | output | ProcessExit, below |
 
 | Mode | Output cardinality |

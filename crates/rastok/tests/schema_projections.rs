@@ -15,6 +15,25 @@ use rastok::schema_projection::arrow::{
 use rastok::schema_projection::{LossReason, UnionSelection, avro, json_schema};
 use rastok::value::{TaggedUnionValue, Value};
 
+#[test]
+fn arrow_lists_of_bytes_share_the_compact_binary_type() {
+    let byte = Box::new(ArrowField::required(
+        "item",
+        ArrowType::Integer(IntegerType::Unsigned(IntegerWidth::Bits8)),
+    ));
+    let array = arrow::project(&ArrowType::List(byte.clone())).unwrap();
+    assert_eq!(array.ty(), &DataType::BYTES);
+    let fixed = arrow::project(&ArrowType::FixedSizeList {
+        field: byte,
+        length: 4,
+    })
+    .unwrap();
+    assert_eq!(
+        arrow::reverse(fixed.ty()).unwrap(),
+        ArrowType::FixedBinary(4)
+    );
+}
+
 fn structure(fields: impl IntoIterator<Item = (&'static str, DataType)>) -> DataType {
     DataType::Struct(
         StructType::new(

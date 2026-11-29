@@ -49,7 +49,7 @@ const MIXED_GRAPH: &str = r#"
 graph mixed : App {
   input in: struct { text: string }
   output process_out: string
-  output file_out: bytes
+  output file_out: array<byte>
 
   connector shell : Process {
     mode = job

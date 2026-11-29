@@ -419,9 +419,13 @@ impl Projector {
                 DataType::array(self.field(field, &field_path(path, "item"))?)
             }
             ArrowType::FixedSizeList { field, length } => {
-                ArrayType::fixed(self.field(field, &field_path(path, "item"))?, *length)
-                    .map(DataType::Array)
-                    .map_err(|error| type_error(path, error))?
+                let element = self.field(field, &field_path(path, "item"))?;
+                if element == DataType::BYTE {
+                    ByteLength::new(*length).map(|n| DataType::Bytes(BinaryType::Fixed(n)))
+                } else {
+                    ArrayType::fixed(element, *length).map(DataType::Array)
+                }
+                .map_err(|error| type_error(path, error))?
             }
             ArrowType::Map { key, value } => {
                 if key.is_nullable() {

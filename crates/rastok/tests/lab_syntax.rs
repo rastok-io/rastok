@@ -615,7 +615,7 @@ lab tests { scenario fields {
 #[test]
 fn equality_checks_content_type_metadata_written_by_a_frontend() {
     let source = r#"
-graph demo : App { input in: bytes; output out: bytes; in -> out }
+graph demo : App { input in: array<byte>; output out: array<byte>; in -> out }
 lab tests {
   scenario matching {
     app.in = base64!("image/png") { AQI= }

@@ -67,8 +67,8 @@ for conversion examples and fault behavior.
 | `bool` | No parameter | `true` or `false` |
 | `null` | No parameter | The null value |
 | `string` | No parameter | Unicode text |
-| `bytes` | Variable length | Opaque bytes |
-| `bytes(n)` | Logical model only; not a source declaration in this version | Exactly `n` bytes, `1 <= n <= 2147483647` |
+| `array<byte>` | Variable length | Compact byte sequence; `size(b)` counts bytes and `b[?i]` returns a `byte?` |
+| `array<byte,N>` | Fixed length in source | Exactly `N` bytes; `1 <= N <= 2147483647` |
 | `uuid` | No parameter | Exactly 16 network-order bytes |
 | `media_type` | No parameter | One concrete media type; canonical names and parameter order, no wildcard |
 
@@ -130,8 +130,9 @@ Instance keys additionally admit closed structs of valid key leaves.
 Source map literals accept only string keys: `{ "id": "a" }` is a map,
 while `{ 1: "a" }` is refused. A non-string key type can still be declared,
 for example `map<int, string>`, but only its empty literal `{:}` can be
-written in this version. Fixed-length bytes and arrays are likewise
-represented by the logical model without a source type-parameter syntax.
+written in this version. Fixed-length arrays can be written only for `byte`.
+The `bytes` connector codec still names a wire format. Neither a byte array
+with a declared schema nor bytes carried in a `variant` have a JSON wire form.
 
 Named type declarations are structural aliases. Recursive aliases refuse.
 Type trees are bounded to 128 nesting levels, 4096 nodes and 256 members per
@@ -161,8 +162,8 @@ and import design still to be discussed.
 | `media_type("application/json")` | `media_type` | Parses and canonicalizes a concrete media type |
 | `json! { "count": 42 }` | `variant` | Also accepts scalar JSON; duplicate keys refuse; numbers stay exact |
 | `string! { message }` | `string` | Verbatim reader |
-| `base64! { SGk= }` | `bytes` | Standard base64, padding required; ASCII whitespace ignored |
-| `asset("fixtures/sample.pdf")` | `bytes` | Bytes read at build time and embedded in the plan |
+| `base64! { SGk= }` | `array<byte>` | Standard base64, padding required; ASCII whitespace ignored |
+| `asset("fixtures/sample.pdf")` | `array<byte>` | Bytes read at build time and embedded in the plan |
 
 Tagged frontends occupy a complete value position. Bind their result before
 using it inside a larger expression. See [Expressions and dispatch](expressions.md).
@@ -191,7 +192,7 @@ branches does not choose a collection branch for a bare symbol.
 ## JSON request values
 
 A JSON-encoding Connector input refuses a known producer type containing
-`bytes`, `duration`, `timestamp`, `date`, `time`, `timestamp_ntz`, `interval`,
+`array<byte>`, `duration`, `timestamp`, `date`, `time`, `timestamp_ntz`, `interval`,
 `uuid`, a map with non-string keys, or a tagged union, at any depth.
 `E-TYPE-INVALID` names the input and the first offending field. Convert the
 value explicitly before sending it. Enum symbols, exact decimals, finite

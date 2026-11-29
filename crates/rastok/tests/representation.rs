@@ -44,7 +44,10 @@ fn count(ty: &str, data: Data) -> Result<Value, Fault> {
 #[test]
 fn a_bytes_reader_counts_utf8_bytes_not_characters() {
     assert_eq!(
-        count("bytes", Data::encoded(Encoding::Raw, "é\n".as_bytes())),
+        count(
+            "array<byte>",
+            Data::encoded(Encoding::Raw, "é\n".as_bytes())
+        ),
         Ok(Value::Int(3)),
     );
 }
@@ -197,7 +200,7 @@ fn loop_expiry_materializes_last_state_by_the_host_entry_type() {
     use rastok::node::Path;
     use rastok::runtime::execution::Execution;
 
-    for ty in ["string", "bytes"] {
+    for ty in ["string", "array<byte>"] {
         for host in ["operator", "graph"] {
             let body = if host == "operator" {
                 "on in { Loop.again }".to_string()

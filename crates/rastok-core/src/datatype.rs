@@ -1073,7 +1073,11 @@ impl DataType {
     /// Variable homogeneous array.
     #[must_use]
     pub fn array(element: DataType) -> Self {
-        Self::Array(ArrayType::variable(element))
+        if element == Self::BYTE {
+            Self::BYTES
+        } else {
+            Self::Array(ArrayType::variable(element))
+        }
     }
 
     /// Text-keyed homogeneous map, the JSON/Avro-friendly common case.
@@ -2508,8 +2512,8 @@ impl fmt::Display for DataType {
             Self::Number => f.write_str("decimal"),
             Self::Text => f.write_str("string"),
             Self::MediaType => f.write_str("media_type"),
-            Self::Bytes(BinaryType::Variable) => f.write_str("bytes"),
-            Self::Bytes(BinaryType::Fixed(length)) => write!(f, "bytes({})", length.get()),
+            Self::Bytes(BinaryType::Variable) => f.write_str("array<byte>"),
+            Self::Bytes(BinaryType::Fixed(length)) => write!(f, "array<byte,{}>", length.get()),
             &Self::DURATION => f.write_str("duration"),
             &Self::TIMESTAMP => f.write_str("timestamp"),
             Self::Temporal(TemporalType::Date(DateUnit::Day)) => f.write_str("date"),

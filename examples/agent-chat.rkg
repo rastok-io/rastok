@@ -21,8 +21,8 @@ graph agent_chat : App {
     versions = ["http/1.1"]
   }
   operator html {
-    input in: bytes
-    output out: bytes
+    input in: array<byte>
+    output out: array<byte>
     on in { out = asset("agent-chat.html", "text/html; charset=utf-8") }
   }
   page -> html -> page
