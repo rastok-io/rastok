@@ -93,6 +93,28 @@ pub(crate) fn rendered_exact(x: f64, width: FloatType) -> Option<Value> {
         .and_then(|s| exact_text(&s))
 }
 
+// Display and conversion use the same shortest digits. Only placement of
+// the point differs: scalar display is plain, while conversion uses an exponent.
+pub(crate) fn display_float(x: f64, width: FloatType) -> String {
+    if !x.is_finite() {
+        return float_spelling(x, width);
+    }
+    if x == 0.0 {
+        return String::from(if x.is_sign_negative() { "-0" } else { "0" });
+    }
+    match rendered_exact(x, width) {
+        Some(Value::Int(i)) => alloc::string::ToString::to_string(&i),
+        Some(Value::Decimal { unscaled, scale }) => {
+            let mut text = String::new();
+            if crate::json::write_decimal(unscaled, scale, &mut text).is_ok() {
+                return text;
+            }
+            float_spelling(x, width)
+        }
+        _ => float_spelling(x, width),
+    }
+}
+
 pub(crate) fn float_candidate(text: &str, width: FloatType) -> Option<f64> {
     match width {
         FloatType::Binary32 => text.parse::<f32>().ok().map(f64::from),
@@ -189,6 +211,38 @@ fn equivalent(a: &Value, b: &Value) -> bool {
 mod tests {
     use super::*;
     use crate::datatype::DecimalType;
+
+    #[test]
+    fn shared_float_digits_preserve_display() {
+        use alloc::string::ToString;
+        let mut sample = 0x1234_5678_9abc_def0u64;
+        for _ in 0..32_768 {
+            sample ^= sample << 13;
+            sample ^= sample >> 7;
+            sample ^= sample << 17;
+            let n = f64::from_bits(sample);
+            assert_eq!(display_float(n, FloatType::Binary64), n.to_string());
+            let n = f32::from_bits(sample as u32);
+            assert_eq!(
+                display_float(f64::from(n), FloatType::Binary32),
+                n.to_string()
+            );
+        }
+        for n in [
+            0.0,
+            -0.0,
+            0.1,
+            f64::from_bits(1),
+            f64::MIN_POSITIVE,
+            f64::MAX,
+            f64::MIN,
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        ] {
+            assert_eq!(display_float(n, FloatType::Binary64), n.to_string());
+        }
+    }
 
     #[test]
     fn every_numeric_pair_preserves_seven_without_retyping_the_boundary() {

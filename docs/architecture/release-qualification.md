@@ -324,6 +324,14 @@ After the declared-member correction, both workloads still report
 **7,016 B of code headroom**. The additional 32 B are in `.text`;
 `.rodata` is unchanged.
 
+At the start of the primitive-type change, display, comparison and
+conversion reuse the same shortest floating-point digits. Measured in
+the same checkout as the gate 4b baseline: Echo uses 971,108 B of code
+(916 B less), Retry 1,040,652 B (908 B less, **7,924 B headroom**).
+Both return `SPIKE_OK`, with unchanged heap peaks of 85,020 and 69,700 B.
+The display test compares 32,768 bit patterns at each of binary32 and
+binary64 with Rust's display, plus signed zero, nonfinite and limit cases.
+
 #### Where the Retry image grew
 
 From the merged gate 4 (`04370fea`) to the reviewed gate 4b (`4ad84f7a`),

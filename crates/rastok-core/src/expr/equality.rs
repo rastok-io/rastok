@@ -60,7 +60,12 @@ fn exact(value: &EvalValue) -> Option<(i128, i64)> {
 }
 
 fn rendered_double(value: f64) -> Option<(i128, i64)> {
-    exact(&numeric::rendered_exact(value, FloatType::Binary64)?.into())
+    let (c, s) = match numeric::rendered_exact(value, FloatType::Binary64)? {
+        Value::Int(n) => (i128::from(n), 0),
+        Value::Decimal { unscaled, scale } => (unscaled, i64::from(scale)),
+        _ => return None,
+    };
+    Some(numeric::normalized(c, s))
 }
 
 pub(super) fn numeric_values_equal(a: &EvalValue, b: &EvalValue) -> bool {
