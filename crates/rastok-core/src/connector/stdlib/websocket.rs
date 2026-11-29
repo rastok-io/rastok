@@ -18,7 +18,7 @@ pub fn websocket_exit_type() -> Result<DataType, TypeError> {
     )?;
     let message_too_large = TaggedCase::new(
         "MessageTooLarge",
-        StructType::new(alloc::vec![TypeField::new("limit", DataType::UINT)])?,
+        StructType::new(alloc::vec![TypeField::new("limit", DataType::ULONG)])?,
     )?;
     Ok(DataType::TaggedUnion(TaggedUnionType::new(alloc::vec![
         closed,

@@ -329,6 +329,9 @@ conversion reuse the same shortest floating-point digits. Measured in
 the same checkout as the gate 4b baseline: Echo uses 971,108 B of code
 (916 B less), Retry 1,040,652 B (908 B less, **7,924 B headroom**).
 Both return `SPIKE_OK`, with unchanged heap peaks of 85,020 and 69,700 B.
+With the eleven numeric source widths, Echo uses 971,692 B of code and
+Retry uses 1,041,212 B (7,364 B headroom). Both return `SPIKE_OK` with
+the same respective heap peaks.
 The display test compares 32,768 bit patterns at each of binary32 and
 binary64 with Rust's display, plus signed zero, nonfinite and limit cases.
 

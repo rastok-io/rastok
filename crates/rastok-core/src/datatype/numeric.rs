@@ -36,7 +36,7 @@ pub(crate) fn normalized(mut coefficient: i128, mut scale: i64) -> (i128, i64) {
 // Round a binary64 carrier directly to the binary16 grid, including
 // subnormals, ties to even, signed zero and overflow. Going through f32
 // instead would introduce a second rounding near a midpoint.
-fn half(x: f64) -> f64 {
+pub(crate) fn half(x: f64) -> f64 {
     let a = x.abs();
     if !x.is_finite() || a == 0.0 {
         return x;

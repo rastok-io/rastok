@@ -189,7 +189,7 @@ fn file_exit_is_the_exact_portable_terminal_union() {
     assert_eq!(limit.payload().fields()[0].name(), "limit");
     assert_eq!(
         limit.payload().fields()[0].ty(),
-        &crate::datatype::DataType::UINT
+        &crate::datatype::DataType::ULONG
     );
     assert!(
         union

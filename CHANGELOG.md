@@ -19,6 +19,11 @@ carry their own number. Every changelog entry states them.
 
 ## Unreleased
 
+`uint` now holds 32 bits. Use `ulong` for an existing 64-bit unsigned field.
+The other source widths are `sbyte`, `byte`, `short`, `ushort`, `int`,
+`long`, `half`, `float` and `double`. A literal with a `u` suffix is a
+`uint` if it fits and a `ulong` otherwise; `4294967296u` cannot enter a `uint`.
+
 The exact free-scale type is now `decimal`, not `number`.
 `decimal("19.99")` returns it. `decimal(p,s)` keeps its fixed precision
 and scale. When two fixed exact types need more than 38 digits to share

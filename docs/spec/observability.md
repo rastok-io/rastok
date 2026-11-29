@@ -86,7 +86,7 @@ The executable source interpretations are:
 text @sensitive(level = confidential)
 text @secret
 text @personal(identifier = true)
-uint @measure(id = input_tokens, unit = "token")
+ulong @measure(id = input_tokens, unit = "token")
 decimal(38,18) @measure(id = amount, unit = "USD")
 ```
 
@@ -176,7 +176,7 @@ Article 9, Article 10 and identifier flags can coexist on one path.
 A numerical quantity declares its id and unit explicitly:
 
 ```rkg
-uint @measure(id = input_tokens, unit = "token")
+ulong @measure(id = input_tokens, unit = "token")
 int @measure(id = stock_correction, unit = "item")
 decimal(38,18) @measure(id = weight, unit = "kg")
 ```

@@ -91,7 +91,7 @@ pub fn process_exit_type() -> Result<DataType, TypeError> {
     let output_overflow = TaggedCase::new(
         "OutputOverflow",
         StructType::new(alloc::vec![
-            TypeField::new("limit", DataType::UINT),
+            TypeField::new("limit", DataType::ULONG),
             TypeField::new("reason", reason),
         ])?,
     )?;

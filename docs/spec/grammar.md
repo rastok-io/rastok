@@ -1465,7 +1465,8 @@ DECL_KW    = { "graph", "operator", "connector",
 // Simulation setup uses ordinary fixture injections.
 TYPE_KW    = { "variant",                                             // the value-type tree (types.md)
                "struct", "map", "array", "table", "enum", "union",   // composites (+ table view)
-               "bool", "int", "long", "uint", "float", "double",    // friendly scalar aliases
+               "bool", "sbyte", "byte", "short", "ushort", "int", "uint",
+               "long", "ulong", "half", "float", "double",
                "bytes", "string", "media_type", "null",
                "decimal", "date", "timestamp", "timestamp_ntz",      // scalar logical
                "time", "interval", "uuid", "duration" }
@@ -1699,9 +1700,9 @@ scalar_type       ::= "bool" | signed_type | unsigned_type | float_type
                     | "duration" ( "(" time_unit ")" )?
                     | "interval" "(" interval_unit ")"
                     | "uuid"
-signed_type       ::= "int" | "long"                                  // logical signed(32), signed(64)
-unsigned_type     ::= "uint"                                          // logical unsigned(64)
-float_type        ::= "float" | "double"                              // logical float(32), float(64)
+signed_type       ::= "sbyte" | "short" | "int" | "long"
+unsigned_type     ::= "byte" | "ushort" | "uint" | "ulong"
+float_type        ::= "half" | "float" | "double"
 date_unit         ::= "day" | "millisecond"
 time_unit         ::= "second" | "millisecond" | "microsecond" | "nanosecond"
 timezone          ::= "utc" | STRING                                 // UTC aliases normalize during resolution

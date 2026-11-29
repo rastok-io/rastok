@@ -2626,7 +2626,7 @@ fn typed_http_usage_stays_in_each_original_attempt_without_a_report() {
         r#"
 type Amount = decimal(38,18)
 type Reply = struct {
-  usage: struct { tokens: uint @measure(id = input_tokens, unit = "token") }
+  usage: struct { tokens: ulong @measure(id = input_tokens, unit = "token") }
   cost: Amount @measure(id = amount, unit = "USD")
 }
 graph app : App {

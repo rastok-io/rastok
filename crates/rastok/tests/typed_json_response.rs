@@ -22,7 +22,7 @@ fn source(codec: &str, ports: &str) -> String {
         r#"
 type Amount = decimal(38,18)
 type ModelResponse = struct {{
-  usage: struct {{ input_tokens: uint @measure(id = input_tokens, unit = "token") }}
+  usage: struct {{ input_tokens: ulong @measure(id = input_tokens, unit = "token") }}
   cost: Amount @measure(id = amount, unit = "USD")
 }}
 graph app : App {{

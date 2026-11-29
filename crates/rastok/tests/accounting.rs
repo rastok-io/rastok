@@ -40,8 +40,8 @@ impl SecretProvider for NoSecrets {
 fn replay_reads_each_original_measurement_without_combining_flow_points() {
     let source = r#"
 type Usage = struct {
-  input_tokens: uint @measure(id = input_tokens, unit = "token")
-  cached_tokens: uint @measure(id = cached_tokens, unit = "token")
+  input_tokens: ulong @measure(id = input_tokens, unit = "token")
+  cached_tokens: ulong @measure(id = cached_tokens, unit = "token")
   charge: decimal(38,18) @measure(id = amount, unit = "USD")
 }
 
@@ -133,8 +133,8 @@ fn independent_quantities_do_not_imply_a_subset_relationship() {
     let compilation = compile(
         &[r#"
 type Usage = struct {
-  input_tokens: uint @measure(id = input_tokens, unit = "token")
-  cached_tokens: uint @measure(id = cached_tokens, unit = "token")
+  input_tokens: ulong @measure(id = input_tokens, unit = "token")
+  cached_tokens: ulong @measure(id = cached_tokens, unit = "token")
 }
 graph app : App {
   input in: Usage

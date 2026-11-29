@@ -19,7 +19,7 @@ pub fn http_client_exit_type() -> Result<DataType, TypeError> {
     )?;
     let body_too_large = TaggedCase::new(
         "BodyTooLarge",
-        StructType::new(alloc::vec![TypeField::new("limit", DataType::UINT)])?,
+        StructType::new(alloc::vec![TypeField::new("limit", DataType::ULONG)])?,
     )?;
     Ok(DataType::TaggedUnion(TaggedUnionType::new(alloc::vec![
         completed,

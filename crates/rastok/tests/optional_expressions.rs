@@ -43,6 +43,71 @@ fn free_scale_decimal_is_a_declared_type_and_the_lossless_peer() {
 }
 
 #[test]
+fn every_numeric_width_is_available_and_unsigned_literals_keep_the_smallest_width() {
+    use rastok::{
+        datatype::{DataType, IntegerType, IntegerWidth},
+        expr,
+    };
+    assert_roundtrip_scenarios(include_str!("fixtures/language_0_2/numeric-widths.rkg"), 1);
+    for (literal, width) in [
+        ("7u", IntegerWidth::Bits32),
+        ("4294967295u", IntegerWidth::Bits32),
+        ("4294967296u", IntegerWidth::Bits64),
+        ("18446744073709551615u", IntegerWidth::Bits64),
+    ] {
+        assert_eq!(
+            expr::compile(literal, &expr::Signature::new()).unwrap().ty,
+            DataType::Integer(IntegerType::Unsigned(width)),
+            "{literal}"
+        );
+    }
+    let catalog = ContractCatalog::try_m0().unwrap();
+    for (name, value) in [
+        ("sbyte", "128"),
+        ("byte", "256"),
+        ("short", "-32769"),
+        ("ushort", "65536"),
+        ("int", "2147483648"),
+        ("uint", "4294967296u"),
+        ("long", "9223372036854775808u"),
+        ("ulong", "-1"),
+        ("half", "65536"),
+    ] {
+        let source = format!(
+            "graph app : App {{ input in: bool; output out: {name}; operator make {{ input in: bool; output out: {name}; on in {{ out = {value} }} }}; in -> make -> out }}"
+        );
+        let err = compile(&[&source], &catalog).unwrap_err();
+        assert!(
+            err.diagnostics()
+                .iter()
+                .any(|d| d.code().as_str() == "E-PORT-TYPE"),
+            "{name}: {err:?}"
+        );
+    }
+}
+
+#[test]
+fn a_half_rounds_arithmetic_and_renders_at_its_own_width() {
+    assert_roundtrip_scenarios(
+        r#"
+graph app : App {
+  input in: half
+  output out: string
+  operator divide { input in: half; output out: string; on in {
+    val five: half = 5
+    out = string(data / five)
+  } }
+  in -> divide -> out
+}
+lab L { scenario render {
+  app.in = 0.5
+  expect app.out == "0.1"
+} }"#,
+        1,
+    );
+}
+
+#[test]
 fn computed_receivers_project_the_selected_value_in_a_decoded_package() {
     assert_roundtrip_scenarios(
         r#"
@@ -338,8 +403,8 @@ fn an_exact_floating_literal_is_not_limited_to_the_number_coefficient() {
 fn arithmetic_peers_type_an_unsigned_extreme_before_parsing_it_as_signed() {
     assert_roundtrip_scenarios(
         r#"graph unsigned : App {
-        input in: uint; output out: bool
-        operator calc { input in: uint; output out: bool; on in {
+        input in: ulong; output out: bool
+        operator calc { input in: ulong; output out: bool; on in {
           val sums = 18446744073709551615 - data == data + 18446744073709551615
           out = sums && 18446744073709551615 * data == data * 18446744073709551615
         } }
@@ -383,7 +448,7 @@ fn lossy_numeric_conversions_name_both_types_and_the_rounded_float() {
     let ds = bag.diagnostics();
     assert_eq!(ds.len(), 10, "{bag:?}");
     for (d, parts) in ds.iter().zip([
-        &["int", "uint", "as?"][..],
+        &["int", "ulong", "as?"][..],
         &["long", "double", "as?"],
         &["long", "double", "as?"],
         &["int", "float", "as?"],
@@ -435,10 +500,18 @@ lab test { scenario present {
 fn integer_literals_take_the_declared_type_without_changing_the_suffixed_plan() {
     let source = include_str!("fixtures/language_0_2/integer-destinations.rkg");
     let compilation = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap();
-    // Measured on the same program with explicit unsigned literals.
+    // A small unsigned literal is naturally uint. The declared ulong binding
+    // retains its width on reads, whichever spelling initialized it.
+    let explicit = source.replace("val start: ulong = 7", "val start: ulong = 7u");
+    assert_eq!(
+        compilation.hash,
+        compile(&[&explicit], &ContractCatalog::try_m0().unwrap())
+            .unwrap()
+            .hash
+    );
     assert_eq!(
         compilation.hash.to_string(),
-        "22a15fa20702d2128c6110108cd1fafb51166c31fd22e511c5ce172d6002de13"
+        "36a8ca5841df7fcf01a72b6ec09b7cfdf9939640c4873bd9dae5a6396affc6c2"
     );
     assert_roundtrip_scenarios(source, 1);
 }
@@ -447,8 +520,8 @@ fn integer_literals_take_the_declared_type_without_changing_the_suffixed_plan() 
 fn an_optional_integer_default_is_a_typed_literal_site() {
     let catalog = ContractCatalog::try_m0().unwrap();
     let source = r#"graph app : App {
-      input in: array<uint>; output out: uint
-      operator pick { input in: array<uint>; output out: uint
+      input in: array<ulong>; output out: ulong
+      operator pick { input in: array<ulong>; output out: ulong
         on in { out = data[?0].orValue(3) } }
       in -> pick -> out
     }
@@ -546,8 +619,8 @@ fn mixed_numeric_equality_refuses_in_both_directions_at_check() {
     use rastok::{datatype::DataType, expr};
     let sig = expr::Signature::new()
         .with("i", DataType::INT)
-        .with("u", DataType::UINT)
-        .with("ou", DataType::UINT.optional().unwrap())
+        .with("u", DataType::ULONG)
+        .with("ou", DataType::ULONG.optional().unwrap())
         .with("oi", DataType::INT.optional().unwrap())
         .with("f", DataType::DOUBLE)
         .with("n", DataType::Number);
@@ -835,7 +908,7 @@ fn a_declared_long_names_the_member_that_may_not_fit() {
         ("long", "data.ou.orValue(data.i)", "data.ou"),
     ] {
         let source = format!(
-            "type Row = struct {{ b: bool, u: uint, i: int, oi: int?, ou: uint? }}
+            "type Row = struct {{ b: bool, u: ulong, i: int, oi: int?, ou: ulong? }}
             graph app : App {{ input in: Row; output out: {ty};
               operator choose {{ input in: Row; output out: {ty};
                 on in {{ val x: {ty} = {value}; out = x }} }}
@@ -846,7 +919,7 @@ fn a_declared_long_names_the_member_that_may_not_fit() {
             bag.diagnostics()
                 .iter()
                 .any(|d| d.code().as_str() == "E-PORT-TYPE"
-                    && [member, "uint", "long", "as?"]
+                    && [member, "ulong", "long", "as?"]
                         .iter()
                         .all(|part| d.message().contains(part))),
             "{value}: {bag:?}"
@@ -1021,7 +1094,7 @@ fn numeric_equality_preserves_compatible_widths_and_exact_numbers() {
 fn integer_comparisons_contextualize_only_whole_literals_on_either_side() {
     use rastok::{datatype::DataType, expr};
     let sig = expr::Signature::new()
-        .with("u", DataType::UINT)
+        .with("u", DataType::ULONG)
         .with("i", DataType::INT);
     let values = std::collections::BTreeMap::from([("u".into(), expr::EvalValue::Uint(7))]);
     // Expected results for (7 vs 7), (7 vs MAX), and (MAX vs 7).
@@ -1060,7 +1133,7 @@ fn integer_comparisons_contextualize_only_whole_literals_on_either_side() {
             assert!(expr::compile(&source, &sig).is_err(), "{source}");
         }
     }
-    assert_eq!(expr::compile("u + 7", &sig).unwrap().ty, DataType::UINT);
+    assert_eq!(expr::compile("u + 7", &sig).unwrap().ty, DataType::ULONG);
 }
 
 #[test]
@@ -1069,7 +1142,7 @@ fn either_conditional_arm_can_supply_the_integer_type() {
     for (ty, literal) in [
         (DataType::LONG, "1"),
         (DataType::LONG, "-9223372036854775808"),
-        (DataType::UINT, "18446744073709551615"),
+        (DataType::ULONG, "18446744073709551615"),
     ] {
         let sig = expr::Signature::new().with("n", ty.clone());
         for arms in [format!("n : {literal}"), format!("{literal} : n")] {
@@ -1097,8 +1170,9 @@ fn integer_limits_apply_to_the_literal_not_to_a_computed_value() {
             "-9223372036854775809",
             "9223372036854775808",
         ),
+        ("uint", "0", "4294967295", "-1", "4294967296"),
         (
-            "uint",
+            "ulong",
             "0",
             "18446744073709551615",
             "-1",

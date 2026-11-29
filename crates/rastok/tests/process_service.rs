@@ -6,7 +6,7 @@ type ChildExit = union {
   Exited { exit_code: int, signal: int? }
   SpawnFailed { message: string }
   DecodeFailed { line: string?, message: string }
-  OutputOverflow { limit: uint, reason: enum { budget, capacity } }
+  OutputOverflow { limit: ulong, reason: enum { budget, capacity } }
   CaptureFailed {}
   TimeoutExpired {}
   OutcomeUnknown {}

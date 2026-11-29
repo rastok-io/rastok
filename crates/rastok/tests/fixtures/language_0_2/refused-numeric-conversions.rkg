@@ -1,4 +1,4 @@
-type T = struct { i: int, l: long, u: uint, d: double, n: decimal }
+type T = struct { i: int, l: long, u: ulong, d: double, n: decimal }
 graph app : App { input in: T; output out: string
   operator o { input in: T; output out: string; on in {
     val a = data.i + data.u

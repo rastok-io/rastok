@@ -2363,7 +2363,7 @@ fn loop_specs_well_formed(plan: &ExecutionPlan) -> Result<(), PlanValidationErro
                         DataType::LONG
                     }
                 }
-                crate::value::Value::Uint(value) if value > 0 => DataType::UINT,
+                crate::value::Value::Uint(value) if value > 0 => DataType::unsigned_literal(value),
                 _ => {
                     return Err(PlanValidationError::InvalidGraphContract {
                         owner: owner_name.clone(),

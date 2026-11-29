@@ -496,7 +496,7 @@ fn physical_projected_attempts_keep_samples_before_retry_holds_or_publishes() {
 graph app : App {{
   connector client : HttpClient + Retry {{
     url = "{}"; method = "GET"; codec = json; json_profile = projected
-    output out: struct {{ usage: struct {{ tokens: uint @measure(id = tokens, unit = "token") }}? }}
+    output out: struct {{ usage: struct {{ tokens: ulong @measure(id = tokens, unit = "token") }}? }}
     timeout = duration("1s"); versions = ["http/1.1"]
     idempotent = true; behavior = deterministic
     Retry.attempts = 2; Retry.on = [ServerError]

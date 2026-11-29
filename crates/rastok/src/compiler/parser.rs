@@ -2841,9 +2841,15 @@ pub fn is_builtin_type_name(word: &str) -> bool {
 fn simple_scalar(word: &str) -> Option<ScalarType> {
     Some(match word {
         "bool" => ScalarType::Bool,
+        "sbyte" => ScalarType::Sbyte,
+        "byte" => ScalarType::Byte,
+        "short" => ScalarType::Short,
+        "ushort" => ScalarType::Ushort,
         "int" => ScalarType::Int,
-        "long" => ScalarType::Long,
         "uint" => ScalarType::Uint,
+        "long" => ScalarType::Long,
+        "ulong" => ScalarType::Ulong,
+        "half" => ScalarType::Half,
         "float" => ScalarType::Float,
         "double" => ScalarType::Double,
         "bytes" => ScalarType::Bytes,

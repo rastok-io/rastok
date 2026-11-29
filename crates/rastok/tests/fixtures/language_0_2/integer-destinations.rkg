@@ -1,17 +1,17 @@
-type Reading = struct { sensor: string, count: uint }
+type Reading = struct { sensor: string, count: ulong }
 graph app : App {
   input in: Reading
   output out: Reading
-  output total: uint
-  output steps: array<uint>
-  output limits: map<string, uint>
+  output total: ulong
+  output steps: array<ulong>
+  output limits: map<string, ulong>
   operator o {
     input in: Reading
     output out: Reading
-    output total: uint
-    output steps: array<uint>
-    output limits: map<string, uint>
-    val start: uint = 7
+    output total: ulong
+    output steps: array<ulong>
+    output limits: map<string, ulong>
+    val start: ulong = 7
     on in {
       out = { sensor = data.sensor; count = 3 }
       total = start
