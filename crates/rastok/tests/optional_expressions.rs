@@ -25,6 +25,13 @@ fn assert_roundtrip_scenarios(source: &str, count: usize) {
 }
 
 #[test]
+fn json_bindings_keep_their_variant_type_in_a_decoded_package() {
+    let source = include_str!("fixtures/language_0_2/dynamic-json-binding-casts.rkg");
+    assert_roundtrip_scenarios(source, 1);
+    assert_roundtrip_scenarios(&source.replace(": variant = json!", " = json!"), 1);
+}
+
+#[test]
 fn a_checked_numeric_cast_reads_the_value_without_changing_type_tests() {
     assert_roundtrip_scenarios(
         r#"

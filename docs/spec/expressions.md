@@ -355,6 +355,8 @@ Trailing non-trivia before the host position's terminator is a JSON
 diagnostic, never a continuation in the expression language. Duplicate
 keys refuse. A number in `json!` takes the first lossless carrier among
 `long`, `ulong` and `double`; a token none of them can represent is refused.
+A local `val` initialized with `json!` keeps the type `variant`. Testing or
+converting it has the same meaning as testing or converting a `variant` input.
 
 ## 5. Narrowing
 
