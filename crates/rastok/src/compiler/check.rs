@@ -6740,7 +6740,7 @@ impl Checker<'_, '_> {
             if tree.ty.is_numeric() && expected.is_numeric() {
                 if let expr::Expr::Path(path) = &tree.root {
                     detail = format!(
-                        "member `{}` does not always fit; use `as?` and handle null",
+                        "`{}` does not always fit; use `as?` and handle null",
                         path.join(".")
                     );
                     &detail

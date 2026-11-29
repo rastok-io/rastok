@@ -308,6 +308,14 @@ keep the same compact type and semantic hash: `file-pipeline.rkg`
 and `agent-chat.rkg`
 (`2d223f6e218a42204ff7bd3214320832160d9a9944c29a145314a29ac68e35fa`).
 
+The bounded Content-Type changes the final hash of `agent-chat.rkg` to
+`6eecdcc90adfea9ff8c7a46352055d0a1788fd409920f0007dc8f1a83fb20d85`.
+Its `asset("agent-chat.html", "text/html; charset=utf-8")` records a
+`string(255)` metadata write. Removing only the media-type argument in
+both revisions gives the same hash,
+`8b2b0b12e6982c6f43f10c6558f885b4e3e4d89b05f2a9603b30de7bde2e7d89`.
+All three scenario traces remain byte-identical with the argument present.
+
 The `base64!("image/png") { AAEC }` witness changes from
 `ee1dab9e3c3fd1924534c5709983f4e4d7c0d80140760f55520ebeafb3262f36` to
 `ea22f40b866723eb30fae85cca9258539a670f5a660d72a70267e04499b6dbc0`:
