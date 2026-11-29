@@ -356,6 +356,14 @@ fn mixed_numeric_equality_refuses_in_both_directions_at_check() {
 }
 
 #[test]
+fn variant_numeric_equality_survives_transport() {
+    assert_roundtrip_scenarios(
+        include_str!("fixtures/language_0_2/variant-numeric-equality.rkg"),
+        1,
+    );
+}
+
+#[test]
 fn exact_number_equality_is_independent_of_the_integer_carrier() {
     use expr::EvalValue::{Bool, Int, Null, Uint};
     use rastok::{datatype::DataType, expr};

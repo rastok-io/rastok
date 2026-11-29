@@ -6,7 +6,7 @@ use crate::value::Value;
 
 fn contains_number(ty: &DataType) -> bool {
     match ty {
-        DataType::Number => true,
+        DataType::Number | DataType::Variant => true,
         DataType::Array(a) => contains_number(a.element()),
         DataType::Map(m) => contains_number(m.value()),
         DataType::Struct(s) => s.fields().iter().any(|f| contains_number(f.ty())),
@@ -31,7 +31,9 @@ pub(super) fn number_pair(a: &DataType, b: &DataType) -> bool {
 
 pub(super) fn needs_types(a: &DataType, b: &DataType) -> bool {
     let (a, b) = (without_optional_null(a), without_optional_null(b));
-    if number_pair(a, b) {
+    if number_pair(a, b)
+        || matches!((a, b), (DataType::Decimal(x), DataType::Decimal(y)) if x.scale() != y.scale())
+    {
         return true;
     }
     use DataType::{Array, Map, Struct, StructuralUnion, TaggedUnion};
@@ -49,20 +51,47 @@ pub(super) fn needs_types(a: &DataType, b: &DataType) -> bool {
 // Strip zeros rather than scaling up. This never multiplies, rounds or
 // allocates, even at opposite ends of the decimal128 exponent range.
 fn exact(value: &EvalValue) -> Option<(i128, i64)> {
-    let (mut coefficient, mut scale) = match value {
+    let (coefficient, scale) = match value {
         EvalValue::Int(i) => (i128::from(*i), 0),
         EvalValue::Uint(u) => (i128::from(*u), 0),
         EvalValue::Decimal { unscaled, scale } => (*unscaled, i64::from(*scale)),
         _ => return None,
     };
+    Some(normalized(coefficient, scale))
+}
+
+fn normalized(mut coefficient: i128, mut scale: i64) -> (i128, i64) {
     if coefficient == 0 {
-        return Some((0, 0));
+        return (0, 0);
     }
     while coefficient % 10 == 0 {
         coefficient /= 10;
         scale -= 1;
     }
-    Some((coefficient, scale))
+    (coefficient, scale)
+}
+
+fn rendered_double(value: f64) -> Option<(i128, i64)> {
+    use crate::json::{DeclaredNumber, parse_declared_number};
+    if !value.is_finite() {
+        return None;
+    }
+    // The same shortest significand as Display, without hundreds of padding
+    // zeros for very large values. The decimal reader keeps its normal budget.
+    match parse_declared_number(&alloc::format!("{value:e}")).ok()? {
+        DeclaredNumber::Int(n) => Some(normalized(i128::from(n), 0)),
+        DeclaredNumber::Decimal { unscaled, scale } => Some(normalized(unscaled, i64::from(scale))),
+    }
+}
+
+pub(super) fn numeric_values_equal(a: &EvalValue, b: &EvalValue) -> bool {
+    match (a, b) {
+        (EvalValue::Double(x), EvalValue::Double(y)) => x == y,
+        (EvalValue::Double(x), y) | (y, EvalValue::Double(x)) => {
+            exact(y).is_some_and(|n| rendered_double(*x) == Some(n))
+        }
+        _ => exact(a).zip(exact(b)).is_some_and(|(x, y)| x == y),
+    }
 }
 
 pub(super) fn expression_equal(a: &EvalValue, at: &DataType, b: &EvalValue, bt: &DataType) -> bool {
@@ -121,6 +150,9 @@ impl Context {
                 );
         }
         let (at, bt) = (without_optional_null(at), without_optional_null(bt));
+        if at == &DataType::Variant || bt == &DataType::Variant {
+            return super::structural_values_equal(a, b, true);
+        }
         if number_pair(at, bt)
             && let (Some(x), Some(y)) = (exact(a), exact(b))
         {
@@ -198,6 +230,47 @@ impl Context {
 mod tests {
     use super::*;
     use crate::datatype::MapType;
+
+    #[test]
+    fn variant_numbers_compare_by_value_not_storage_or_an_epsilon() {
+        use crate::expr::{Signature, compile, eval};
+        use alloc::collections::BTreeMap;
+        let sig = Signature::new()
+            .with("a", DataType::Variant)
+            .with("b", DataType::Variant);
+        let eq = compile("a == b", &sig).unwrap();
+        let ne = compile("a != b", &sig).unwrap();
+        let decimal = |unscaled, scale| EvalValue::Decimal { unscaled, scale };
+        for (a, b, same) in [
+            (EvalValue::Int(7), EvalValue::Uint(7), true),
+            (EvalValue::Uint(7), decimal(700, 2), true),
+            (decimal(70, 1), decimal(700, 2), true),
+            (EvalValue::Double(0.1), decimal(1, 1), true),
+            (EvalValue::Double(0.1 + 0.2), decimal(3, 1), false),
+            (
+                EvalValue::Double(9007199254740992.0),
+                EvalValue::Uint(9007199254740993),
+                false,
+            ),
+            (EvalValue::Double(-0.0), EvalValue::Uint(0), true),
+            (EvalValue::Double(f64::INFINITY), EvalValue::Int(7), false),
+            (
+                EvalValue::Double(f64::NAN),
+                EvalValue::Double(f64::NAN),
+                false,
+            ),
+        ] {
+            for (a, b) in [(&a, &b), (&b, &a)] {
+                let bindings = BTreeMap::from([("a".into(), a.clone()), ("b".into(), b.clone())]);
+                assert_eq!(
+                    eval(&eq, &bindings).unwrap(),
+                    EvalValue::Bool(same),
+                    "{a:?}, {b:?}"
+                );
+                assert_eq!(eval(&ne, &bindings).unwrap(), EvalValue::Bool(!same));
+            }
+        }
+    }
 
     #[test]
     fn a_keyed_map_compares_its_numbers_but_not_its_keys_by_value() {
