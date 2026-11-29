@@ -812,7 +812,7 @@ fn builtin_type(name: &str) -> Option<DataType> {
         "uint" => DataType::UINT,
         "float" => DataType::FLOAT,
         "double" => DataType::DOUBLE,
-        "number" => DataType::Number,
+        "decimal" => DataType::Number,
         "string" => DataType::Text,
         "media_type" => DataType::MediaType,
         "bytes" => DataType::BYTES,
@@ -4848,7 +4848,7 @@ pub fn literal_struct_type(value: &Value) -> Option<DataType> {
 }
 
 /// The type a bare literal supplies to an expression without a declaration.
-/// A materialized value alone does not retain a wider binding type such as `number`.
+/// A materialized value alone does not retain a wider binding type such as `decimal`.
 #[must_use]
 pub fn literal_type(value: &Value) -> DataType {
     match value {
@@ -5892,7 +5892,7 @@ mod tests {
         );
         test("x as? uint", DataType::INT, EvalValue::Int(-1), Value::Null);
         test(
-            "x as? number",
+            "x as? decimal",
             DataType::DOUBLE,
             EvalValue::Double(0.1),
             Value::Decimal {
@@ -6540,7 +6540,7 @@ mod tests {
     }
 
     #[test]
-    fn disjoint_fixed_precisions_do_not_invent_an_undeclared_peer() {
+    fn disjoint_fixed_precisions_meet_at_the_free_scale_decimal() {
         use crate::datatype::DecimalType;
         let whole = DataType::Decimal(DecimalType::new(38, 0).unwrap());
         let fraction = DataType::Decimal(DecimalType::new(38, 38).unwrap());
@@ -6550,15 +6550,15 @@ mod tests {
             .with("c", DataType::Bool)
             .with("opt", whole.optional().unwrap());
         for (source, untyped, declared) in [
-            ("c ? a : b", DataType::Variant, DataType::Number),
+            ("c ? a : b", DataType::Number, DataType::Number),
             (
                 "[a,b]",
-                DataType::array(DataType::Variant),
+                DataType::array(DataType::Number),
                 DataType::array(DataType::Number),
             ),
             (
                 r#"{ "a": a, "b": b }"#,
-                DataType::text_map(DataType::Variant),
+                DataType::text_map(DataType::Number),
                 DataType::text_map(DataType::Number),
             ),
         ] {
@@ -6570,7 +6570,10 @@ mod tests {
                 declared
             );
         }
-        assert!(compile("opt.orValue(b)", &sig).is_err());
+        assert_eq!(
+            compile("opt.orValue(b)", &sig).unwrap().ty,
+            DataType::Number
+        );
         let optional = DataType::Number.optional().unwrap();
         for source in ["opt.orValue(b)", "c ? a : b"] {
             assert_eq!(

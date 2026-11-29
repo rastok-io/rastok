@@ -19,6 +19,11 @@ carry their own number. Every changelog entry states them.
 
 ## Unreleased
 
+The exact free-scale type is now `decimal`, not `number`.
+`decimal("19.99")` returns it. `decimal(p,s)` keeps its fixed precision
+and scale. When two fixed exact types need more than 38 digits to share
+one fixed decimal, they meet at `decimal` without rounding either value.
+
 A required application metadata read must be supplied on every incoming
 route. `E-META-ZONE` names an App input or Connector output reaching the
 reader without a write. Metadata from a proven route is unchanged.
@@ -47,9 +52,9 @@ computed value widens when the destination admits its entire type:
 Operators, conditional arms, collection elements and optional defaults use
 a common type when inferring their result. With a declared result type,
 each arm, element, map value or fallback is checked against that declaration.
-Two fixed decimals can therefore enter an `array<number>` even when no
+Two fixed decimals can therefore enter an `array<decimal>` even when no
 single fixed decimal holds both. An `int?` fits a `long?`, and an `int` and
-a `long` can share an `array<long>`. Arithmetic on `number` remains unsupported.
+a `long` can share an `array<long>`. Arithmetic on `decimal` remains unsupported.
 With a `uint?` holding seven, `u == 7` is true; if it is null the
 comparison is false. A computed `int` and `uint` have no common type.
 Widening a `float` to `double` or putting it in a `variant` preserves its
@@ -65,14 +70,14 @@ Fixed decimals now compare by value rather than by their scales:
 `19.90` and `19.900` compare equal. Programs that relied on different
 scales comparing unequal change result; display and stored values do not.
 
-Equality of `number` values compares their mathematical value, including
+Equality of `decimal` values compares their mathematical value, including
 in lists, structures, map values and Lab expectations. Seven as a signed
 or unsigned integer, `decimal("7.0")` and `decimal("7.00")` compare equal.
 `!=` is the complement of `==`. Display, stored values, declared decimal
 scales and the set of allowed key types do not change.
 
 An annotated `val` keeps its declared type when read or folded, including
-through another binding: `val seven: number = 7u` is a `number`, while
+through another binding: `val seven: decimal = 7u` is a `decimal`, while
 `val seven = 7u` is still a `uint`.
 
 Strings support `contains`, `startsWith` and `endsWith` as exact,

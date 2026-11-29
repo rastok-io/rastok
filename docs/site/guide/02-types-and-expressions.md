@@ -35,8 +35,8 @@ An assignment widens if every value fits:
 
 | From | Example destinations |
 |---|---|
-| `int` | `long`, `double`, `number` |
-| `long`, `uint` | `number` |
+| `int` | `long`, `double`, `decimal` |
+| `long`, `uint` | `decimal` |
 | `float` | `double` |
 
 | Peers | Common type |

@@ -948,7 +948,7 @@ pub enum ScalarType {
     Float,
     /// `double`
     Double,
-    /// `number`
+    /// Free-scale `decimal`.
     Number,
     /// `bytes`
     Bytes,

@@ -86,7 +86,7 @@ JSON Connector or an explicit narrowing supplies a schema.
 | `null`, `boolean`, `string` | `null`, `bool`, `string` |
 | `integer` without a proven finite 64-bit bound | refused; `number` would erase the integer-only constraint |
 | bounded integer whose inclusive bounds exactly equal one canonical signed/unsigned width | that exact fixed-width integer |
-| `number` | `number` |
+| `number` | free-scale `decimal` |
 | string `enum` with unique members | `enum`, symbols sorted canonically |
 | homogeneous `array` | `array<T>`; exact `minItems == maxItems` becomes `array<T,N>` |
 | object whose finite `properties` set is wholly `required`, with `additionalProperties: false` | closed `struct` |
@@ -205,7 +205,7 @@ The admitted schema subset is deliberately exact:
   disjoint; a discriminator refuses until a lossless named mapping exists;
 - OpenAPI 3.0 `nullable: true` and the OpenAPI 3.1 two-member
   `["null", T]` type form become `T?`;
-- `integer` requires `int32` or `int64`; `number` is exact `number` unless
+- `integer` requires `int32` or `int64`; `number` is exact `decimal` unless
   `float` or `double` is explicit;
 - strings project to `string`, `uuid`, `date`, `timestamp`, `bytes`, or the
   Rastok extension format `media-type` → `media_type`;

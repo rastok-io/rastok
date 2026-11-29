@@ -40,7 +40,7 @@ The [numeric type table](types.md#numeric-types) lists source names,
 representations and the operations each family supports. A literal first
 tries the other operand's type. Otherwise both values need a common type:
 `int + double` computes in `double`, but `long + double` is refused because
-not every `long` fits. Arithmetic and ordering on `number` and
+not every `long` fits. Arithmetic and ordering on `decimal` and
 `decimal(p,s)` are not defined. For money, compute in integer minor units
 (cents) and keep the exact decimal for carrying and projection.
 
@@ -54,19 +54,19 @@ also applies across the arms of a conditional: for a `long` named `n`,
 calculated `int` or `long` with a calculated `uint` is a check error,
 including for `==` and `!=`. With `u: uint?`, `u == 7` still tests for
 seven; it is false when `u` is null. An `int` compares with a `double`
-as a `double`, and every integer compares with a `number` as a `number`.
-A `long` or `number` and a `double` have no common type. Use a checked
+as a `double`, and every integer compares with a `decimal` as a `decimal`.
+A `long` or `decimal` and a `double` have no common type. Use a checked
 conversion (`as?`) and handle absence to compare a particular value.
-In a `number` position, `(7u as number) == decimal("7.00")` is true.
+In a `decimal` position, `(7u as decimal) == decimal("7.00")` is true.
 Lists, records, map values and Lab expectations use the same rule.
 Comparing does not change what you see: `string(decimal("7.0"))`
 returns `"7.0"` and `string(decimal("7.00"))` returns `"7.00"`.
 
 `value as T` with `T` a declared `decimal(p,s)` (for example
-`type Price = decimal(18,2)`) accepts `int`, `long`, `uint` and `number`.
+`type Price = decimal(18,2)`) accepts `int`, `long`, `uint` and `decimal`.
 `7 as Price` produces exactly `7.00`; exceeding the declared precision or
 discarding non-zero digits is a narrowing fault, never rounding. A
-`decimal("…")` literal is itself a `number`, so a Lab expectation against
+`decimal("…")` literal is itself a `decimal`, so a Lab expectation against
 a `Price` port can use `expect app.out == { b = decimal("2.50") as Price }`.
 
 Numbers carried by `variant` compare by value: a signed seven, an unsigned
@@ -96,7 +96,7 @@ infer `variant`. `{}` is a struct, never an empty map.
 
 At a typed position, each list element and each map value is checked
 individually. For example, `[null, data]` fits `array<string?>` when `data`
-is `string`. A declared `array<number>` can hold a whole decimal and a
+is `string`. A declared `array<decimal>` can hold a whole decimal and a
 fraction even when their precisions do not fit in a single fixed decimal.
 The same rule applies to both arms of a conditional and to the present
 value and the fallback of `.orValue()`. Without an expected type,
@@ -115,7 +115,7 @@ and list elements may contain an empty map.
 | `now()` | `timestamp` | One transaction-fixed civil instant, derived from the run origin and logical time; handler context only |
 | `duration(string)` | `duration?` for runtime text, `duration` for a valid constant | Units `h`, `m`, `s`, `ms`, `us`, `ns`, with an optional leading minus. Components can be combined and fractional, but each must resolve to whole nanoseconds. No `min`, `d` or `w`. |
 | `timestamp(string)` | `timestamp?` for runtime input | RFC 3339 UTC spelling ending in `Z`; an unsupported offset or invalid date yields null |
-| `decimal(string)` | `number?` for runtime input | Exact decimal at its written scale, with no binary-float conversion |
+| `decimal(string)` | `decimal?` for runtime input | Exact decimal at its written scale, with no binary-float conversion |
 | `string(x)` | `string` | Renders a string, media type, bool, integer, exact number, float, UTC timestamp, duration or enum symbol. Narrow optional and variant values first. |
 | `media_type(string)` | `media_type?` for runtime input | Concrete media type; malformed syntax, duplicates and wildcard ranges do not produce a value |
 | `asset(path)` or `asset(path, content_type)` | `bytes` | Build-time file contents; the second argument is for a whole-payload position and sets its content type |
@@ -151,7 +151,7 @@ number or another narrower type. The receiver still has to be evaluable.
 
 Between numeric types, `as?` returns null if the value would change. A
 binary float is worth the number shown by its shortest rendering:
-`0.1 as? number` gives the exact number 0.1, while `7.5 as? int` gives
+`0.1 as? decimal` gives the exact number 0.1, while `7.5 as? int` gives
 null. A float also accepts an exactly representable value even if it displays
 fewer digits: `4.099999904632568359375 as float` displays `4.1`. A literal
 that fits `double` and whose resulting binary64 value is exact in `float`

@@ -1,5 +1,5 @@
-type T = struct { u: uint, d: double, f: float, n: number, dec: decimal(5,2), b: bool }
-type R = struct { u1: uint, d1: double, f1: float, big: bool, n7: bool, dec7: bool, x: double, y: float, z: number, w: decimal(5,2), k: int, t: uint }
+type T = struct { u: uint, d: double, f: float, n: decimal, dec: decimal(5,2), b: bool }
+type R = struct { u1: uint, d1: double, f1: float, big: bool, n7: bool, dec7: bool, x: double, y: float, z: decimal, w: decimal(5,2), k: int, t: uint }
 graph app : App { input in: T; output out: R
   operator o { input in: T; output out: R; on in {
     out = { u1 = data.u + 1; d1 = data.d + 1; f1 = data.f + 1.0; big = data.d > 1; n7 = data.n == 7.0; dec7 = data.dec == 7; x = 7; y = 0.1; z = 1.5; w = 1.5; k = 7.0; t = data.b ? 1 : 2 }

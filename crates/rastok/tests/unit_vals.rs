@@ -8,9 +8,9 @@ fn an_immutable_binding_keeps_its_declared_type_at_every_scope() {
     let catalogue = ContractCatalog::try_m0().unwrap();
     let program = r#"UNIT
 graph app : App {
-  input in: number; output out: bool
+  input in: decimal; output out: bool
   GRAPH
-  operator o { input in: number; output out: bool
+  operator o { input in: decimal; output out: bool
     OPERATOR
     on in { LOCAL
       out = seven == data } }
@@ -28,7 +28,7 @@ lab L { scenario same_number {
             source = source.replace(
                 slot,
                 if scope == slot {
-                    "val seven: number = 7u"
+                    "val seven: decimal = 7u"
                 } else {
                     ""
                 },
@@ -37,8 +37,8 @@ lab L { scenario same_number {
         // Reading the same binding through a name must not re-infer its
         // type from a folded unsigned carrier.
         let alias = source.replace(
-            "val seven: number = 7u",
-            "val original: number = 7u\n val seven = original",
+            "val seven: decimal = 7u",
+            "val original: decimal = 7u\n val seven = original",
         );
         for program in [&source, &alias] {
             let built =
@@ -55,9 +55,9 @@ lab L { scenario same_number {
             assert!(runs[0].report.passed(), "{scope}: {:?}", runs[0].report);
         }
 
-        let inferred = source.replace("seven: number", "seven");
-        // Both integers now compare with number. Arithmetic still
-        // distinguishes an unannotated uint from the declared number.
+        let inferred = source.replace("seven: decimal", "seven");
+        // Both integers now compare with decimal. Arithmetic still
+        // distinguishes an unannotated uint from the declared decimal.
         let add_one = |s: &str| s.replace("seven == data", "(seven + 1u) == data");
         compile(&[&add_one(&inferred)], &catalogue).unwrap_or_else(|d| panic!("{scope}: {d:?}"));
         let error = compile(&[&add_one(&source)], &catalogue).expect_err(scope);
@@ -66,7 +66,7 @@ lab L { scenario same_number {
                 .diagnostics()
                 .iter()
                 .any(|d| d.code().as_str() == "E-EXPR"
-                    && d.message().contains("not defined on number")),
+                    && d.message().contains("not defined on decimal")),
             "{scope}: {error:?}"
         );
     }

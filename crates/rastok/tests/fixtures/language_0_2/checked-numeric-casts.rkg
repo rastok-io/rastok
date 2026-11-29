@@ -1,8 +1,8 @@
-type T = struct { i: int, l: long, u: uint, d: double, n: number, dec: decimal(5,2) }
-type R = struct { a: double, b: int?, c: uint?, e: int?, g: double?, h: number?, k: double?, m: int?, p: long }
+type T = struct { i: int, l: long, u: uint, d: double, n: decimal, dec: decimal(5,2) }
+type R = struct { a: double, b: int?, c: uint?, e: int?, g: double?, h: decimal?, k: double?, m: int?, p: long }
 graph app : App { input in: T; output out: R
   operator o { input in: T; output out: R; on in {
-    out = { a = data.i as double; b = data.u as? int; c = data.i as? uint; e = data.d as? int; g = data.n as? double; h = data.d as? number; k = data.l as? double; m = data.dec as? int; p = data.i as long }
+    out = { a = data.i as double; b = data.u as? int; c = data.i as? uint; e = data.d as? int; g = data.n as? double; h = data.d as? decimal; k = data.l as? double; m = data.dec as? int; p = data.i as long }
   } }
   in -> o -> out
 }

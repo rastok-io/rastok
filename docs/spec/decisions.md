@@ -5,6 +5,16 @@
 > evidence. Companion to [`errata.md`](errata.md) (defects found);
 > git history carries the full context of each entry.
 
+## D-2026-11-29-2: Name the exact decimal by its scale
+
+`decimal` is the free-scale exact decimal; `decimal(p,s)` declares its
+precision and scale. Both keep their values without binary rounding.
+`decimal("19.99")` returns the free-scale type. When fixed decimals
+(or an integer and a fixed decimal) have no common fixed decimal, their
+common type is `decimal`. This replaces the source name `number` from
+D-2026-08-10-7 and D-2026-08-13-1, not the encoding of an exact value.
+There is no alias for the old name.
+
 ## D-2026-11-29-1: Widen numeric values only when nothing is lost
 
 The same assignability relation applies at ports, bindings and inside
