@@ -1068,6 +1068,7 @@ the DSL an explicit data literal uses the tagged-block / list pattern :
 | `array`   | `[ v, v, … ]`                                  | ordered sequence ; `array<struct>` is the relational `table` view |
 | `enum`    | `Symbol`                                       | bare symbol ; typed by the expected type of its position       |
 | integer   | `7`, `7u`, `-3` | takes the expected integer type when its value fits; `7` for a `uint` is identical to `7u` |
+| numeric | `7`, `7.0`, `0.1` | a typed position, including conditional arms, or a numeric peer supplies the type when the value fits; a float must preserve the exact binary value or the number its shortest rendering denotes |
 | `string`    | `"…"` ; `string! { … }`                         | Rastok string, or the verbatim frontend — first newline excluded, margin set by the closing delimiter, no interpolation |
 | `bytes`   | `base64! { … }` ; `asset("path")`             | RFC 4648 standard, mandatory padding, ASCII whitespace ignored ; or build-time repo bytes (D-2026-08-10-5). `hex` and `bytes …` forms are DEAD |
 | `variant` | `json! <json-value>`                           | the complete JSON value grammar (object, array, string, exact number, boolean, null); always `variant`; duplicate keys refuse |

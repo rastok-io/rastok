@@ -1,0 +1,29 @@
+type R = struct { f: float }
+graph app : App {
+  input to_emit: R
+  input to_compare: R
+  output emitted: R
+  output compared: bool
+  operator divide {
+    input in: R
+    output out: R
+    on in { out = { f = data.f / 5.0 } }
+  }
+  operator compare {
+    input in: R
+    output out: bool
+    on in { out = data.f / 5.0 > 0.0 }
+  }
+  to_emit -> divide -> emitted
+  to_compare -> compare -> compared
+}
+lab L {
+  scenario a_computed_float_is_the_nearest_binary32 {
+    app.to_emit = { f = 0.5 }
+    expect app.emitted == { f = 0.1 }
+  }
+  scenario a_comparison_works {
+    app.to_compare = { f = 0.5 }
+    expect app.compared == true
+  }
+}

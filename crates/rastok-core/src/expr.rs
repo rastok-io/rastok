@@ -869,6 +869,8 @@ pub enum DiagnosticKind {
     General,
     /// A literal does not fit its declared integer destination.
     IntegerRange(IntegerType),
+    /// A written numeric literal loses information in its destination.
+    NumericLiteral(Box<DataType>),
     /// A plain cast of `data` would require a proof from the incoming routes.
     InputCast(Box<DataType>),
     /// A read of the owner-local key before its type is available.
@@ -1815,6 +1817,7 @@ enum Tok<'a> {
     IntegerOverflow,
     FoldedSign,
     Double(f64),
+    ResolvedNumber(Box<Expr>),
     Str(String),
     Ident(&'a str),
     True,
@@ -1874,6 +1877,54 @@ fn contextual_integer_tokens(
         };
         if first.tok == Tok::LParen && last.tok == Tok::RParen {
             work.push((range.start + 1..range.end - 1, ty));
+            continue;
+        }
+        if let Some((yes, no)) = conditional_arms(tokens, range.clone()) {
+            work.push((yes, ty));
+            work.push((no, ty));
+            continue;
+        }
+        let literal = slice.len() == 1 || (slice.len() == 2 && first.tok == Tok::Minus);
+        if ty.is_numeric()
+            && literal
+            && matches!(
+                last.tok,
+                Tok::Int(_) | Tok::Uint(_) | Tok::IntegerOverflow | Tok::Double(_)
+            )
+            && !(matches!(ty, DataType::Integer(_)) && !matches!(last.tok, Tok::Double(_)))
+            && !(ty == &DataType::Number && matches!(last.tok, Tok::Int(_) | Tok::Uint(_)))
+        {
+            let span = first.range.start..last.range.end;
+            let digits = text[last.range.clone()].trim_end_matches('u');
+            let negative = slice.len() == 2;
+            let spelling = if negative {
+                format!("-{digits}")
+            } else {
+                digits.into()
+            };
+            let mut value = checked_numeric_literal(&spelling, ty, span)?;
+            if ty == &DataType::DOUBLE && matches!(last.tok, Tok::Double(_)) {
+                continue; // Keep the original signed literal and its plan identity.
+            }
+            if negative {
+                tokens[range.start].tok = Tok::FoldedSign;
+                folded_sign = true;
+                if let Value::Double(n) = &mut value
+                    && *n == 0.0
+                {
+                    *n = -0.0;
+                }
+            }
+            let mut root = Expr::Literal(value);
+            if let Expr::Literal(v) = &root
+                && literal_type(v) != *ty
+            {
+                root = Expr::As {
+                    expr: Box::new(root),
+                    target: Box::new(NarrowTarget::Type(Box::new(NarrowType::new(ty.clone())))),
+                };
+            }
+            tokens[range.end - 1].tok = Tok::ResolvedNumber(Box::new(root));
             continue;
         }
         if let DataType::Integer(integer) = ty {
@@ -1964,6 +2015,72 @@ fn contextual_integer_tokens(
         tokens.retain(|token| token.tok != Tok::FoldedSign);
     }
     Ok(())
+}
+
+fn conditional_arms(
+    tokens: &[Spanned<'_>],
+    range: Range<usize>,
+) -> Option<(Range<usize>, Range<usize>)> {
+    let mut depth = 0usize;
+    let mut conditionals = 0usize;
+    let mut first = 0;
+    for i in range.clone() {
+        match tokens[i].tok {
+            Tok::LParen | Tok::LBrace | Tok::LBrack | Tok::OptionalIndex => depth += 1,
+            Tok::RParen | Tok::RBrace | Tok::RBrack => depth = depth.checked_sub(1)?,
+            Tok::Question if depth == 0 => {
+                if conditionals == 0 {
+                    first = i;
+                }
+                conditionals += 1;
+            }
+            Tok::Colon if depth == 0 && conditionals > 0 => {
+                conditionals -= 1;
+                if conditionals == 0 {
+                    return Some((first + 1..i, i + 1..range.end));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn checked_numeric_literal(
+    text: &str,
+    ty: &DataType,
+    range: Range<usize>,
+) -> Result<Value, Diagnostic> {
+    use crate::datatype::numeric;
+    if let Some(input) = numeric::exact_text(text)
+        && let Some(output) = numeric::convert(input, &DataType::Number, ty)
+    {
+        return Ok(output);
+    }
+    let found = if text.contains(['.', 'e', 'E']) {
+        "decimal literal"
+    } else {
+        "integer literal"
+    };
+    let candidate = if let DataType::Float(width) = ty
+        && let Some(out) = numeric::float_candidate(text, *width)
+    {
+        let rendered = match width {
+            crate::datatype::FloatType::Binary32 => (out as f32).to_string(),
+            crate::datatype::FloatType::Binary64 => out.to_string(),
+            crate::datatype::FloatType::Binary16 => numeric::float_spelling(out, *width),
+        };
+        format!("; it would become {rendered}; use double or decimal if appropriate")
+    } else {
+        String::new()
+    };
+    Err(Diagnostic {
+        kind: DiagnosticKind::NumericLiteral(Box::new(ty.clone())),
+        message: format!(
+            "this destination requires {ty}; {found} `{text}` does not fit{candidate}"
+        ),
+        range,
+    })
 }
 
 fn lex(text: &str) -> Result<Vec<Spanned<'_>>, Vec<Diagnostic>> {
@@ -2240,6 +2357,7 @@ enum PeerOperand {
 enum PeerContext<'a> {
     Comparison(BinaryOp),
     Conditional(&'a Expr),
+    Arithmetic,
 }
 
 fn comparison(token: Option<&Tok<'_>>) -> Option<BinaryOp> {
@@ -2504,7 +2622,7 @@ impl<'a> ExprParser<'_, 'a> {
         right: PeerOperand,
         context: PeerContext<'_>,
     ) -> Result<(Expr, Expr), Diagnostic> {
-        let literal_for = |range, peer: &Expr, sig: &Signature| {
+        let literal_for = |range: Range<usize>, peer: &Expr, sig: &Signature| {
             let ty = self.peer_type(peer, sig);
             let expected = match context {
                 PeerContext::Comparison(BinaryOp::Eq | BinaryOp::Ne) => {
@@ -2512,7 +2630,21 @@ impl<'a> ExprParser<'_, 'a> {
                 }
                 _ => ty.as_ref(),
             };
-            let value = self.integer_operand(range, expected)?;
+            let value = match self.integer_operand(range.clone(), expected) {
+                Ok(value) => value,
+                Err(error) => {
+                    let original = self.integer_operand(range, None)?;
+                    let ty = self.peer_type(&original, sig);
+                    if !ty
+                        .as_ref()
+                        .zip(expected)
+                        .is_some_and(|(a, b)| numeric(a, b).is_some())
+                    {
+                        return Err(error);
+                    }
+                    original
+                }
+            };
             Ok::<_, Diagnostic>(if matches!(context, PeerContext::Conditional(_)) {
                 integer_arm(value, ty.as_ref(), sig)
             } else {
@@ -2536,9 +2668,18 @@ impl<'a> ExprParser<'_, 'a> {
                 Ok((left, right))
             }
             (PeerOperand::Integer(a), PeerOperand::Integer(b)) => {
-                let unsigned = [&a, &b]
+                if [&a, &b]
                     .iter()
-                    .any(|r| self.text[self.tokens[r.end - 1].range.clone()].ends_with('u'));
+                    .any(|r| matches!(self.tokens[r.end - 1].tok, Tok::Double(_)))
+                {
+                    let left = self.integer_operand(a, None)?;
+                    let right = literal_for(b, &left, self.signature)?;
+                    return Ok((left, right));
+                }
+                let unsigned = [&a, &b].iter().any(|r| {
+                    matches!(self.tokens[r.end - 1].tok, Tok::Uint(_))
+                        || self.text[self.tokens[r.end - 1].range.clone()].ends_with('u')
+                });
                 let carrier = if unsigned {
                     DataType::UINT
                 } else {
@@ -2564,6 +2705,7 @@ impl<'a> ExprParser<'_, 'a> {
     }
 
     fn addition(&mut self) -> Result<Expr, Diagnostic> {
+        let start = self.pos;
         let mut left = self.multiplication()?;
         loop {
             let op = match self.peek() {
@@ -2571,13 +2713,15 @@ impl<'a> ExprParser<'_, 'a> {
                 Some(Tok::Minus) => BinaryOp::Sub,
                 _ => return Ok(left),
             };
+            let end = self.pos;
             self.pos += 1;
             let right = self.multiplication()?;
-            left = binary(op, left, right);
+            left = self.arithmetic_peers(op, left, start..end, right, end + 1..self.pos)?;
         }
     }
 
     fn multiplication(&mut self) -> Result<Expr, Diagnostic> {
+        let start = self.pos;
         let mut left = self.unary()?;
         loop {
             let op = match self.peek() {
@@ -2586,10 +2730,48 @@ impl<'a> ExprParser<'_, 'a> {
                 Some(Tok::Percent) => BinaryOp::Rem,
                 _ => return Ok(left),
             };
+            let end = self.pos;
             self.pos += 1;
             let right = self.unary()?;
-            left = binary(op, left, right);
+            left = self.arithmetic_peers(op, left, start..end, right, end + 1..self.pos)?;
         }
+    }
+
+    fn arithmetic_peers(
+        &self,
+        op: BinaryOp,
+        left: Expr,
+        lhs: Range<usize>,
+        right: Expr,
+        rhs: Range<usize>,
+    ) -> Result<Expr, Diagnostic> {
+        let operand = |expr, range| match self.literal_range(range) {
+            Some(r) => PeerOperand::Integer(r),
+            None => PeerOperand::Parsed(expr),
+        };
+        let (left, right) = self.peer_operands(
+            operand(left, lhs),
+            operand(right, rhs),
+            PeerContext::Arithmetic,
+        )?;
+        Ok(binary(op, left, right))
+    }
+
+    /// Preserve the source digits until the consuming context is known.
+    fn literal_range(&self, mut r: Range<usize>) -> Option<Range<usize>> {
+        while r.len() >= 3
+            && self.tokens[r.start].tok == Tok::LParen
+            && self.tokens[r.end - 1].tok == Tok::RParen
+        {
+            r.start += 1;
+            r.end -= 1;
+        }
+        ((r.len() == 1 || r.len() == 2 && self.tokens[r.start].tok == Tok::Minus)
+            && matches!(
+                self.tokens[r.end - 1].tok,
+                Tok::Int(_) | Tok::Uint(_) | Tok::IntegerOverflow | Tok::Double(_)
+            ))
+        .then_some(r)
     }
 
     fn unary(&mut self) -> Result<Expr, Diagnostic> {
@@ -2623,6 +2805,7 @@ impl<'a> ExprParser<'_, 'a> {
     }
 
     fn postfix(&mut self) -> Result<Expr, Diagnostic> {
+        let start = self.pos;
         let mut expr = self.primary()?;
         loop {
             if matches!(self.peek(), Some(Tok::Dot | Tok::OptionalDot)) {
@@ -2630,7 +2813,7 @@ impl<'a> ExprParser<'_, 'a> {
             } else if matches!(self.peek(), Some(Tok::LBrack | Tok::OptionalIndex)) {
                 expr = self.index_suffix(expr)?;
             } else if matches!(self.peek(), Some(Tok::Ident("as") | Tok::TryAs)) {
-                expr = self.as_suffix(expr)?;
+                expr = self.as_suffix(expr, start)?;
             } else {
                 return Ok(expr);
             }
@@ -2734,7 +2917,7 @@ impl<'a> ExprParser<'_, 'a> {
         at += usize::from(negative);
         if !matches!(
             tok(at),
-            Some(Tok::Int(_) | Tok::Uint(_) | Tok::IntegerOverflow)
+            Some(Tok::Int(_) | Tok::Uint(_) | Tok::IntegerOverflow | Tok::Double(_))
         ) || self.depth + groups + usize::from(negative) > MAX_EXPRESSION_DEPTH
         {
             return None;
@@ -2760,7 +2943,7 @@ impl<'a> ExprParser<'_, 'a> {
         expected: Option<&DataType>,
     ) -> Result<Expr, Diagnostic> {
         let mut tokens = self.tokens[range].to_vec();
-        if let Some(ty @ DataType::Integer(_)) = expected {
+        if let Some(ty) = expected.filter(|t| t.is_numeric()) {
             contextual_integer_tokens(&mut tokens, self.text, ty)?;
         }
         ExprParser {
@@ -2816,10 +2999,34 @@ impl<'a> ExprParser<'_, 'a> {
         })
     }
 
-    fn as_suffix(&mut self, expr: Expr) -> Result<Expr, Diagnostic> {
+    fn as_suffix(&mut self, expr: Expr, start: usize) -> Result<Expr, Diagnostic> {
         let optional = self.peek() == Some(&Tok::TryAs);
+        let literal = self.literal_range(start..self.pos);
         self.pos += 1;
         let mut target = self.narrowing_target(&expr)?;
+        if let (Some(tokens), NarrowTarget::Type(t)) = (literal, &target)
+            && matches!(t.ty(), DataType::Float(_))
+        {
+            let last = &self.tokens[tokens.end - 1];
+            let digits = self.text[last.range.clone()].trim_end_matches('u');
+            let written = if tokens.len() == 2 {
+                format!("-{digits}")
+            } else {
+                digits.into()
+            };
+            let span = self.tokens[tokens.start].range.start..last.range.end;
+            if let Err(mut error) = checked_numeric_literal(&written, t.ty(), span) {
+                if optional {
+                    let ty = nullable_result(t.ty().clone()).map_err(|reason| self.fail(reason))?;
+                    return Ok(Expr::As {
+                        expr: Box::new(Expr::Literal(Value::Null)),
+                        target: Box::new(NarrowTarget::Type(Box::new(NarrowType::new(ty)))),
+                    });
+                }
+                error.kind = DiagnosticKind::General;
+                return Err(error);
+            }
+        }
         if let NarrowTarget::Type(target) = &mut target
             && (target.ty().is_numeric() || target.ty() == &DataType::Variant)
             && let Some(source) = self.peer_type(&expr, self.signature)
@@ -2931,6 +3138,7 @@ impl<'a> ExprParser<'_, 'a> {
                 range: token.range,
             }),
             Tok::Double(value) => Ok(Expr::Literal(Value::Double(value))),
+            Tok::ResolvedNumber(expr) => Ok(*expr),
             Tok::Str(value) => Ok(Expr::Literal(Value::Text(value))),
             Tok::True => Ok(Expr::Literal(Value::Bool(true))),
             Tok::False => Ok(Expr::Literal(Value::Bool(false))),

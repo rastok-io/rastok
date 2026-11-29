@@ -122,8 +122,17 @@ Where a declaration, field, collection element, port, Lab step or Connector
 setting expects an integer, an integer literal takes that type if its signed
 value fits. The `u` suffix does not override this context: `7u` in an
 `int` position is the signed value 7. Otherwise `E-PORT-TYPE` gives the
-literal and both bounds. A computed integer does not gain an implicit
-conversion: a `uint` destination does not retype `c ? 1 : 2`.
+literal and both bounds. The expected type reaches both arms of a
+conditional: `c ? 1 : 2` in a `uint` position yields a `uint`.
+
+A numeric literal at a typed position, or opposite a numeric operand,
+takes the type it meets if its value fits. An integral fraction such as
+`7.0` fits an integer. A floating destination accepts either an exactly
+representable value or one whose shortest rendering denotes the written
+number: `4.099999904632568359375` and `0.1` both fit `float`.
+`0.123456789` and `16777217` do not: they would become `0.12345679`
+and `16777216`. Without a destination, `7` is an `int` and `1.5` a
+`double`.
 
 An optional default and the opposite operand of an integer comparison or
 arm of a conditional also supply an expected integer type. Equality uses
