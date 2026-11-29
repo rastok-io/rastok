@@ -796,7 +796,10 @@ fn write_into(
             // static tag does not survive the wire, and forcing a
             // fraction would only make the form non-shortest
             // (D-2026-08-11-1, amended).
-            out.push_str(&alloc::format!("{v}"));
+            out.push_str(&crate::datatype::numeric::display_float(
+                *v,
+                crate::datatype::FloatType::Binary64,
+            ));
         }
         Value::Text(v) => write_string(v, out),
         Value::Bytes(_) => {

@@ -4690,13 +4690,16 @@ fn check_function(
 }
 
 fn render_scalar(value: &EvalValue, single: bool) -> Result<EvalValue, Error> {
+    use crate::datatype::numeric;
     let text = match value {
         EvalValue::Text(s) | EvalValue::Enum(s) => s.clone(),
         EvalValue::Bool(b) => b.to_string(),
         EvalValue::Int(n) => n.to_string(),
         EvalValue::Uint(n) => n.to_string(),
-        EvalValue::Double(n) if single => (*n as f32).to_string(),
-        EvalValue::Double(n) => n.to_string(),
+        EvalValue::Double(n) if single => {
+            numeric::display_float(*n, crate::datatype::FloatType::Binary32)
+        }
+        EvalValue::Double(n) => numeric::display_float(*n, crate::datatype::FloatType::Binary64),
         EvalValue::Decimal { unscaled, scale } if *scale < 0 => {
             format!("{unscaled}e{}", scale.unsigned_abs())
         }
