@@ -44,6 +44,9 @@ refused at `rastok check` with `E-EXPR`, as is arithmetic or ordering on
 and keep the exact decimal for carrying and projection. Exact decimal
 arithmetic is later work.
 
+Each operation on two `float` values rounds its result to binary32 before
+the next operation. A `double` uses binary64.
+
 If `u` is a `uint` holding 7, `u == 7` is true and `3 < u` is true:
 the literal takes the other operand's integer type if it fits. The rule
 also applies across the arms of a conditional: for a `long` named `n`,

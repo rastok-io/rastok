@@ -124,10 +124,9 @@ Floating `%` evaluates the remainder with a quotient truncated toward zero.
 For finite operands and a nonzero divisor, its magnitude is smaller than the
 divisor's and its sign is the dividend's, including signed zero. A zero divisor,
 an infinite dividend or a NaN operand yields NaN; a finite dividend with an
-infinite divisor is unchanged. Evaluation uses the binary64 carrier, as for
-the other floating operations; declared narrower types keep their exact
-conformance checks. This does not admit decimal arithmetic or mixed numeric
-carrier families.
+infinite divisor is unchanged. Each `float` operation, including remainder,
+produces the nearest binary32 result before the next operation. A `double`
+operation uses binary64. Neither rule adds arithmetic on exact decimals.
 
 `cel-interpreter` is a test-only dependency: it adds 38 package entries to the lockfile,
 none to runtime or no_std builds. The repository previously had no
@@ -202,10 +201,8 @@ determines the spelling; it is not a debug printer or a JSON serializer.
 | `enum` | The declared symbol, with its case preserved |
 | `float`, `double` | The shortest decimal spelling that reads back at the declared width, without exponent or chosen precision; `NaN`, `inf`, `-inf` for nonfinite values |
 
-For a computed `float`, rendering rounds the evaluated value to the nearest
-binary32 before choosing its spelling. For example, a `float` of 0.5 divided
-by a `float` of 5 renders as `"0.1"`. This rounding is local to `string()`;
-an explicit `as float` in its argument is still a checked assertion.
+A computed `float` already has binary32 precision when rendered, emitted or
+compared. A `float` of 0.5 divided by a `float` of 5 renders as `"0.1"`.
 
 Timestamps and durations omit a zero fraction and drop only trailing
 fractional zeros. For every duration, `duration(string(d)) == d`.

@@ -68,6 +68,36 @@ fn scalar_rendering_folds_constants_and_preserves_dynamic_width_on_transport() {
 }
 
 #[test]
+fn each_float_operation_rounds_at_its_declared_width_before_the_next_use() {
+    let source = r#"
+type Sample = struct { a: float, b: float, c: float }
+graph app : App {
+  input in: Sample; output out: float
+  operator calc { input in: Sample; output out: float
+    on in { out = (data.a + data.b) - data.c }
+  }
+  in -> calc -> out
+}
+lab widths { scenario round_each_operation {
+  app.in = { a = 16777216.0 as float; b = 1.0 as float; c = 16777216.0 as float }
+  expect app.out == 0.0 as float
+} }
+"#;
+    let compiled = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap();
+    let (plan, hash) =
+        rastok::plan::decode(&rastok::plan::encode(&compiled.plan, &compiled.hash)).unwrap();
+    let runs = rastok::lab::run_program(
+        &plan,
+        hash,
+        rastok::plan::GraphVersion(1),
+        &compiled.labs[0],
+        None,
+    );
+    assert_eq!(runs.len(), 1);
+    assert!(runs[0].report.passed(), "{:?}", runs[0].report.failures);
+}
+
+#[test]
 fn a_computed_float_renders_at_its_own_width_after_package_decode() {
     let source = r#"
 type Reading = struct { f: float }

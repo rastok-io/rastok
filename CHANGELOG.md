@@ -60,8 +60,8 @@ Strings support `contains`, `startsWith` and `endsWith` as exact,
 case-sensitive tests. Regex matching is not implemented.
 
 `string(x)` renders a scalar explicitly, including exact decimals, UTC
-timestamps, durations and enum symbols. A computed `float` rounds to
-binary32 for display; an explicit `as float` still checks its input.
+timestamps, durations and enum symbols. Each `float` operation rounds to
+binary32, whether the result is displayed, emitted or used in another calculation.
 Optional values must be narrowed first; `as` and `+` do not convert.
 Plan packages now require format 2 for function code 8, even for an old
 program. Diagnostic recording framing remains 1; replay independently

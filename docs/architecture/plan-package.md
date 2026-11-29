@@ -148,6 +148,10 @@ schemas. The schemas identify which fields compare mathematically, not
 how to encode their values or keys. The retired candidate codes 14 and
 15 are not read as aliases.
 
+Arithmetic codes 1 through 5 use the same checked operand pair when the
+result is binary32. The pair selects the precision of the operation, not
+just the width at which its result is later rendered or stored.
+
 Data policy applies the same rule to data policy without consulting the compiler
 catalogue: every local table is reconstructed, resolved against its adjacent
 logical type and checked against its exact supported interpretation and
