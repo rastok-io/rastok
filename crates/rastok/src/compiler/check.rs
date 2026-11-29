@@ -6535,16 +6535,30 @@ impl Checker<'_, '_> {
         }
         if let DataType::StructuralUnion(target) = expected {
             if matches!(tree.ty, DataType::StructuralUnion(_)) {
+                if tree.ty.is_assignable_to(expected) {
+                    return self.checked_expression_depth(
+                        expr::Tree {
+                            root: expr::Expr::As {
+                                expr: Box::new(tree.root),
+                                target: Box::new(expr::NarrowTarget::Type(Box::new(
+                                    expr::NarrowType::conversion(tree.ty, expected.clone()),
+                                ))),
+                            },
+                            ty: expected.clone(),
+                        },
+                        span,
+                    );
+                }
                 self.port_type_refusal(
                     span,
                     place,
                     expected,
                     &tree.ty,
-                    "a conversion between different structural unions requires an explicit `as`",
+                    "not every source branch has a unique receiving branch in the destination",
                 );
                 return None;
             }
-            let matching: Vec<_> = target
+            let mut matching: Vec<_> = target
                 .branches()
                 .iter()
                 .filter(|branch| {
@@ -6553,6 +6567,10 @@ impl Checker<'_, '_> {
                             && matches!(branch, DataType::Map(_)))
                 })
                 .collect();
+            if let Some((_, branch)) = target.receiving_branch(&tree.ty) {
+                matching.clear();
+                matching.push(branch);
+            }
             if let [branch] = matching.as_slice() {
                 let tree = self.contextualize_tree(tree, branch, span, place)?;
                 return self.checked_expression_depth(
@@ -6569,11 +6587,18 @@ impl Checker<'_, '_> {
                 );
             }
             let detail = if matching.is_empty() {
-                "the value matches no branch of the destination union"
+                String::from("the value matches no branch of the destination union")
             } else {
-                "the value matches several branches of the destination union"
+                format!(
+                    "several destination branches receive this value: {}",
+                    matching
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
             };
-            self.port_type_refusal(span, place, expected, &tree.ty, detail);
+            self.port_type_refusal(span, place, expected, &tree.ty, &detail);
             return None;
         }
         if tree.ty.is_assignable_to(expected) {
@@ -6619,6 +6644,20 @@ impl Checker<'_, '_> {
                     span,
                 );
             }
+            if tree.ty.changes_carrier_to(expected) {
+                return self.checked_expression_depth(
+                    expr::Tree {
+                        root: expr::Expr::As {
+                            expr: Box::new(tree.root),
+                            target: Box::new(expr::NarrowTarget::Type(Box::new(
+                                expr::NarrowType::conversion(tree.ty, expected.clone()),
+                            ))),
+                        },
+                        ty: expected.clone(),
+                    },
+                    span,
+                );
+            }
             return Some(tree);
         }
         self.port_type_refusal(
@@ -6626,7 +6665,11 @@ impl Checker<'_, '_> {
             place,
             expected,
             &tree.ty,
-            "the value is not assignable to the declared type",
+            if tree.ty.is_numeric() && expected.is_numeric() {
+                "not every source value fits; use `as?` and handle null"
+            } else {
+                "the value is not assignable to the declared type"
+            },
         );
         None
     }

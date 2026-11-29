@@ -808,7 +808,7 @@ fn mailbox_contents(
                     "envelope_id": delivery.envelope.meta().sys().id().to_string(),
                     "origin_id": delivery.envelope.meta().sys().origin_id().to_string(),
                     "meta": meta_json(delivery.envelope.meta()),
-                    "data": port_data_json(plan, mailbox.node.as_node_path(), &delivery.port, delivery.envelope.data()),
+                    "data": port_data_json(plan, mailbox.node.as_node_path(), &delivery.port, &delivery.envelope),
                 }));
         }
     }
@@ -992,7 +992,7 @@ fn history(
                 "envelope_id": observed.envelope.meta().sys().id().to_string(),
                 "origin_id": observed.envelope.meta().sys().origin_id().to_string(),
                 "meta": meta_json(observed.envelope.meta()),
-                "data": port_data_json(plan, observed.node.as_ref().and_then(crate::node::OwnerPath::as_node_path), &observed.port, observed.envelope.data()),
+                "data": port_data_json(plan, observed.node.as_ref().and_then(crate::node::OwnerPath::as_node_path), &observed.port, &observed.envelope),
             })
         })
         .collect::<Vec<_>>();
@@ -1014,7 +1014,7 @@ fn history(
                 "data": if explanation::classified(plan) {
                     json!({ "redacted": true })
                 } else {
-                    port_data_json(plan, root.connector_path.as_ref(), &root.port, root.envelope.data())
+                    port_data_json(plan, root.connector_path.as_ref(), &root.port, &root.envelope)
                 },
                 "instance_labels": root.routes.iter().map(|route| explanation::instance_label(&route.target, explanation::classified(plan))).collect::<BTreeSet<_>>(),
             }))
@@ -1030,7 +1030,7 @@ fn history(
                 "envelope_id": output.envelope.meta().sys().id().to_string(),
                 "origin_id": output.envelope.meta().sys().origin_id().to_string(),
                 "meta": meta_json(output.envelope.meta()),
-                "data": port_data_json(plan, None, &output.port, output.envelope.data()),
+                "data": port_data_json(plan, None, &output.port, &output.envelope),
             })
         })
         .collect::<Vec<_>>();
@@ -1184,7 +1184,7 @@ fn port_data_json(
     plan: &ValidatedExecutionPlan,
     path: Option<&crate::node::Path>,
     port: &crate::node::Port,
-    data: &Data,
+    envelope: &crate::envelope::Envelope,
 ) -> JsonValue {
     let schema = port_schema(plan, path, port);
     // A dynamic copy before typed validation has no field-policy proof. In a
@@ -1194,11 +1194,12 @@ fn port_data_json(
     {
         json!({ "redacted": true })
     } else {
-        data_json(
-            data,
-            schema
-                .map(crate::plan::ResolvedPort::annotations)
-                .unwrap_or(&EMPTY_ANNOTATIONS),
+        let annotations = schema
+            .map(crate::plan::ResolvedPort::annotations)
+            .unwrap_or(&EMPTY_ANNOTATIONS);
+        crate::render::value::display_port_data(envelope, annotations).map_or_else(
+            |_| json!({"kind": "unreadable"}),
+            |data| data_json(data, annotations),
         )
     }
 }

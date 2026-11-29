@@ -13,7 +13,8 @@
 //!
 //! [`envelope.md`]: https://github.com/rastok-io/rastok/blob/main/docs/spec/envelope.md
 
-use crate::instance;
+use crate::{datatype::DataType, instance};
+use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::sync::Arc;
@@ -499,17 +500,36 @@ impl Meta {
 /// Immutable emitted message: `meta` written on the outside, `data`
 /// sealed inside. There is no mutating surface — a transaction emits
 /// new envelopes instead.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Envelope {
     meta: Meta,
     data: Data,
+    // A delivery may read a value in a different schema. Neither the
+    // conversion nor its cache belongs to the identity or the journal.
+    reading: Option<Box<PortReading>>,
+}
+
+#[derive(Debug, Clone)]
+struct PortReading {
+    conversions: Vec<(DataType, DataType)>,
+    cache: OnceCell<Result<Data, crate::runtime::Fault>>,
+}
+
+impl PartialEq for Envelope {
+    fn eq(&self, other: &Self) -> bool {
+        self.meta == other.meta && self.data == other.data
+    }
 }
 
 impl Envelope {
     /// Seals metadata and payload into an envelope.
     #[must_use]
     pub fn new(meta: Meta, data: Data) -> Self {
-        Self { meta, data }
+        Self {
+            meta,
+            data,
+            reading: None,
+        }
     }
 
     /// The metadata.
@@ -518,10 +538,68 @@ impl Envelope {
         &self.meta
     }
 
-    /// The payload.
+    /// The sealed payload, including for a delivery read through a wider port.
     #[must_use]
     pub fn data(&self) -> &Data {
         &self.data
+    }
+
+    /// A join or temporal readmission changes metadata, not the retained
+    /// payload or the type in which the Node reads that payload.
+    pub(crate) fn with_meta(&self, meta: Meta) -> Self {
+        Self {
+            meta,
+            data: self.data.clone(),
+            reading: self.reading.clone(),
+        }
+    }
+
+    pub(crate) fn widened_for_port(&self, from: &DataType, to: &DataType) -> Option<Box<Self>> {
+        if !from.changes_carrier_to(to) || !from.is_assignable_to(to) {
+            return None;
+        }
+        let mut conversions = self
+            .reading
+            .as_ref()
+            .map_or_else(Vec::new, |r| r.conversions.clone());
+        conversions.push((from.clone(), to.clone()));
+        Some(Box::new(Self {
+            meta: self.meta.clone(),
+            data: self.data.clone(),
+            reading: Some(Box::new(PortReading {
+                conversions,
+                cache: OnceCell::new(),
+            })),
+        }))
+    }
+
+    /// The logical payload at this port. Transport and inspection of the
+    /// sealed envelope do not demand a decode or change its canonical bytes.
+    ///
+    /// # Errors
+    /// An unreadable encoded payload or a value outside its wire schema.
+    pub fn port_data(&self) -> Result<&Data, crate::runtime::Fault> {
+        let Some(reading) = &self.reading else {
+            return Ok(&self.data);
+        };
+        let Some((first, _)) = reading.conversions.first() else {
+            return Ok(&self.data);
+        };
+        reading
+            .cache
+            .get_or_init(|| {
+                let mut value = crate::runtime::DataSlot::typed(&self.data, first).materialize()?;
+                for (from, to) in &reading.conversions {
+                    value = from.convert_value(value, to).ok_or_else(|| {
+                        crate::runtime::Fault::Opaque(alloc::format!(
+                            "a wire value of type {from} cannot be read as {to}"
+                        ))
+                    })?;
+                }
+                Ok(Data::materialized(value))
+            })
+            .as_ref()
+            .map_err(Clone::clone)
     }
 }
 

@@ -544,7 +544,7 @@ impl Execution<'_> {
                     .call
                     .ok_or_else(|| error(protocol::Error::Transition))?,
             );
-            let envelope = Envelope::new(
+            let envelope = state.original.with_meta(
                 Meta::new(MetaSys::emission(
                     id,
                     parent.meta().sys(),
@@ -552,7 +552,6 @@ impl Execution<'_> {
                 ))
                 .with_app(state.original.meta().app().clone())
                 .with_ext(state.original.meta().ext().clone()),
-                state.original.data().clone(),
             );
             let edge = protocol::admission_edge(operation, &state.entry);
             facts.push(Fact::Admitted {

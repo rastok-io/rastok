@@ -474,7 +474,10 @@ struct_type  := type constrained to discriminant 11
 
 The source type in a value conversion supplies information absent from a
 carrier, such as its floating width. The reader re-derives this type from
-the operand. A type test cannot carry a conversion.
+the operand. A type test cannot carry a conversion. A wire does not add a
+conversion tag to an envelope or a delivery: the source and destination
+port types in the checked plan determine how to read the sealed value,
+including during replay.
 
 For `string` (function 8), an outer `as float` marks a binary32 operand:
 the reader checks that the enclosed expression already has type `float`.

@@ -41,7 +41,8 @@ pub fn expectation_json(
                 String::from("meta"),
                 EvalValue::from(crate::runtime::meta_value(envelope.meta())),
             );
-            if let Some(value) = envelope.data().materialized_value() {
+            let data = envelope.port_data().ok();
+            if let Some(value) = data.and_then(Data::materialized_value) {
                 env.insert(String::from("data"), EvalValue::from(value.clone()));
             }
             let mut differences = Vec::new();
@@ -53,7 +54,7 @@ pub fn expectation_json(
                     crate::compiler::hir::EmitValue::Data(expected),
                 )) => {
                     if let (Some(actual), Some(expected), Some(held)) = (
-                        envelope.data().materialized_value(),
+                        data.and_then(Data::materialized_value),
                         crate::expr::eval(expected, &BTreeMap::new())
                             .ok()
                             .and_then(|value| value.into_value().ok()),
@@ -71,7 +72,7 @@ pub fn expectation_json(
             json!({
                 "envelope_id": envelope.meta().sys().id().to_string(),
                 "matched": matched,
-                "data": data_json(envelope.data(), annotations),
+                "data": data.map_or_else(|| json!({"kind":"unreadable"}), |d| data_json(d, annotations)),
                 "meta": meta_json(envelope.meta()),
                 "comparisons": differences,
             })

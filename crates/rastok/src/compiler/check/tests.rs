@@ -1092,7 +1092,7 @@ on in { out = 5 }
 }
 
 #[test]
-fn different_structural_unions_require_an_explicit_as() {
+fn different_structural_unions_reselect_when_every_source_branch_fits() {
     let implicit = r#"
 type Small = int | string
 type Wide = int | string | bool
@@ -1105,15 +1105,10 @@ on in { out = data }
   o.out -> nothing
 }
 "#;
-    let (_, bag) = check_source(implicit);
-    assert!(bag.diagnostics().iter().any(|diagnostic| {
-        diagnostic.code() == E_PORT_TYPE
-            && diagnostic.message().contains("requires an explicit `as`")
-    }));
-
-    let unproven = implicit.replace("out = data", "out = data as Wide");
-    assert!(diagnostic_codes(&check_source(&unproven).1).contains(&E_EXPR));
-    let explicit = unproven.replace("on in {", "on in where data is Wide {");
+    check_clean(implicit);
+    let partial = implicit.replace("int | string | bool", "int | bool");
+    assert!(diagnostic_codes(&check_source(&partial).1).contains(&E_PORT_TYPE));
+    let explicit = implicit.replace("out = data", "out = data as Wide");
     let hir = check_clean(&explicit);
     let Statement::Emit {
         value: EmitValue::Data(tree),

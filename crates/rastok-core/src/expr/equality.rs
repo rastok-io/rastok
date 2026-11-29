@@ -1,13 +1,13 @@
 //! Language equality needs the declared number leaves, not new payload tags.
 
 use super::{EvalValue, keyed_map_eq_by, struct_fields_eq, values_equal, without_optional_null};
-use crate::datatype::{DataType, IntegerType, StructType};
+use crate::datatype::{DataType, StructType};
 use crate::datatype::{FloatType, numeric};
 use crate::value::Value;
 
 fn contains_number(ty: &DataType) -> bool {
     match ty {
-        DataType::Number | DataType::Variant => true,
+        DataType::Number | DataType::Decimal(_) | DataType::Variant => true,
         DataType::Array(a) => contains_number(a.element()),
         DataType::Map(m) => contains_number(m.value()),
         DataType::Struct(s) => s.fields().iter().any(|f| contains_number(f.ty())),
@@ -22,11 +22,9 @@ fn contains_number(ty: &DataType) -> bool {
 
 pub(super) fn number_pair(a: &DataType, b: &DataType) -> bool {
     use DataType::{Decimal, Integer, Number};
-    use IntegerType::Signed;
     matches!(
         (a, b),
-        (Number, Number | Integer(Signed(_)) | Decimal(_))
-            | (Integer(Signed(_)) | Decimal(_), Number)
+        (Number, Number | Integer(_) | Decimal(_)) | (Integer(_) | Decimal(_), Number)
     )
 }
 
@@ -134,7 +132,7 @@ impl Context {
         if at == &DataType::Variant || bt == &DataType::Variant {
             return super::structural_values_equal(a, b, true);
         }
-        if number_pair(at, bt)
+        if (number_pair(at, bt) || matches!((at, bt), (DataType::Decimal(_), DataType::Decimal(_))))
             && let (Some(x), Some(y)) = (exact(a), exact(b))
         {
             return x == y;

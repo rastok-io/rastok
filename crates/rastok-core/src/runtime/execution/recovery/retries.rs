@@ -121,7 +121,7 @@ impl Execution<'_> {
                 }
                 routed = Some((
                     retry::admission_edge(fact.operation(), &state.entry),
-                    envelope.clone(),
+                    state.original.with_meta(envelope.meta().clone()),
                 ));
             }
             (

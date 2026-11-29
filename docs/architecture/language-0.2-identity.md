@@ -243,3 +243,33 @@ operand types are derived from the typed expressions, not new HIR operators.
 All 154 tracked sources keep their check verdicts, including the 17
 published examples; all 131 scenario verdicts are unchanged. All 121
 causal traces from 61 sources match byte for byte. Nothing was reblessed.
+
+## Gate 4b: lossless numeric conversions
+
+Compared with gate 4 (`04370fea`), all 154 tracked programs retain their
+check verdicts, warning codes, 96 accepted hashes and 131 scenario
+verdicts. This includes the 17 published examples. The eight gallery
+comparisons pass (29 scenarios); all 121 causal traces from 61 programs
+are byte-identical. Neither a golden nor a published example changed.
+The source-spelling and lifetime witnesses at the top of this inventory
+still have the same hashes. Package format 2, recording format 1 and the
+six @1 Contracts keep their versions.
+
+Source-level common types and checked conversions can affect a plan's
+identity when they change its inferred expression or type. No previously
+accepted hash changed in the measured corpus. Two further conformance
+programs keep their hashes but change verdict: computed binary32 results
+can now be emitted, and signed and unsigned sevens in a variant now compare
+equal. A regression test for two declared decimal scales now expects
+equality by value rather than inequality by scale.
+
+An independent float-width probe retains hash
+`3ae13b66067285b73e3faef5a16886d2f4dbbb7cae5171958394d585196c5bed`:
+the binary32 value displayed as `0.1` now widens to a double displaying
+`0.1`, not `0.10000000149011612`. The wire test compares the sealed bytes
+and envelope id at the emitter, at both receivers and across a recording
+round trip. Reading at a wider port does not rewrite a journal record.
+In a separate direct `float` output to a `double` App port, both binaries
+seal the same four causal records. Replaying the earlier recording now
+prints `0.1` at that port, just like a new run; the stored emission is
+unchanged.

@@ -489,6 +489,89 @@ fn inspection_is_a_detached_read_only_snapshot() {
 }
 
 #[test]
+fn a_numeric_wire_reads_its_port_type_without_resealing_the_envelope() {
+    let source = r#"graph wire : App {
+        input in: int; output integer: string; output narrow: string; output wide: string; output forwarded: double
+        operator send { input in: int; output i: int; output f: float
+            on in { i = data; f = 0.1 as float } }
+        operator long_read { input in: long; output out: string; on in { out = string(data) } }
+        operator float_read { input in: float; output out: string; on in { out = string(data) } }
+        operator double_read { input in: double; output out: string; on in { out = string(data) } }
+        in -> send
+        send.i -> long_read -> integer
+        send.f -> float_read -> narrow
+        send.f -> double_read -> wide
+        send.f -> forwarded
+    }"#;
+    let built = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap();
+    let (plan, _) = rastok::plan::decode(&rastok::plan::encode(&built.plan, &built.hash)).unwrap();
+    let mut journal = MemJournal::new(GraphVersion(1));
+    let mut exec = Execution::new(&plan, GraphVersion(1));
+    exec.enable_envelope_views();
+    exec.accept_input(&mut journal, int_submission(7)).unwrap();
+    exec.run_ready(&mut journal).unwrap();
+    let encoded =
+        |env: &Envelope| rastok::canonical_cbor::encode(&rastok::canonical::envelope(env));
+    for (port, target, output, text) in [
+        ("i", "long_read", "integer", "7"),
+        ("f", "float_read", "narrow", "0.1"),
+        ("f", "double_read", "wide", "0.1"),
+    ] {
+        let at = |node: &str, port: &str| {
+            &exec
+                .envelope_views()
+                .iter()
+                .find(|v| {
+                    v.node.as_ref().is_some_and(|p| p.to_string() == node) && v.port.name() == port
+                })
+                .unwrap()
+                .envelope
+        };
+        let sent = at("send", port);
+        let received = at(target, "in");
+        let id = sent.meta().sys().id();
+        assert_eq!(received.meta().sys().id(), id);
+        assert_eq!(encoded(received), encoded(sent));
+        assert_eq!(encoded(&journal.find_envelope(id).unwrap()), encoded(sent));
+        let observed = exec
+            .outputs()
+            .iter()
+            .find(|o| o.port.name() == output)
+            .unwrap();
+        assert_eq!(
+            observed.envelope.data().materialized_value(),
+            Some(&Value::Text(text.into())),
+            "{target}"
+        );
+    }
+    let recording =
+        rastok::recording::Recording::capture(&built, &journal, exec.logical_time()).unwrap();
+    let decoded = rastok::recording::Recording::decode(&recording.encode().unwrap()).unwrap();
+    let (replayed_journal, replayed) = decoded.replay().unwrap();
+    for (e, j) in [(&exec, &journal), (&replayed, &replayed_journal)] {
+        let wire = &e
+            .outputs()
+            .iter()
+            .find(|o| o.port.name() == "forwarded")
+            .unwrap()
+            .envelope;
+        let id = wire.meta().sys().id();
+        let before = encoded(wire);
+        assert_eq!(
+            rastok::runtime::data_value(wire.data()).unwrap(),
+            Value::Double(f64::from(0.1_f32))
+        );
+        assert_eq!(
+            rastok::runtime::data_value(wire.port_data().unwrap()).unwrap(),
+            Value::Double(0.1)
+        );
+        assert_eq!(wire.meta().sys().id(), id);
+        assert_eq!(before, encoded(wire));
+        assert_eq!(before, encoded(&j.find_envelope(id).unwrap()));
+    }
+}
+
+#[test]
 fn an_unobserved_execution_delivers_without_retaining_envelope_views() {
     let compilation = compile(
         &[r#"graph forwarding : App {

@@ -307,7 +307,8 @@ impl Execution<'_> {
                     .ok_or_else(|| {
                         loop_error(&record.instance, "the Loop entry type is unavailable")
                     })?;
-                if let Data::Materialized(value) = state.data()
+                if let Data::Materialized(value) =
+                    state.port_data().map_err(ExecutionFault::Fault)?
                     && !expected.accepts(value)
                 {
                     return Err(loop_error(
@@ -723,7 +724,7 @@ impl Execution<'_> {
                             case: String::from("LoopExpired"),
                             payload: vec![(
                                 String::from("last_state"),
-                                DataSlot::typed(state.data(), entry_type)
+                                DataSlot::at_port(&state, Some(entry_type))
                                     .materialize()
                                     .map_err(ExecutionFault::Fault)?,
                             )],
@@ -835,7 +836,9 @@ pub(super) fn entry_measure_budget(
         [root, ..] if root == "data" => &path[1..],
         _ => return Err(invalid()),
     };
-    let value = crate::runtime::data_value(envelope.data()).map_err(ExecutionFault::Fault)?;
+    let value = DataSlot::at_port(envelope, None)
+        .materialize()
+        .map_err(ExecutionFault::Fault)?;
     let mut selected = &value;
     for field in path {
         let crate::value::Value::Struct(fields) = selected else {
@@ -871,7 +874,7 @@ pub(super) fn application_envelope(
             "the recurrence command lost its causal envelope",
         )
     })?;
-    Ok(Envelope::new(
+    Ok(current.state.with_meta(
         Meta::new(MetaSys::emission(
             current.admission,
             source.meta().sys(),
@@ -879,7 +882,6 @@ pub(super) fn application_envelope(
         ))
         .with_app(current.state.meta().app().clone())
         .with_ext(current.state.meta().ext().clone()),
-        current.state.data().clone(),
     ))
 }
 

@@ -300,7 +300,7 @@ pub(super) fn history(plan: &ValidatedExecutionPlan, records: &[Record]) -> Hist
                     Some(json!({"node": tx.owner_path.to_string(), "port": endpoint.port.name(),
                         "instance": instance_ref_json(&tx.instance), "envelope_id": id.to_string(),
                         "meta": meta_json(envelope.meta()),
-                        "data": port_data_json(plan, tx.owner_path.as_node_path(), &endpoint.port, envelope.data())}))
+                        "data": port_data_json(plan, tx.owner_path.as_node_path(), &endpoint.port, envelope)}))
                 }).collect::<Vec<_>>());
                 let slot = plan
                     .nodes

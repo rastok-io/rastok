@@ -14,9 +14,8 @@ the notation.
 ### Numeric types
 
 Use the names in the first column in `.rkg` declarations. Their widths are
-fixed, not chosen by the machine. Arithmetic and ordering require two operands
-from the same carrier family; signed integers, unsigned integers and binary
-floats are distinct families.
+fixed, not chosen by the machine. A computed value can enter another numeric
+type without a written conversion only when every value of its type fits.
 
 An annotation is the type you read back: `val seven: number = 7u`
 binds a `number`, while `val seven = 7u` binds a `uint`.
@@ -32,18 +31,32 @@ binds a `number`, while `val seven = 7u` binds a `uint`.
 The logical type system also represents signed and unsigned 8-, 16-, 32- and
 64-bit integers and binary16, binary32 and binary64 floats for schemas and
 transported plans. Those widths are not additional built-in source names:
-write `int`, not `int32`, and `float`, not `float32`. A floating literal uses
-`double`; an explicit conversion such as `2.5 as float` checks that the
-narrower value is exact. An `int` value is accepted where `long` is expected,
-and a `float` where `double` is expected. This widening does not allow mixed
-integer and floating operands in an arithmetic expression.
+write `int`, not `int32`, and `float`, not `float32`. Without context, a
+floating literal uses `double`. Where a `float` is expected, `0.1` and
+`4.099999904632568359375` both fit: the first keeps its displayed value,
+the second is exactly representable. A literal may also fit `double` by
+either rule and then fit `float` exactly: `0.10000000149011612` fits
+and displays `0.1`. Neither `0.1000000015` nor `0.123456789` fits.
+
+| Values that meet | Type used |
+|---|---|
+| `int` and `long` | `long` |
+| `int` and `double`, or `float` and `double` | `double` |
+| An integer and `number` | `number` |
+| An integer and `decimal(p,s)`, or two declared decimals | The smallest decimal that fits both, if one exists |
+| `long` and `double`, `int` and `uint`, or `float` and `number` | No common type; convert explicitly with `as?` |
+
+A `float` widened to `double` or carried as a `variant` keeps the value its
+shortest rendering denotes. Lists, map values and struct fields can widen
+when their contents can.
 
 The `%` result has the dividend's sign, including a negative zero. Floating
 remainder uses a quotient truncated toward zero. A zero divisor, infinite
 dividend or NaN operand yields NaN; a finite dividend modulo an infinite
-divisor is unchanged. Two declared decimals compare their coefficients and
-scales. Two `number` values compare by mathematical value instead:
-seven equals `decimal("7.00")`. Neither comparison rounds.
+divisor is unchanged. Two declared decimals compare by value: `19.90`
+at scale two equals `19.900` at scale three. Each keeps its own scale
+for display. Two `number` values also compare by value: seven equals
+`decimal("7.00")`. Neither comparison rounds.
 `number` cannot be a map or instance key. See [numeric expressions](expressions.md#numeric-operands-in-this-alpha)
 for conversion examples and fault behavior.
 

@@ -90,7 +90,8 @@ impl Execution<'_> {
                         let current = match value.as_ref() {
                             Some(current) => current,
                             None => value.insert(
-                                crate::runtime::data_value(envelope.data())
+                                DataSlot::at_port(envelope, None)
+                                    .materialize()
                                     .map_err(ExecutionFault::Fault)?,
                             ),
                         };
@@ -197,6 +198,8 @@ impl Execution<'_> {
                 })?;
             let from = source.clone();
             let to = destination.clone();
+            let reading = self.port_reading(&from, &to, envelope);
+            let envelope = reading.as_deref().unwrap_or(envelope);
             let data = DataSlot {
                 ty: match self.plan.nodes[destination.node.index()].kind() {
                     node::Kind::Operator | node::Kind::Connector => {
@@ -208,7 +211,7 @@ impl Execution<'_> {
                         .and_then(|ports| ports.iter().find(|port| port.port == destination.port))
                         .and_then(|port| port.ty.as_ref()),
                 },
-                ..DataSlot::new(envelope.data())
+                ..DataSlot::at_port(envelope, None)
             };
             let target = if self.plan.nodes[to.node.index()].kind() != node::Kind::Graph
                 || self.graph_entry(&destination).is_some()
@@ -232,6 +235,7 @@ impl Execution<'_> {
                     to: Some(to),
                 },
                 target,
+                reading,
                 boundary: Some(Box::new(BoundaryRoute {
                     source: source.clone(),
                     destination,
