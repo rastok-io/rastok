@@ -34,6 +34,11 @@ strings; the `media_type` type and constructor are gone. The reserved
 Content-Type keeps MIME validation and now has a 255-character limit,
 parameters included. An overlong header refuses delivery without truncation.
 
+A JSON number without a schema is read as `long`, `ulong` or `double`, in
+that order, without silently rounding. A numeric `as?` on a `variant`
+uses the same checked conversion. Declared decimals read the exact token.
+JSON Schema `number` projects to `double`; `integer` projects to `long`.
+
 The exact free-scale type is now `decimal`, not `number`.
 `decimal("19.99")` returns it. `decimal(p,s)` keeps its fixed precision
 and scale. When two fixed exact types need more than 38 digits to share

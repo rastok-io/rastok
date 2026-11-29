@@ -25,6 +25,34 @@ fn assert_roundtrip_scenarios(source: &str, count: usize) {
 }
 
 #[test]
+fn schemaless_json_numbers_choose_lossless_carriers_and_use_checked_casts() {
+    assert_roundtrip_scenarios(
+        include_str!("fixtures/language_0_2/dynamic-json-numbers.rkg"),
+        3,
+    );
+    let diagnostics = compile(
+        &[include_str!(
+            "fixtures/language_0_2/refused-dynamic-json-numbers.rkg"
+        )],
+        &ContractCatalog::try_m0().unwrap(),
+    )
+    .unwrap_err();
+    let messages: Vec<_> = diagnostics
+        .diagnostics()
+        .iter()
+        .map(|d| d.message())
+        .collect();
+    for rounded in ["12345678901234568000000", "0.12345678901234568"] {
+        assert!(
+            messages
+                .iter()
+                .any(|m| m.contains(rounded) && m.contains("decimal or string")),
+            "{messages:?}"
+        );
+    }
+}
+
+#[test]
 fn free_scale_decimal_is_a_declared_type_and_the_lossless_peer() {
     assert_roundtrip_scenarios(
         include_str!("fixtures/language_0_2/free-scale-decimal.rkg"),

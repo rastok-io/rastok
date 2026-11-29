@@ -1426,6 +1426,66 @@ impl DataType {
         Some(value)
     }
 
+    /// Read an already materialized value at a declared type. This has no
+    /// wire format, missing-field policy or transport diagnostics. A dynamic
+    /// float has erased its width and carries the value displayed by a double.
+    pub(crate) fn read_materialized(&self, value: Value) -> Option<Value> {
+        if self.is_numeric() {
+            let source = if matches!(value, Value::Double(_)) {
+                &Self::DOUBLE
+            } else {
+                &Self::Number
+            };
+            return numeric::convert(value, source, self);
+        }
+        let value = match (self, value) {
+            (Self::Struct(record), Value::Map(entries)) => {
+                if entries.len() != record.fields().len() {
+                    return None;
+                }
+                // Both collections are already in canonical field-name order.
+                let mut fields = Vec::with_capacity(entries.len());
+                for (field, (key, value)) in record.fields().iter().zip(entries) {
+                    if field.name() != key {
+                        return None;
+                    }
+                    fields.push((key, field.ty().read_materialized(value)?));
+                }
+                return Some(Value::Struct(fields));
+            }
+            (Self::Array(array), Value::Array(mut elements)) => {
+                for value in &mut elements {
+                    *value = array
+                        .element()
+                        .read_materialized(core::mem::replace(value, Value::Null))?;
+                }
+                Value::Array(elements)
+            }
+            (Self::Map(map), Value::Map(mut entries)) => {
+                for value in entries.values_mut() {
+                    *value = map
+                        .value()
+                        .read_materialized(core::mem::replace(value, Value::Null))?;
+                }
+                Value::Map(entries)
+            }
+            (Self::StructuralUnion(union), value)
+                if union.branches().len() == 2
+                    && union.branches().contains(&Self::Null)
+                    && !matches!(value, Value::Null | Value::StructuralUnion { .. }) =>
+            {
+                union
+                    .branches()
+                    .iter()
+                    .find(|b| **b != Self::Null)?
+                    .read_materialized(value)?
+            }
+            (Self::Variant, value) => return Some(value),
+            (_, other) => other,
+        };
+        self.narrow(value, None).ok()
+    }
+
     /// Builds a structural union, flattening nested structural unions and
     /// sorting branches by the canonical type order.
     ///

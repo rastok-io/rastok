@@ -1,0 +1,15 @@
+type R = struct { d: double?, l: long?, u: ulong? }
+graph app : App { input in: variant; output out: R
+  operator o { input in: variant; output out: R; on in {
+    out = { d = data as? double; l = data as? long; u = data as? ulong }
+  } }
+  in -> o -> out
+}
+lab L {
+  scenario a_fraction_is_a_double { app.in = json! 19.99
+    expect app.out == { d = 19.99; l = null; u = null } }
+  scenario a_small_integer_is_a_long { app.in = json! 7
+    expect app.out == { d = 7.0; l = 7; u = 7 } }
+  scenario a_huge_integer_is_a_ulong { app.in = json! 18446744073709551615
+    expect app.out == { d = null; l = null; u = 18446744073709551615 } }
+}

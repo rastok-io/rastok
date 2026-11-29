@@ -1,6 +1,6 @@
 //! The jsonl codec on `Process`, job mode (M1 item 2,
 //! D-2026-08-11-1): one canonical JSON line out, decoded lines back
-//! as repeated `variant` emissions, exact numbers surviving the round trip, and
+//! as repeated `variant` emissions, numbers read without silent rounding, and
 //! every refusal typed with the offending line.
 
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)]
@@ -106,7 +106,7 @@ const CAT_JSONL: &str = "graph g : App {\n  connector shell : Process {\n    mod
 #[test]
 fn a_structured_value_round_trips_through_a_real_process() {
     // `cat` echoes the canonical line back: the reply is the decoded
-    // one variant emission, numbers exact — the decimal survives.
+    // variant emission. Its untyped fractional field uses a lossless double.
     let request = Value::Struct(vec![
         (
             String::from("price"),
@@ -124,14 +124,7 @@ fn a_structured_value_round_trips_through_a_real_process() {
         panic!("the JSON model reads objects as maps");
     };
     assert_eq!(fields.get("n"), Some(&Value::Int(42)));
-    assert_eq!(
-        fields.get("price"),
-        Some(&Value::Decimal {
-            unscaled: 1999,
-            scale: 2
-        }),
-        "the exact decimal survives the wire"
-    );
+    assert!(matches!(fields.get("price"), Some(Value::Double(price)) if *price == 19.99));
     assert_exit(&exits, "Exited");
 }
 

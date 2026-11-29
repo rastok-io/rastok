@@ -26,6 +26,14 @@ check validates literals, the writer validates computed values, and an
 overlong incoming header refuses delivery. This replaces the logical
 scalar from D-2026-08-10-4, not the field's payload coupling.
 
+For JSON without a declared schema, try `long`, then `ulong`, then a
+`double` whose shortest decimal rendering equals the input number. If none
+succeeds, refuse the token. A numeric `as?` on a `variant` uses the
+carried number's checked conversion. This replaces the schemaless decimal
+fallback of D-2026-08-10-7. A declared decimal still reads the token
+exactly. In JSON Schema, plain `number` projects to `double` and plain
+`integer` to `long`.
+
 ## D-2026-11-29-1: Widen numeric values only when nothing is lost
 
 The same assignability relation applies at ports, bindings and inside

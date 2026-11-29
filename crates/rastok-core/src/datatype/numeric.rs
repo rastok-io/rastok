@@ -201,7 +201,8 @@ pub(crate) fn convert(value: Value, source: &DataType, target: &DataType) -> Opt
     }
 }
 
-fn equivalent(a: &Value, b: &Value) -> bool {
+/// Exact numeric equality without materializing a common fixed precision.
+pub(crate) fn equivalent(a: &Value, b: &Value) -> bool {
     parts(a)
         .zip(parts(b))
         .is_some_and(|((a, s), (b, t))| normalized(a, i64::from(s)) == normalized(b, i64::from(t)))

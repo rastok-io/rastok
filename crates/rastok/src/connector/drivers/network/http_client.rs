@@ -708,17 +708,23 @@ fn completion_for(
                     0,
                 ));
             };
-            let decoded = decode_body(&request.codec, body).and_then(|data| {
-                let Some(ty) = response_type else {
-                    return Some(data);
-                };
-                let Data::Materialized(value) = data else {
-                    return None;
-                };
-                rastok_core::json::deserialize_with_policy(ty, value, json_profile)
-                    .ok()
-                    .map(Data::materialized)
-            });
+            let decoded = if let Some(ty) = response_type {
+                // Keep the numeric token exact until its field's type is known.
+                core::str::from_utf8(&body).ok().and_then(|text| {
+                    let (value, used) = rastok_core::json::parse_schema_value(text).ok()?;
+                    if !text[used..]
+                        .bytes()
+                        .all(|b| matches!(b, b' ' | b'\t' | b'\r' | b'\n'))
+                    {
+                        return None;
+                    }
+                    rastok_core::json::deserialize_with_policy(ty, value, json_profile)
+                        .ok()
+                        .map(Data::materialized)
+                })
+            } else {
+                decode_body(&request.codec, body)
+            };
             let Some(data) = decoded else {
                 return Some((
                     Completion::http_client_exit(HttpClientExit::DecodeFailed),
@@ -1977,6 +1983,49 @@ graph bounded_request : App {
             assert_eq!(outputs.len(), 2);
             assert_eq!(outputs[0].ext.get("content_type"), None);
             assert!(outputs[0].ext.contains_key("http_headers"));
+        }
+    }
+
+    #[test]
+    fn a_declared_decimal_reads_the_wire_token_before_dynamic_number_selection() {
+        use crate::datatype::{DataType, DecimalType};
+        let mut request = request(String::from("https://example.test/value"), b"{}");
+        request.codec = String::from("json");
+        let decimal = DataType::Decimal(DecimalType::new(25, 5).unwrap());
+        for (schema, expected) in [
+            (
+                Some(&decimal),
+                Some(Value::Decimal {
+                    unscaled: 1234567890123456789012345,
+                    scale: 5,
+                }),
+            ),
+            (None, None),
+        ] {
+            let outputs = completion_for(
+                CallResult::Response {
+                    status: 200,
+                    version: HttpVersion::Http1,
+                    headers: BTreeMap::new(),
+                    body: b"12345678901234567890.12345".to_vec(),
+                },
+                &request,
+                schema,
+                rastok_core::json::DeserializationPolicy::Strict,
+            )
+            .unwrap()
+            .0
+            .into_outputs();
+            if let Some(expected) = expected {
+                assert_eq!(outputs.len(), 2);
+                assert_eq!(outputs[0].data, Data::materialized(expected));
+            } else {
+                assert_eq!(outputs.len(), 1);
+                assert_eq!(
+                    outputs[0].data,
+                    Data::materialized(HttpClientExit::DecodeFailed.into_value())
+                );
+            }
         }
     }
 

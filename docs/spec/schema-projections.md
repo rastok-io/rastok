@@ -84,9 +84,9 @@ JSON Connector or an explicit narrowing supplies a schema.
 | JSON Schema form | Rastok projection |
 |---|---|
 | `null`, `boolean`, `string` | `null`, `bool`, `string` |
-| `integer` without a proven finite 64-bit bound | refused; `number` would erase the integer-only constraint |
+| `integer` without a range | `long`; values outside its range refuse at decoding |
 | bounded integer whose inclusive bounds exactly equal one canonical signed/unsigned width | that exact fixed-width integer |
-| `number` | free-scale `decimal` |
+| `number` | `double`; a declared Rastok decimal instead reads the numeric token exactly |
 | string `enum` with unique members | `enum`, symbols sorted canonically |
 | homogeneous `array` | `array<T>`; exact `minItems == maxItems` becomes `array<T,N>` |
 | object whose finite `properties` set is wholly `required`, with `additionalProperties: false` | closed `struct` |

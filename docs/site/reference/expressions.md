@@ -73,6 +73,10 @@ Numbers carried by `variant` compare by value: a signed seven, an unsigned
 seven and an exact decimal `7.00` are equal. A binary floating value meets
 an exact number through its shortest decimal rendering, not a tolerance.
 
+For a JSON number in a `variant`, `as?` checks the carried value: seven
+converts to `double`, and 19.99 converts to `decimal(10,2)`. `is` tests
+the carrier and never performs the conversion.
+
 Integer overflow and integer division by zero are evaluation faults. An index,
 map key or narrowing that can fail refuses at check; `[?i]`, `.?k` and `as?`
 return an optional value to test or default. A fault commits no input consumption,

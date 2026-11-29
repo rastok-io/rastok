@@ -162,6 +162,19 @@ fn project_value(
                 )
             })
             .collect::<Result<Vec<_>, _>>()?;
+        // JSON Schema number includes integers even though their chosen
+        // runtime carriers are disjoint. Such a oneOf has no unique branch.
+        if projected.contains(&DataType::DOUBLE)
+            && projected
+                .iter()
+                .any(|ty| matches!(ty, DataType::Integer(_)))
+        {
+            return Err(ProjectionError::new(
+                path,
+                LossReason::AmbiguousUnion,
+                "JSON number and integer overlap",
+            ));
+        }
         return DataType::structural_union(projected).map_err(|error| type_error(path, error));
     }
 
@@ -259,7 +272,7 @@ fn project_typed(
         }
         "number" => {
             ensure_no_constraints(map, path, &["type"])?;
-            Ok(DataType::Number)
+            Ok(DataType::DOUBLE)
         }
         "array" => {
             ensure_no_constraints(map, path, &["type", "items", "minItems", "maxItems"])?;
@@ -312,6 +325,9 @@ fn project_typed(
 }
 
 fn project_integer(map: &BTreeMap<String, Value>, path: &str) -> Result<DataType, ProjectionError> {
+    if !map.contains_key("minimum") && !map.contains_key("maximum") {
+        return Ok(DataType::LONG);
+    }
     let minimum_path = field_path(path, "minimum");
     let maximum_path = field_path(path, "maximum");
     let minimum = map.get("minimum").ok_or_else(|| {
@@ -515,7 +531,13 @@ fn reverse_type(ty: &DataType, path: &str, root: bool) -> Result<Value, Projecti
             (String::from("type"), text("string")),
             (String::from("maxLength"), Value::Uint(u64::from(*max))),
         ]),
-        DataType::Number => typed("number"),
+        DataType::Float(crate::datatype::FloatType::Binary64) => typed("number"),
+        DataType::Number => {
+            return unsupported_target(
+                path,
+                "JSON Schema number projects to double, not an exact decimal",
+            );
+        }
         DataType::Integer(integer) => reverse_integer(*integer)?,
         DataType::Enum(enumeration) => object([
             (String::from("type"), text("string")),

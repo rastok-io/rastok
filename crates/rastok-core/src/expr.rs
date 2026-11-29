@@ -4544,7 +4544,7 @@ fn cast_is_proven(
     let value = value
         .and_then(EvalValue::into_value)
         .map_err(|err| err.message)?;
-    narrow_value(value, target)
+    narrow_value(value, target, false)
         .map(|_| true)
         .map_err(|err| err.to_string())
 }
@@ -5354,7 +5354,7 @@ fn eval_expr(expr: &Expr, bindings: &dyn Bindings) -> Result<EvalValue, Error> {
             } else {
                 materialize_deep(eval_expr(operand, bindings)?, bindings, true)?.into_value()?
             };
-            match narrow_value(value, target) {
+            match narrow_value(value, target, matches!(expr, Expr::TryAs { .. })) {
                 Ok(v) => Ok(EvalValue::from(v)),
                 Err(e) if matches!(expr, Expr::TryAs { .. }) && e.is_mismatch() => {
                     Ok(EvalValue::Null)
@@ -5365,16 +5365,28 @@ fn eval_expr(expr: &Expr, bindings: &dyn Bindings) -> Result<EvalValue, Error> {
     }
 }
 
-fn narrow_value(value: Value, target: &NarrowTarget) -> Result<Value, NarrowingFailure> {
-    match target {
-        NarrowTarget::Type(ty) if let Some(source) = ty.source() => source
-            .convert_value(value, ty.ty())
-            .ok_or_else(|| NarrowingFailure::NoMatch {
-                target: Box::new(ty.ty().clone()),
-            }),
-        NarrowTarget::Type(ty) => ty.ty().narrow(value, ty.discriminator()),
-        NarrowTarget::Case { name, payload } => narrow_case(value, name, payload),
-    }
+fn narrow_value(
+    value: Value,
+    target: &NarrowTarget,
+    fallible: bool,
+) -> Result<Value, NarrowingFailure> {
+    let ty = match target {
+        NarrowTarget::Type(ty) => ty,
+        NarrowTarget::Case { name, payload } => return narrow_case(value, name, payload),
+    };
+    let converted = if let Some(source) = ty.source() {
+        source.convert_value(value, ty.ty())
+    } else if fallible
+        && ((ty.ty().is_numeric() && !matches!(value, Value::StructuralUnion { .. }))
+            || matches!((ty.ty(), &value), (DataType::Struct(_), Value::Map(_))))
+    {
+        ty.ty().read_materialized(value)
+    } else {
+        return ty.ty().narrow(value, ty.discriminator());
+    };
+    converted.ok_or_else(|| NarrowingFailure::NoMatch {
+        target: Box::new(ty.ty().clone()),
+    })
 }
 
 fn eval_index(
@@ -8052,7 +8064,7 @@ mod tests {
             .with_type("Money", money.clone());
         let converted = compile_ok("data as Money", &after_is(&signature, "data is Money"));
         let (document_decimal, consumed) =
-            crate::json::parse_value("5.50").expect("an exact JSON document number");
+            crate::json::parse_schema_value("5.50").expect("an exact declared JSON number");
         assert_eq!(consumed, 4);
 
         for (source, expected) in [

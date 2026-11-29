@@ -1,10 +1,6 @@
-//! The house JSON reader (D-2026-08-10-7): one complete JSON value,
-//! parsed EXACTLY — duplicate keys refuse, numbers are lossless
-//! (integers at honest width, everything else an exact decimal
-//! within the decimal128 budget, refusal beyond), and every fault
-//! carries its byte offset so the compiler can point INTO the
-//! source. Shared by the `json` literal today and a lazy decoder
-//! tomorrow; `serde_json` verifies it differentially in dev tests.
+//! Reads one JSON value with byte-located refusals and no duplicate keys.
+//! Without a schema, a number is a long, ulong or lossless double. A
+//! declared schema gets the exact decimal token before choosing its type.
 
 use alloc::collections::BTreeMap;
 use alloc::format;
@@ -235,11 +231,72 @@ pub struct JsonError {
 /// A located [`JsonError`] on any syntax fault, duplicate key, or
 /// number outside the exact budget.
 pub fn parse_value(text: &str) -> Result<(Value, usize), JsonError> {
+    read_document(text, false)
+}
+
+/// Keeps exact tokens for a declared schema. A dynamic field in that schema
+/// selects long, ulong or double at deserialization.
+///
+/// # Errors
+/// Returns the syntax or exact-number budget refusal with its byte offset.
+pub fn parse_schema_value(text: &str) -> Result<(Value, usize), JsonError> {
+    read_document(text, true)
+}
+
+fn read_document(text: &str, schema: bool) -> Result<(Value, usize), JsonError> {
     let bytes = text.as_bytes();
-    let mut reader = Reader { bytes, pos: 0 };
+    let mut reader = Reader {
+        bytes,
+        pos: 0,
+        schema,
+    };
     reader.skip_whitespace();
     let value = reader.value(0)?;
     Ok((value, reader.pos))
+}
+
+fn dynamic_number(exact: &Value, written: &str) -> Option<Value> {
+    use crate::datatype::{DataType, FloatType, numeric};
+    for ty in [DataType::LONG, DataType::ULONG] {
+        if let Some(integer) = numeric::convert(exact.clone(), &DataType::Number, &ty) {
+            return Some(integer);
+        }
+    }
+    let n = numeric::float_candidate(written, FloatType::Binary64)?;
+    let rendered = numeric::rendered_exact(n, FloatType::Binary64)?;
+    numeric::equivalent(exact, &rendered).then_some(Value::Double(n))
+}
+
+/// A bounded schema can contain dynamic fields of its own. Only their
+/// numbers leave the exact-token representation retained for the schema.
+fn schemaless_field(value: Value) -> Option<Value> {
+    match value {
+        Value::Decimal { unscaled, scale } => {
+            dynamic_number(&value, &format!("{unscaled}e{}", -scale))
+        }
+        Value::Array(items) => items
+            .into_iter()
+            .map(schemaless_field)
+            .collect::<Option<_>>()
+            .map(Value::Array),
+        Value::Map(entries) => entries
+            .into_iter()
+            .map(|(k, v)| Some((k, schemaless_field(v)?)))
+            .collect::<Option<_>>()
+            .map(Value::Map),
+        other => Some(other),
+    }
+}
+
+fn dynamic_number_refusal(written: &str) -> String {
+    use crate::datatype::{FloatType, numeric};
+    let rounded = numeric::float_candidate(written, FloatType::Binary64)
+        .filter(|n| n.is_finite())
+        .map(|n| numeric::display_float(n, FloatType::Binary64))
+        .unwrap_or_else(|| String::from("no finite value"));
+    format!(
+        "no lossless long, ulong or double: double would give {rounded}; declare decimal or string"
+    )
 }
 
 /// The nesting budget mirrors the format's reader budget.
@@ -248,6 +305,7 @@ const MAX_DEPTH: usize = 128;
 struct Reader<'a> {
     bytes: &'a [u8],
     pos: usize,
+    schema: bool,
 }
 
 impl Reader<'_> {
@@ -510,6 +568,17 @@ impl Reader<'_> {
                 message: String::from("the scale is outside the decimal128 domain"),
             })?;
         }
+        let written = core::str::from_utf8(&self.bytes[start..self.pos])
+            .map_err(|_| self.err("invalid number"))?;
+        if !self.schema
+            && (digits.len() > MAX_DIGITS as usize
+                || !(i64::from(MIN_SCALE)..=i64::from(MAX_SCALE)).contains(&scale))
+        {
+            return Err(JsonError {
+                offset: start,
+                message: dynamic_number_refusal(written),
+            });
+        }
         if digits.len() as u32 > MAX_DIGITS {
             return Err(JsonError {
                 offset: start,
@@ -548,7 +617,14 @@ impl Reader<'_> {
                 return Ok(Value::Int(int));
             }
         }
-        Ok(Value::Decimal { unscaled, scale })
+        let exact = Value::Decimal { unscaled, scale };
+        if self.schema {
+            return Ok(exact);
+        }
+        dynamic_number(&exact, written).ok_or_else(|| JsonError {
+            offset: start,
+            message: dynamic_number_refusal(written),
+        })
     }
 
     fn digit_run(&mut self) -> Result<String, JsonError> {
@@ -612,30 +688,24 @@ mod tests {
         assert_eq!(parsed("-0.0"), Value::Int(0));
         // `1e2` is integral: int 100.
         assert_eq!(parsed("1e2"), Value::Int(100));
-        // A true fraction is an exact decimal at minimal scale.
-        assert_eq!(
-            parsed("19.99"),
+        assert!(matches!(parsed("19.99"), Value::Double(n) if n == 19.99));
+        assert!(matches!(parsed("1.50"), Value::Double(n) if n == 1.5));
+        assert!(matches!(
+            parsed("9223372036854775808"),
+            Value::Uint(9_223_372_036_854_775_808)
+        ));
+        assert!(matches!(
+            parsed("18446744073709551615"),
+            Value::Uint(u64::MAX)
+        ));
+        assert!(matches!(parsed("1e20"), Value::Double(n) if n == 1e20));
+        assert!(matches!(
+            super::parse_schema_value("19.99").unwrap().0,
             Value::Decimal {
                 unscaled: 1999,
                 scale: 2
             }
-        );
-        // Trailing-zero fractions strip.
-        assert_eq!(
-            parsed("1.50"),
-            Value::Decimal {
-                unscaled: 15,
-                scale: 1
-            }
-        );
-        // Beyond i64, still exact — a scale-0 decimal.
-        assert_eq!(
-            parsed("9223372036854775808"),
-            Value::Decimal {
-                unscaled: 9_223_372_036_854_775_808_i128,
-                scale: 0
-            }
-        );
+        ));
     }
 
     #[test]
@@ -682,11 +752,8 @@ mod oracle {
             (Value::Bool(a), serde_json::Value::Bool(b)) => a == b,
             (Value::Text(a), serde_json::Value::String(b)) => a == b,
             (Value::Int(a), serde_json::Value::Number(b)) => b.as_i64() == Some(*a),
-            (Value::Decimal { .. }, serde_json::Value::Number(_)) => {
-                // Outside the oracle's exact vocabulary — the unit
-                // tests own this half.
-                true
-            }
+            (Value::Uint(a), serde_json::Value::Number(b)) => b.as_u64() == Some(*a),
+            (Value::Double(a), serde_json::Value::Number(b)) => b.as_f64() == Some(*a),
             (Value::Array(a), serde_json::Value::Array(b)) => {
                 a.len() == b.len() && a.iter().zip(b).all(|(x, y)| agrees(x, y))
             }

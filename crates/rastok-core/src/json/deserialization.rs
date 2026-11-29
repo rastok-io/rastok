@@ -4,9 +4,7 @@ use alloc::boxed::Box;
 use alloc::string::ToString;
 use alloc::vec::Vec;
 
-use crate::datatype::{
-    ConformanceReason, ConformanceViolation, DataType, IntegerType, TemporalType, TimeZone,
-};
+use crate::datatype::{ConformanceReason, ConformanceViolation, DataType, TemporalType, TimeZone};
 use crate::value::{Value, ValueKind, ValuePathSegment};
 
 /// Struct-member policy chosen by a validated codec, never by response contents.
@@ -31,6 +29,7 @@ pub fn supports_type(ty: &DataType) -> bool {
             | DataType::Integer(_)
             | DataType::Decimal(_)
             | DataType::Number
+            | DataType::Float(crate::datatype::FloatType::Binary64)
             | DataType::Text
             | DataType::BoundedText(_)
             | DataType::Enum(_)
@@ -123,6 +122,9 @@ fn deserialize_at(
         })
     };
     let value = match (ty, value) {
+        (ty, value) if ty.is_numeric() => ty
+            .read_materialized(value)
+            .ok_or_else(|| refusal(ConformanceReason::TypeMismatch))?,
         (DataType::Struct(record), Value::Map(mut members)) => {
             let mut fields = Vec::with_capacity(record.fields().len());
             for field in record.fields() {
@@ -195,6 +197,8 @@ fn deserialize_at(
                 value: Box::new(value),
             }
         }
+        (DataType::Variant, value) => super::schemaless_field(value)
+            .ok_or_else(|| refusal(ConformanceReason::TypeMismatch))?,
         (DataType::Enum(_), Value::Text(symbol)) => Value::Enum(symbol),
         (
             DataType::Temporal(TemporalType::Timestamp {
@@ -206,27 +210,6 @@ fn deserialize_at(
             crate::time::Timestamp::parse_utc(&text)
                 .ok_or_else(|| refusal(ConformanceReason::TypeMismatch))?,
         ),
-        (DataType::Integer(IntegerType::Unsigned(_)), Value::Int(number)) => Value::Uint(
-            u64::try_from(number).map_err(|_| refusal(ConformanceReason::TypeMismatch))?,
-        ),
-        (DataType::Integer(IntegerType::Signed(_)), Value::Uint(number)) => {
-            Value::Int(i64::try_from(number).map_err(|_| refusal(ConformanceReason::TypeMismatch))?)
-        }
-        (DataType::Integer(integer), Value::Decimal { unscaled, scale }) => {
-            let exact = crate::datatype::rescale_decimal(unscaled, scale, 0)
-                .ok_or_else(|| refusal(ConformanceReason::TypeMismatch))?;
-            match integer {
-                IntegerType::Signed(_) => Value::Int(
-                    i64::try_from(exact).map_err(|_| refusal(ConformanceReason::TypeMismatch))?,
-                ),
-                IntegerType::Unsigned(_) => Value::Uint(
-                    u64::try_from(exact).map_err(|_| refusal(ConformanceReason::TypeMismatch))?,
-                ),
-            }
-        }
-        (DataType::Decimal(_), value) => ty
-            .narrow(value, None)
-            .map_err(|_| refusal(ConformanceReason::TypeMismatch))?,
         (_, value) => value,
     };
     match ty.check_value_type("data", &value) {
@@ -262,9 +245,43 @@ mod tests {
     }
 
     fn read(ty: &DataType, text: &str) -> Result<Value, Box<ConformanceViolation>> {
-        let (value, consumed) = crate::json::parse_value(text).unwrap();
+        let (value, consumed) = crate::json::parse_schema_value(text).unwrap();
         assert_eq!(consumed, text.len());
         deserialize(ty, value)
+    }
+
+    #[test]
+    fn a_schema_keeps_exact_numeric_tokens_but_not_in_a_dynamic_subtree() {
+        let ty = record(vec![
+            ("exact", DataType::Decimal(DecimalType::new(25, 5).unwrap())),
+            ("open", DataType::Variant),
+        ]);
+        let value = read(
+            &ty,
+            r#"{"exact":12345678901234567890.12345,"open":[{"fraction":19.99}]}"#,
+        )
+        .unwrap();
+        let Value::Struct(fields) = value else {
+            panic!("expected a record")
+        };
+        assert_eq!(
+            fields[0].1,
+            Value::Decimal {
+                unscaled: 1234567890123456789012345,
+                scale: 5
+            }
+        );
+        let Value::Array(items) = &fields[1].1 else {
+            panic!("expected an array")
+        };
+        let Value::Map(map) = &items[0] else {
+            panic!("expected an object")
+        };
+        assert!(matches!(map["fraction"], Value::Double(n) if n == 19.99));
+        assert!(read(&ty, r#"{"exact":7,"open":[12345678901234567890123]}"#).is_err());
+        assert!(
+            matches!(read(&DataType::DOUBLE, "19.99").unwrap(), Value::Double(n) if n == 19.99)
+        );
     }
 
     #[test]
