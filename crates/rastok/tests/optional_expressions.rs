@@ -967,6 +967,30 @@ lab test { scenario both_branches {
 }
 
 #[test]
+fn a_single_numeric_value_is_not_reported_as_a_collection_member() {
+    let source = r#"type Row = struct { d: double }
+graph app : App {
+  input in: Row; output out: long
+  operator pick { input in: Row; output out: long; on in { out = data.d } }
+  in -> pick -> out
+}"#;
+    let errors = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap_err();
+    let diagnostic = errors
+        .diagnostics()
+        .iter()
+        .find(|d| d.code().as_str() == "E-PORT-TYPE")
+        .unwrap();
+    let message = diagnostic.message();
+    assert!(
+        !message.contains("member")
+            && ["data.d", "double", "long", "as?"]
+                .iter()
+                .all(|s| message.contains(s)),
+        "{message}"
+    );
+}
+
+#[test]
 fn a_declared_long_names_the_member_that_may_not_fit() {
     let catalog = ContractCatalog::try_m0().unwrap();
     for (ty, value, member) in [
