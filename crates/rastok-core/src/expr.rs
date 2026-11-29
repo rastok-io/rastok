@@ -4284,7 +4284,7 @@ fn join_types(left: &DataType, right: &DataType) -> DataType {
     if left == right {
         left.clone()
     } else {
-        DataType::Variant
+        numeric(left, right).unwrap_or(DataType::Variant)
     }
 }
 
