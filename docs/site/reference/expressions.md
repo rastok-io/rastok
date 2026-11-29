@@ -94,9 +94,13 @@ Nonempty collections infer their type from their elements. Numeric elements
 meet at their common type; when the elements have no common type, they
 infer `variant`. `{}` is a struct, never an empty map.
 
-At a typed position, nonempty lists check their elements individually:
-`[null, data]` fits `array<string?>` when `data` is `string`. Without an
-expected type, `[null, "a"]` remains `array<variant>`.
+At a typed position, each list element and each map value is checked
+individually. For example, `[null, data]` fits `array<string?>` when `data`
+is `string`. A declared `array<number>` can hold a whole decimal and a
+fraction even when their precisions do not fit in a single fixed decimal.
+The same rule applies to both arms of a conditional and to the present
+value and the fallback of `.orValue()`. Without an expected type,
+`[null, "a"]` remains `array<variant>`.
 
 `{:}` also works inside expressions: `size({:})` is `0`, and map values
 and list elements may contain an empty map.
@@ -139,7 +143,7 @@ number or another narrower type. The receiver still has to be evaluable.
 | `value as? T` | Optional conversion | A mismatch returns null; an ambiguous or malformed discriminator is still a fault |
 | `rows[?i]`, `entries[?key]`, `entries.?name` | Optional lookup | Returns null for an absent receiver, an out-of-range index or a missing key |
 | `row.?name` | Optional struct field | The field must be declared; a null receiver gives null |
-| `result.orValue(default)` | Default for `T?` | A numeric result and its default meet at their common type. The default runs only when the result is absent. For a `uint?`, `.orValue(3)` and `.orValue(3u)` are equivalent. |
+| `result.orValue(default)` | Default for `T?` | Both numeric choices must fit a declared result type; otherwise their common type is inferred. The default runs only when the result is absent. For a `uint?`, `.orValue(3)` and `.orValue(3u)` are equivalent. |
 | `match value { Case => ... }` | Closed match | Tagged union, enum or bool; exhaustive, disjoint case sets. A single-case arm exposes the matched path's payload fields; the whole value keeps its case |
 | `match { predicate => ...; _ => ... }` | Ordered predicates | First true predicate wins; fallback is mandatory |
 | `on in where predicate { ... }` | Single-input filter | False consumes the input and emits nothing |

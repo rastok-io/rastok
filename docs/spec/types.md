@@ -168,10 +168,15 @@ rendering and that binary64 value is exact at the narrower width.
 
 An integer and a declared decimal, or two declared decimals, meet at the
 smallest decimal that holds both, when such a decimal exists. A declared
-decimal meets `number` at `number`. The common type supplies arithmetic
-and comparison operands, conditional arms, collection values and an
-optional default. Having a common type does not define new arithmetic or
-ordering on `number` or `decimal`. Declared decimals compare by value:
+decimal meets `number` at `number`. Arithmetic and comparison operands
+use their common type. A conditional, a collection literal or an optional
+default uses peer types when its result is inferred. At a declared numeric
+destination, each conditional arm, list element, map value or possible
+result of `.orValue()` must fit that destination directly. These values
+need not share another fixed type.
+For example, `decimal(38,0)` and `decimal(30,10)` both fit a declared
+`number`; neither is rescaled to the other's scale. A common type does not
+add arithmetic or ordering on `number` or `decimal`. Declared decimals compare by value:
 `19.90` at scale two equals `19.900` at scale three. Comparison changes
 neither stored scale. Equality with null is unchanged.
 

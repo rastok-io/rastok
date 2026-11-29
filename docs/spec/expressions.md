@@ -113,7 +113,7 @@ the oracle detects accidental drift only in this named common subset.
 |---|---|---|
 | string substring, prefix and suffix tests | same spelling and Unicode scalar comparisons | D-2026-11-28-1 |
 | literals/operators/ternary/list/map/`size` in the harness | differentially equal | pinned oracle test plus Rastok tests |
-| typed numeric literal operands and numeric peer types | Rastok extension: for example `1u + 1` and mixed-width conditional arms | D-2026-11-29-1; outside the differential subset |
+| typed numeric literal operands and numeric peer types | Rastok extension: for example `1u + 1` and mixed-width conditional arms; a declared numeric result checks each member directly | D-2026-11-29-1; outside the differential subset |
 | `//` comments and ordinary string escapes | compatible subset, with Rastok's line boundary made explicit | lexer and recovery tests |
 | `/* ... */` comments | Rastok extension | shared `trivia` recognizer |
 | `decimal(...)`, `media_type(...)`, `is`, `as`, named types and union cases | Rastok extensions | `DataType`, `Value`, typed narrowing tests |
@@ -234,7 +234,7 @@ including composites, refuse at check; `as` and `+` do not convert to text.
 | `e[?key]`, `e.?key` | Map, possibly optional; dot names a string key | Optional map value | Null receiver or missing key |
 | `e[?i]` | Array, possibly optional; integer index | Optional element | Null receiver, negative index or index beyond the last element |
 | `e as? T` | A value on which `is T` is permitted | Optional `T` or optional case payload | Ordinary type or case mismatch |
-| `e.orValue(d)` | `e: T?`, default assignable to `T` or sharing a numeric type with it | `T`, or the common numeric type | Never; the default is evaluated only if `e` is null |
+| `e.orValue(d)` | `e: T?`; both choices must fit a declared numeric destination. Without one, the default must fit `T` or share a numeric type with it. | The declared numeric result if supplied; otherwise `T` or the common numeric type | Never; the default is evaluated only if `e` is null |
 
 Mark each step that can lose the value: `rows[?i].?name`. There is no
 extra absence layer for an already nullable field. Reading a

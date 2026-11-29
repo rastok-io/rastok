@@ -469,6 +469,11 @@ fn an_optional_integer_default_is_a_typed_literal_site() {
 #[test]
 fn integer_peers_in_a_decoded_package() {
     let source = include_str!("fixtures/language_0_2/integer-peers.rkg");
+    let baseline = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap();
+    assert_eq!(
+        baseline.hash.to_string(),
+        "ff0240830c750ffa5b3c1bce407eb1ea63dcc98308709498add9b3882a0850a3"
+    );
     assert_roundtrip_scenarios(source, 1);
     // A field of a graph constant supplies the same peer type as an input.
     let constants = source
@@ -752,6 +757,118 @@ lab test { scenario zero {
   app.in = { a = decimal("0") as Whole; b = decimal("0") as Fraction }
   expect app.out == true
 } }"#,
+        1,
+    );
+}
+
+#[test]
+fn a_declared_number_receives_each_member_even_without_a_fixed_decimal_peer() {
+    assert_roundtrip_scenarios(
+        r#"type Big = decimal(38,0)
+type Mid = decimal(30,10)
+type Frac = decimal(38,38)
+type Row = struct { b: bool, big: Big, mid: Mid, frac: Frac, l: long, opt: Big? }
+graph app : App {
+  input in: Row; output a: array<number>; output b: array<number>
+  output pick: number; output named: map<string,number>; output fallback: number
+  operator choose {
+    input in: Row; output a: array<number>; output b: array<number>
+    output pick: number; output named: map<string,number>; output fallback: number
+    on in {
+      val xs: array<number> = [data.big, data.mid]
+      val ys: array<number> = [data.l, data.frac]
+      val n: number = data.b ? data.big : data.frac
+      val by_name: map<string,number> = { "whole": data.big, "fraction": data.frac }
+      val selected: number = data.opt.orValue(data.frac)
+      a = xs; b = ys; pick = n; named = by_name; fallback = selected
+    }
+  }
+  in -> choose; choose.a -> a; choose.b -> b; choose.pick -> pick
+  choose.named -> named; choose.fallback -> fallback
+}
+lab test { scenario both_branches {
+  app.in = { b = true; big = 19; mid = 1.25; frac = 0.5; l = 7; opt = 23 }
+  expect app.a == [19, 1.25]
+  expect app.b == [7, 0.5]
+  expect app.pick == 19
+  expect app.named == { "whole": 19, "fraction": 0.5 }
+  expect app.fallback == 23
+  app.in = { b = false; big = 19; mid = 1.25; frac = 0.5; l = 7; opt = null }
+  expect app.pick == 0.5
+  expect app.fallback == 0.5
+} }"#,
+        1,
+    );
+}
+
+#[test]
+fn a_declared_long_names_the_member_that_may_not_fit() {
+    let catalog = ContractCatalog::try_m0().unwrap();
+    for (ty, value, member) in [
+        ("long", "data.b ? data.u : data.i", "data.u"),
+        ("long", "data.b ? data.i : data.u", "data.u"),
+        ("array<long>", "[data.u, data.i]", "data.u"),
+        (
+            "map<string,long>",
+            r#"{ "i": data.i, "u": data.u }"#,
+            "data.u",
+        ),
+        ("long", "data.oi.orValue(data.u)", "data.u"),
+        ("long", "data.ou.orValue(data.i)", "data.ou"),
+    ] {
+        let source = format!(
+            "type Row = struct {{ b: bool, u: uint, i: int, oi: int?, ou: uint? }}
+            graph app : App {{ input in: Row; output out: {ty};
+              operator choose {{ input in: Row; output out: {ty};
+                on in {{ val x: {ty} = {value}; out = x }} }}
+              in -> choose -> out }}"
+        );
+        let bag = compile(&[&source], &catalog).unwrap_err();
+        assert!(
+            bag.diagnostics()
+                .iter()
+                .any(|d| d.code().as_str() == "E-PORT-TYPE"
+                    && [member, "uint", "long", "as?"]
+                        .iter()
+                        .all(|part| d.message().contains(part))),
+            "{value}: {bag:?}"
+        );
+    }
+}
+
+#[test]
+fn a_declared_default_preserves_the_written_literal_and_selected_scale() {
+    let source = r#"type A = decimal(10,1)
+type B = decimal(10,2)
+type Row = struct { a: A, b: B, opt: uint? }
+graph app : App {
+  input in: Row; output pick: string; output fallback: string; output signed: number
+  operator choose { input in: Row; output pick: string; output fallback: string; output signed: number
+    on in {
+      val selected: number = data.opt == null ? data.a : data.b
+      val fallback_value: number = (data.opt).orValue(0.10000000000000000001)
+      signed = data.opt.orValue(-1)
+      pick = string(selected); fallback = string(fallback_value)
+    }
+  }
+  in -> choose; choose.pick -> pick; choose.fallback -> fallback; choose.signed -> signed
+}
+lab test { scenario keep_the_value {
+  app.in = { a = 1.0; b = 1.00; opt = null }
+  expect app.pick == "1.0"
+  expect app.fallback == "0.10000000000000000001"
+  expect app.signed == -1
+  app.in = { a = 1.0; b = 1.00; opt = 7 }
+  expect app.pick == "1.00"
+  expect app.fallback == "7"
+  expect app.signed == 7
+} }"#;
+    assert_roundtrip_scenarios(source, 1);
+    assert_roundtrip_scenarios(
+        &source.replace(
+            "data.opt.orValue(-1)",
+            "data.opt == null ? -1 : data.opt.orValue(0u)",
+        ),
         1,
     );
 }

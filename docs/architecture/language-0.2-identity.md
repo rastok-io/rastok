@@ -273,3 +273,16 @@ In a separate direct `float` output to a `double` App port, both binaries
 seal the same four causal records. Replaying the earlier recording now
 prints `0.1` at that port, just like a new run; the stored emission is
 unchanged.
+
+Outside the tracked corpus, the wider-union map witness (R-236), using
+the current `string` spelling on both binaries, changes from
+`83b4af5cee232f61778f12e7b8c2320fc5cf3e16809be706900db4090a518ff7`
+at gate 4 to `9e6d983c2ec69d94720a07e42b9fe3a443674e117c43098ca274673c2f18e1cd`
+at gate 4b. The map branch constructs its optional values before delivery.
+Two of its four scenarios previously faulted; all four now pass.
+
+Against the reviewed gate 4b (`4ad84f7a`), checking members against a
+declared destination preserved all 140 accepted hashes and 202 scenario
+verdicts across 303 sources. The existing integer-peer witness retains its
+`long` branch marker. All 121 causal traces compared against gate 4 still
+match byte for byte.

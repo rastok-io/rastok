@@ -312,11 +312,65 @@ limit on either fixed workload does not merge.
 | 4, exact-number equality and declared binding types | 927,784 (+608) | 83,332 (0) | 997,304 (+632) | 68,044 (0) |
 | 4, exact-number leaves in composite comparisons | 931,268 (+3,484) | 83,332 (0) | 1,000,764 (+3,460) | 68,044 (0) |
 | 4b, numeric conversions and typed wire reads | 971,992 (+40,724) | 85,020 (+1,688) | 1,041,528 (+40,764) | 69,700 (+1,656) |
+| 4b review, numeric members at a declared destination | 972,024 (+32) | 85,020 (0) | 1,041,560 (+32) | 69,700 (0) |
 
 Gate 4b: both fixed images report `SPIKE_OK`, with 67 Echo records and
 17 Retry records. Compared with `04370fea`, package hashes are unchanged.
 Echo has 76,584 B of code and 46,052 B of heap left. Retry has 7,048 B of
 code and 61,372 B of heap left after recovery. The limits did not change.
+
+After the declared-member correction, both workloads still report
+`SPIKE_OK`, the same hashes, record counts and heap peaks. Retry has
+**7,016 B of code headroom**. The additional 32 B are in `.text`;
+`.rodata` is unchanged.
+
+#### Where the Retry image grew
+
+From the merged gate 4 (`04370fea`) to the reviewed gate 4b (`4ad84f7a`),
+`.text` grew from 922,492 to 949,608 B and `.rodata` from 78,272 to
+91,920 B. The 51,904 B of headroom measured earlier in gate 4 predated
+two changes costing 632 and 3,460 B; the merged baseline had 47,812 B.
+
+| Linked symbol owner | Text delta, B | Read-only data delta, B |
+|---|---:|---:|
+| Rust `core` (including primitive methods) | +13,594 | +10,416 |
+| `rastok_core` | +10,750 | 0 |
+| `alloc` | +1,492 | 0 |
+| Compiler builtins and runtime ABI | +1,176 | 0 |
+| Spike | +32 | 0 |
+| `blake3`; two allocator crates | -4 | 0 |
+| Anonymous symbols, padding and other unattributed bytes | +76 | +3,232 |
+| **Total** | **+27,116** | **+13,648** |
+
+The two release ELFs use LTO. These are disjoint linked address ranges
+from `llvm-nm --print-size --demangle`, reconciled to `llvm-size -A`;
+inlined instructions count with their enclosing symbol, not with the
+source file they came from. The hosted compiler is not linked.
+
+The largest single addition is the shared decimal-to-float table
+`POWER_OF_FIVE_128` (10,416 B). Decimal-to-float routines and the
+`f32`/`f64` string parsing entry points add 6,672 B of text. The
+float-to-decimal routines add 3,642 B net, including 1,926 B for
+`dragon::format_exact` and 1,088 B for `grisu::format_exact_opt`.
+The existing shortest-format routines did not grow. Other large linked
+symbols are `numeric::convert` (+2,244), `rescale_decimal` (+1,656),
+`structural_values_equal` (+1,592) and `parse_declared_number` (+1,468).
+These are symbol deltas, not independently recoverable savings:
+`DataType::narrow`, for example, shrank by 1,712 B.
+
+Two places to investigate before adding more code are the precision-based
+binary16 formatter and the format-then-parse path used by conversions.
+A shared shortest-digit representation could feed both display and
+conversion without rebuilding a string just to parse it. Removing the
+exact-format routines or the parsing table would only save space if the
+last linked user disappeared. For exact-number comparison,
+`rendered_double` also builds a `Value` and an `EvalValue` just to extract
+a coefficient and scale. That extraction could share a direct result
+with conversion; it does not require changing the stored number. Any
+replacement must preserve halfway
+cases at each width, subnormals, signed zero, nonfinite values and the
+display rule. Parsing as `f64` and then casting to `f32` is not an
+equivalent shortcut. No such change or saving is claimed here.
 
 Gate 4: Echo retains 67 records and Retry retains 17 after recovery. Both
 report `SPIKE_OK`. With composite equality, Echo leaves 117,308 B of code

@@ -45,14 +45,21 @@ they fit. Writing `7` for a `uint` produces the same plan as `7u`. A
 computed value widens when the destination admits its entire type:
 `int` to `double` is safe, but `long` to `double` needs an explicit check.
 Operators, conditional arms, collection elements and optional defaults use
-a common type. An `int?` fits a `long?`, and an `int` and a `long` can
-share an `array<long>`. Arithmetic on `number` remains unsupported.
+a common type when inferring their result. With a declared result type,
+each arm, element, map value or fallback is checked against that declaration.
+Two fixed decimals can therefore enter an `array<number>` even when no
+single fixed decimal holds both. An `int?` fits a `long?`, and an `int` and
+a `long` can share an `array<long>`. Arithmetic on `number` remains unsupported.
 With a `uint?` holding seven, `u == 7` is true; if it is null the
 comparison is false. A computed `int` and `uint` have no common type.
 Widening a `float` to `double` or putting it in a `variant` preserves its
 displayed value, not the digits introduced by its binary64 carrier.
 On a wire the destination reads its own port type; the sealed envelope,
 its identity and the value recorded in a trace stay as emitted.
+
+A map literal now constructs its optional values when it enters a wider
+union, such as `map<string,int?> | string`. Previously, check accepted
+the assignment but the reaction could fault (R-236).
 
 Fixed decimals now compare by value rather than by their scales:
 `19.90` and `19.900` compare equal. Programs that relied on different
