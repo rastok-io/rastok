@@ -58,6 +58,12 @@ float. `!=` is the complement of `==`. Comparison does not change the
 stored value: `string()` keeps the received scale, a declared
 `decimal(p,s)` retains its scale, and map keys keep their canonical identity.
 
+In a `variant`, signed and unsigned integers and exact decimals compare by
+value. A binary float compares with an exact number through its shortest
+decimal rendering. Thus `0.1` compares equal to `decimal("0.1")`, but
+`0.1 + 0.2` does not compare equal to `decimal("0.3")`. Two binary floats
+use floating-point equality; NaN is not equal to anything.
+
 The empty map spelling `{:}` is an expression atom wherever a map literal
 is admitted, including function arguments and nested collections.
 `size({:})` evaluates to zero, just as `size([])` does. The host value

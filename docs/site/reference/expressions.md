@@ -66,6 +66,10 @@ discarding non-zero digits is a narrowing fault, never rounding. A
 `decimal("…")` literal is itself a `number`, so a Lab expectation against
 a `Price` port can use `expect app.out == { b = decimal("2.50") as Price }`.
 
+Numbers carried by `variant` compare by value: a signed seven, an unsigned
+seven and an exact decimal `7.00` are equal. A binary floating value meets
+an exact number through its shortest decimal rendering, not a tolerance.
+
 Integer overflow and integer division by zero are evaluation faults. An index,
 map key or narrowing that can fail refuses at check; `[?i]`, `.?k` and `as?`
 return an optional value to test or default. A fault commits no input consumption,

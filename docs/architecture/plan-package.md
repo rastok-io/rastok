@@ -140,7 +140,8 @@ there is no silent migration.
 
 Equality and inequality use only binary operator codes 6 and 7. In
 `[4, operator, left, right]`, the operator is the code alone unless the
-operand types require a `number` comparison, including inside a composite.
+operand schemas distinguish declared decimal scales or a `number` field
+inside a composite. A bare dynamic comparison uses its carried values.
 In that case it is `[code, left_type, right_type]`. The reader derives
 both types independently and rejects missing, extraneous or inconsistent
 schemas. The schemas identify which fields compare mathematically, not

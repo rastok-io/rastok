@@ -1,0 +1,14 @@
+type T = struct { u: uint, i: int, n: number }
+type R = struct { ui: bool, un: bool, ne: bool }
+graph app : App { input in: T; output out: R
+  operator o { input in: T; output out: R; on in {
+    out = { ui = (data.u as variant) == (data.i as variant); un = (data.u as variant) == (data.n as variant); ne = (data.u as variant) != (data.i as variant) }
+  } }
+  in -> o -> out
+}
+lab L {
+  scenario numbers_in_a_variant_compare_by_value {
+    app.in = { u = 7; i = 7; n = 7 }
+    expect app.out == { ui = true; un = true; ne = false }
+  }
+}

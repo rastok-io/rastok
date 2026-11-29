@@ -4759,8 +4759,8 @@ fn eval_binary(
     let lhs = concrete_deep(eval_expr(left, bindings)?, bindings)?;
     let rhs = concrete_deep(eval_expr(right, bindings)?, bindings)?;
     match op {
-        Eq => Ok(EvalValue::Bool(values_equal(&lhs, &rhs))),
-        Ne => Ok(EvalValue::Bool(!values_equal(&lhs, &rhs))),
+        Eq => Ok(EvalValue::Bool(structural_values_equal(&lhs, &rhs, true))),
+        Ne => Ok(EvalValue::Bool(!structural_values_equal(&lhs, &rhs, true))),
         Lt | Le | Gt | Ge => {
             let ordering = compare(&lhs, &rhs)?;
             Ok(EvalValue::Bool(match op {
@@ -4920,23 +4920,36 @@ fn apply_function(
 }
 
 fn values_equal(lhs: &EvalValue, rhs: &EvalValue) -> bool {
+    structural_values_equal(lhs, rhs, false)
+}
+
+fn structural_values_equal(lhs: &EvalValue, rhs: &EvalValue, variant: bool) -> bool {
+    let equal = |a: &EvalValue, b: &EvalValue| structural_values_equal(a, b, variant);
     match (lhs, rhs) {
         (EvalValue::Bool(a), EvalValue::Bool(b)) => a == b,
-        // Structural on the carried pair — scales are DECLARED and
-        // equality distinguishes them ({150,2} ≠ {15,1},
-        // D-2026-08-13-1); an integer never structurally equals a
-        // decimal, and the written-scale fold keeps every foldable
-        // value in the integer domain.
-        (
-            EvalValue::Decimal { unscaled, scale },
-            EvalValue::Decimal {
-                unscaled: other_unscaled,
-                scale: other_scale,
-            },
-        ) => unscaled == other_unscaled && scale == other_scale,
         (EvalValue::Int(a), EvalValue::Int(b)) => a == b,
         (EvalValue::Uint(a), EvalValue::Uint(b)) => a == b,
         (EvalValue::Double(a), EvalValue::Double(b)) => a == b,
+        (
+            EvalValue::Int(_)
+            | EvalValue::Uint(_)
+            | EvalValue::Double(_)
+            | EvalValue::Decimal { .. },
+            EvalValue::Int(_)
+            | EvalValue::Uint(_)
+            | EvalValue::Double(_)
+            | EvalValue::Decimal { .. },
+        ) if variant => equality::numeric_values_equal(lhs, rhs),
+        (
+            EvalValue::Decimal {
+                unscaled: a,
+                scale: s,
+            },
+            EvalValue::Decimal {
+                unscaled: b,
+                scale: t,
+            },
+        ) => a == b && s == t,
         (EvalValue::Text(a), EvalValue::Text(b)) => a == b,
         (EvalValue::Bytes(a), EvalValue::Bytes(b)) => a == b,
         (EvalValue::Duration(a), EvalValue::Duration(b)) => a == b,
@@ -4959,26 +4972,26 @@ fn values_equal(lhs: &EvalValue, rhs: &EvalValue) -> bool {
         (EvalValue::Uuid(a), EvalValue::Uuid(b)) => a == b,
         (EvalValue::Null, EvalValue::Null) => true,
         (EvalValue::List(a), EvalValue::List(b)) => {
-            a.len() == b.len() && a.iter().zip(b).all(|(x, y)| values_equal(x, y))
+            a.len() == b.len() && a.iter().zip(b).all(|(x, y)| equal(x, y))
         }
         (EvalValue::Struct(a), EvalValue::Struct(b)) => {
             // Sorted like the canonical seal — expression `==` must not
             // split two values one identity owns, and stays total on
             // malformed duplicates (see `struct_fields_eq`).
-            struct_fields_eq(a, b, |_, x, y| values_equal(x, y))
+            struct_fields_eq(a, b, |_, x, y| equal(x, y))
         }
         (EvalValue::Map(a), EvalValue::Map(b)) => {
             a.len() == b.len()
                 && a.iter()
                     .zip(b)
-                    .all(|((ka, va), (kb, vb))| ka == kb && values_equal(va, vb))
+                    .all(|((ka, va), (kb, vb))| ka == kb && equal(va, vb))
         }
-        (EvalValue::KeyedMap(a), EvalValue::KeyedMap(b)) => keyed_map_eq_by(a, b, values_equal),
+        (EvalValue::KeyedMap(a), EvalValue::KeyedMap(b)) => keyed_map_eq_by(a, b, equal),
         (EvalValue::Map(a), EvalValue::KeyedMap(b))
         | (EvalValue::KeyedMap(b), EvalValue::Map(a)) => a.is_empty() && b.is_empty(),
         (EvalValue::Enum(a), EvalValue::Enum(b)) => a == b,
         (EvalValue::StructuralUnion { value, .. }, other)
-        | (other, EvalValue::StructuralUnion { value, .. }) => values_equal(value, other),
+        | (other, EvalValue::StructuralUnion { value, .. }) => equal(value, other),
         (
             EvalValue::TaggedUnion {
                 case: a_case,
@@ -4988,9 +5001,7 @@ fn values_equal(lhs: &EvalValue, rhs: &EvalValue) -> bool {
                 case: b_case,
                 payload: b_payload,
             },
-        ) => {
-            a_case == b_case && struct_fields_eq(a_payload, b_payload, |_, x, y| values_equal(x, y))
-        }
+        ) => a_case == b_case && struct_fields_eq(a_payload, b_payload, |_, x, y| equal(x, y)),
         _ => false,
     }
 }
@@ -5214,10 +5225,7 @@ mod tests {
             }
             assert_eq!(eval(&number, &values).unwrap(), EvalValue::Bool(expected));
             let ordinary = compile(source, &dynamic).unwrap();
-            assert_eq!(
-                eval(&ordinary, &values).unwrap(),
-                EvalValue::Bool(!expected)
-            );
+            assert_eq!(eval(&ordinary, &values).unwrap(), EvalValue::Bool(expected));
         }
     }
 
