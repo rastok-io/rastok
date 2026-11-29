@@ -1207,9 +1207,8 @@ impl DataType {
             let (a, s) = self.decimal_shape()?;
             let (b, t) = other.decimal_shape()?;
             let scale = s.max(t);
-            return DecimalType::new((a.max(b) + scale).try_into().ok()?, scale)
-                .ok()
-                .map(Self::Decimal);
+            let precision = u32::try_from(a.max(b) + scale).ok()?;
+            return Some(DecimalType::new(precision, scale).map_or(Self::Number, Self::Decimal));
         }
         None
     }
@@ -2471,7 +2470,7 @@ impl fmt::Display for DataType {
             Self::Decimal(decimal) => {
                 write!(f, "decimal({},{})", decimal.precision(), decimal.scale())
             }
-            Self::Number => f.write_str("number"),
+            Self::Number => f.write_str("decimal"),
             Self::Text => f.write_str("string"),
             Self::MediaType => f.write_str("media_type"),
             Self::Bytes(BinaryType::Variable) => f.write_str("bytes"),
@@ -3597,7 +3596,10 @@ mod tests {
             T::INT.common_numeric_type(&decimal(5, 2)),
             Some(decimal(12, 2))
         );
-        assert_eq!(decimal(38, -38).common_numeric_type(&decimal(38, 38)), None);
+        assert_eq!(
+            decimal(38, -38).common_numeric_type(&decimal(38, 38)),
+            Some(T::Number)
+        );
     }
 
     #[test]

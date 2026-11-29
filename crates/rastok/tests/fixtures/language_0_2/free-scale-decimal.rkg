@@ -1,0 +1,15 @@
+type T = struct { big: decimal(38,0), frac: decimal(38,38), p: decimal(10,2), b: bool }
+type R = struct { lit: decimal, common: decimal, list: array<decimal>, d: double?, eq: bool }
+graph app : App { input in: T; output out: R
+  operator o { input in: T; output out: R; on in {
+    val c = data.b ? data.big : data.frac
+    out = { lit = decimal("19.99"); common = c; list = [data.big, data.frac, data.p]; d = data.p as? double; eq = decimal("19.990") == data.p }
+  } }
+  in -> o -> out
+}
+lab L {
+  scenario a_free_scale_decimal {
+    app.in = { big = 7; frac = 0.5; p = 19.99; b = false }
+    expect app.out == { lit = 19.99; common = 0.5; list = [7, 0.5, 19.99]; d = 19.99; eq = true }
+  }
+}

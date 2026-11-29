@@ -1,5 +1,5 @@
 type T = struct { i: int, l: long, f: float, d: double, oi: int?, b: bool }
-type R = struct { tern: long, ternf: double, list: array<long>, def: long, opt: long?, mix: double, eq: bool, wide: double, num: number }
+type R = struct { tern: long, ternf: double, list: array<long>, def: long, opt: long?, mix: double, eq: bool, wide: double, num: decimal }
 graph app : App { input in: T; output out: R
   operator o { input in: T; output out: R; on in {
     val opt: long? = data.oi

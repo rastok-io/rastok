@@ -745,7 +745,7 @@ fn render_type(ty: &DataType, output: &mut String) -> Result<(), String> {
                 decimal.scale()
             ));
         }
-        DataType::Number => output.push_str("number"),
+        DataType::Number => output.push_str("decimal"),
         DataType::Text => output.push_str("string"),
         DataType::MediaType => output.push_str("media_type"),
         DataType::Bytes(BinaryType::Variable) => output.push_str("bytes"),
@@ -946,7 +946,7 @@ components:
         let generated = fs::read_to_string(root.join(GENERATED_FILE)).expect("read generated");
         assert!(
             generated
-                .contains("type Payment = struct { amount: number, content_type: media_type }")
+                .contains("type Payment = struct { amount: decimal, content_type: media_type }")
         );
         let catalogue =
             crate::connector::contract::ContractCatalog::try_m0().expect("catalogue holds");

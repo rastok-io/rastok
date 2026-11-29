@@ -1,4 +1,4 @@
-type T = struct { u: uint, i: int, n: number }
+type T = struct { u: uint, i: int, n: decimal }
 type R = struct { ui: bool, un: bool, ne: bool }
 graph app : App { input in: T; output out: R
   operator o { input in: T; output out: R; on in {

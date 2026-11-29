@@ -699,8 +699,8 @@ fn a_measure_that_does_not_prove_finiteness_fails_at_its_source() {
 
 #[test]
 fn a_measure_uses_a_signed_well_founded_carrier_and_a_checked_invariant() {
-    let unsigned = loop_source("output done: number", "on in { done = data }")
-        .replace("input in: int", "input in: number")
+    let unsigned = loop_source("output done: decimal", "on in { done = data }")
+        .replace("input in: int", "input in: decimal")
         .replace("Loop.fuel = 5", "Loop.measure = Loop.state.data")
         .replace("finite.err -> nothing", "");
     let bag = compile_one(&unsigned).expect_err("the first proof carrier is signed integer");

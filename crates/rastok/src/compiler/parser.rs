@@ -2694,7 +2694,9 @@ impl<'src> Parser<'src, '_> {
         match token.text {
             "decimal" => {
                 self.bump();
-                self.expect(TokenKind::LParen, "`(`")?;
+                if self.eat(TokenKind::LParen).is_none() {
+                    return Some(BaseType::Scalar(ScalarType::Number));
+                }
                 let precision = self.int_literal("the precision")?;
                 self.expect(TokenKind::Comma, "`,`")?;
                 let scale = self.int_literal("the scale")?;
@@ -2844,7 +2846,6 @@ fn simple_scalar(word: &str) -> Option<ScalarType> {
         "uint" => ScalarType::Uint,
         "float" => ScalarType::Float,
         "double" => ScalarType::Double,
-        "number" => ScalarType::Number,
         "bytes" => ScalarType::Bytes,
         "string" => ScalarType::Text,
         "media_type" => ScalarType::MediaType,

@@ -17,16 +17,16 @@ Use the names in the first column in `.rkg` declarations. Their widths are
 fixed, not chosen by the machine. A computed value can enter another numeric
 type without a written conversion only when every value of its type fits.
 
-An annotation is the type you read back: `val seven: number = 7u`
-binds a `number`, while `val seven = 7u` binds a `uint`.
+An annotation is the type you read back: `val seven: decimal = 7u`
+binds a `decimal`, while `val seven = 7u` binds a `uint`.
 
 | Source type | Representation and bounds | Computation in this alpha |
 |---|---|---|
 | `int`, `long` | Signed 32-bit and 64-bit integers, respectively; both use a signed 64-bit carrier | `+`, `-`, `*`, `/`, `%`, ordering and equality; division truncates toward zero; carrier overflow and division by zero fault, and a result must fit its destination type |
 | `uint` | Unsigned 64-bit integer | `+`, `-`, `*`, `/`, `%`, ordering and equality; underflow, overflow and division by zero fault |
 | `float`, `double` | Binary32 and binary64, respectively, carried as binary64; a `float` value must round-trip exactly | `+`, `-`, `*`, `/`, `%`, ordering and equality; floating results can include infinities and NaN, and ordering a NaN faults |
-| `number` | Exact integer or decimal, not binary floating point | Carrying, schema projection, equality and explicit narrowing; no arithmetic or ordering |
-| `decimal(p,s)` | Exact decimal128 coefficient and scale; precision `1..38`, scale `-38..38` | Carrying, schema projection and equality; exact conversion from integers or `number`; no arithmetic or ordering, and narrowing never rounds |
+| `decimal` | Exact integer or decimal, not binary floating point | Carrying, schema projection, equality and explicit narrowing; no arithmetic or ordering |
+| `decimal(p,s)` | Exact decimal128 coefficient and scale; precision `1..38`, scale `-38..38` | Carrying, schema projection and equality; exact conversion from integers or `decimal`; no arithmetic or ordering, and narrowing never rounds |
 
 The logical type system also represents signed and unsigned 8-, 16-, 32- and
 64-bit integers and binary16, binary32 and binary64 floats for schemas and
@@ -42,9 +42,9 @@ and displays `0.1`. Neither `0.1000000015` nor `0.123456789` fits.
 |---|---|
 | `int` and `long` | `long` |
 | `int` and `double`, or `float` and `double` | `double` |
-| An integer and `number` | `number` |
+| An integer and `decimal` | `decimal` |
 | An integer and `decimal(p,s)`, or two declared decimals | The smallest decimal that fits both, if one exists |
-| `long` and `double`, `int` and `uint`, or `float` and `number` | No common type; convert explicitly with `as?` |
+| `long` and `double`, `int` and `uint`, or `float` and `decimal` | No common type; convert explicitly with `as?` |
 
 A `float` widened to `double` or carried as a `variant` keeps the value its
 shortest rendering denotes. Lists, map values and struct fields can widen
@@ -55,9 +55,9 @@ remainder uses a quotient truncated toward zero. A zero divisor, infinite
 dividend or NaN operand yields NaN; a finite dividend modulo an infinite
 divisor is unchanged. Two declared decimals compare by value: `19.90`
 at scale two equals `19.900` at scale three. Each keeps its own scale
-for display. Two `number` values also compare by value: seven equals
+for display. Two `decimal` values also compare by value: seven equals
 `decimal("7.00")`. Neither comparison rounds.
-`number` cannot be a map or instance key. See [numeric expressions](expressions.md#numeric-operands-in-this-alpha)
+`decimal` cannot be a map or instance key. See [numeric expressions](expressions.md#numeric-operands-in-this-alpha)
 for conversion examples and fault behavior.
 
 ### Other scalars
@@ -124,7 +124,7 @@ does not select an enum for a bare symbol.
 
 In the logical model, map keys admit booleans, fixed-width integers, strings,
 media types, bytes, decimals, dates, times, timestamps, durations, UUIDs and enum symbols.
-Floats, `number`, null, intervals, dynamic values and composite keys refuse.
+Floats, `decimal`, null, intervals, dynamic values and composite keys refuse.
 Instance keys additionally admit closed structs of valid key leaves.
 
 Source map literals accept only string keys: `{ "id": "a" }` is a map,
@@ -153,7 +153,7 @@ and import design still to be discussed.
 | Spelling | Result | Notes |
 |---|---|---|
 | `42`, `42u`, `1.5`, `true`, `null`, `"Ada"` | Intrinsic scalar | Ordinary expression literals retain their checked type |
-| `decimal("12.30")` | `number` carrying an exact decimal | A declared decimal target checks precision and rescales exactly |
+| `decimal("12.30")` | `decimal` carrying an exact decimal | A declared decimal target checks precision and rescales exactly |
 | `duration("2h30m")` | `duration` | Signed duration; units include `h`, `m`, `s`, `ms`, `us`, `ns` |
 | `{ room = "kitchen", celsius = 21 }` | Declared `struct` | Braced field assignments, `name = value`, checked against the struct type expected where the literal appears |
 | `[]`, `{:}` | Empty array, empty map | Use the expected type; without one, `array<variant>` and `map<string,variant>`; `{}` is an empty struct, not a map |
@@ -227,7 +227,7 @@ not become type identity.
 
 | Source or direction | Projection or refusal |
 |---|---|
-| `null`, `boolean`, `string`, `number` | `null`, `bool`, `string`, exact `number` |
+| `null`, `boolean`, `string`, `number` | `null`, `bool`, `string`, exact `decimal` |
 | Integer with inclusive bounds exactly matching a machine width | Corresponding signed or unsigned integer |
 | Integer range `0..10` | `LossyProjection`, rather than widening to a machine integer |
 | String enum; homogeneous array; equal `minItems` and `maxItems` | Enum; variable array; fixed array |
@@ -283,7 +283,7 @@ untouched. `--check` reports a missing or stale generated file without writing.
 | Local component reference | Expanded alias; cycles give `RecursiveSchema` |
 | 3.0 `nullable: true`; 3.1 type array with null | `T?` |
 | Integer format `int32` or `int64` | Corresponding signed width; unbounded integer gives `LossyProjection` |
-| Number, number format float/double | Exact `number`, binary32/binary64 |
+| Number, number format float/double | exact `decimal`, binary32/binary64 |
 | String, uuid, date, date-time, binary/byte, media-type formats | Text, UUID, date, timestamp, bytes, media type |
 | Fully required closed object; pure additional-property map | Closed struct; `map<string,V>` |
 | Disjoint `oneOf` | Structural union |

@@ -25,6 +25,24 @@ fn assert_roundtrip_scenarios(source: &str, count: usize) {
 }
 
 #[test]
+fn free_scale_decimal_is_a_declared_type_and_the_lossless_peer() {
+    assert_roundtrip_scenarios(
+        include_str!("fixtures/language_0_2/free-scale-decimal.rkg"),
+        1,
+    );
+    let err = compile(
+        &["graph app : App { input in: number }"],
+        &ContractCatalog::try_m0().unwrap(),
+    )
+    .unwrap_err();
+    assert!(
+        err.diagnostics()
+            .iter()
+            .any(|d| d.message().contains("`number` names no declared type"))
+    );
+}
+
+#[test]
 fn computed_receivers_project_the_selected_value_in_a_decoded_package() {
     assert_roundtrip_scenarios(
         r#"
@@ -370,7 +388,7 @@ fn lossy_numeric_conversions_name_both_types_and_the_rounded_float() {
         &["long", "double", "as?"],
         &["int", "float", "as?"],
         &["double", "int", "as?"],
-        &["number", "int", "not defined on number"],
+        &["decimal", "int", "not defined on decimal"],
         &["1.5", "int"],
         &["-1", "uint"],
         &["float", "16777217", "16777216"],
@@ -614,7 +632,7 @@ fn exact_number_equality_is_independent_of_the_integer_carrier() {
 fn number_scenario(bindings: &str, output: &str, expression: &str, expected: &str) {
     let source = format!(
         r#"{bindings}
-type Row = struct {{ u: uint, i: int, ns: array<number> }}
+type Row = struct {{ u: uint, i: int, ns: array<decimal> }}
 graph app : App {{
   input in: Row; output out: {output}
   operator o {{ input in: Row; output out: {output}
@@ -634,31 +652,31 @@ fn number_equality_in_two_constructed_lists() {
     number_scenario(
         "",
         "bool",
-        "[data.u as number] == [data.i as number]",
+        "[data.u as decimal] == [data.i as decimal]",
         "true",
     );
 }
 
 #[test]
 fn number_equality_in_a_constructed_and_a_received_list() {
-    number_scenario("", "bool", "[data.u as number] == data.ns", "true");
+    number_scenario("", "bool", "[data.u as decimal] == data.ns", "true");
 }
 
 #[test]
 fn number_expectation_compares_a_converted_payload_by_value() {
-    number_scenario("", "number", "data.u as number", "7");
+    number_scenario("", "decimal", "data.u as decimal", "7");
 }
 
 #[test]
 fn number_expectation_compares_an_annotated_binding_by_value() {
-    number_scenario("val seven: number = 7u", "number", "seven", "7");
+    number_scenario("val seven: decimal = 7u", "decimal", "seven", "7");
 }
 
 #[test]
 fn number_equality_in_structs_and_map_values_agrees_with_lab_patterns() {
     assert_roundtrip_scenarios(
         r#"
-type Basket = struct { qty: number, items: map<string, number> }
+type Basket = struct { qty: decimal, items: map<string, decimal> }
 type Pair = struct { a: Basket, b: Basket }
 graph app : App {
   input in: Pair; output same: bool; output different: bool; output value: Basket
@@ -688,7 +706,7 @@ fn number_equality_preserves_rendering_and_declared_decimal_scales() {
         r#"
 type D1 = decimal(8,1)
 type D2 = decimal(8,2)
-type Row = struct { n: number, m: number, d1: D1, d2: D2 }
+type Row = struct { n: decimal, m: decimal, d1: D1, d2: D2 }
 graph app : App {
   input in: Row; output same: bool; output a: string; output b: string; output fixed: bool
   operator o { input in: Row; output same: bool; output a: string; output b: string; output fixed: bool
@@ -769,17 +787,17 @@ type Mid = decimal(30,10)
 type Frac = decimal(38,38)
 type Row = struct { b: bool, big: Big, mid: Mid, frac: Frac, l: long, opt: Big? }
 graph app : App {
-  input in: Row; output a: array<number>; output b: array<number>
-  output pick: number; output named: map<string,number>; output fallback: number
+  input in: Row; output a: array<decimal>; output b: array<decimal>
+  output pick: decimal; output named: map<string,decimal>; output fallback: decimal
   operator choose {
-    input in: Row; output a: array<number>; output b: array<number>
-    output pick: number; output named: map<string,number>; output fallback: number
+    input in: Row; output a: array<decimal>; output b: array<decimal>
+    output pick: decimal; output named: map<string,decimal>; output fallback: decimal
     on in {
-      val xs: array<number> = [data.big, data.mid]
-      val ys: array<number> = [data.l, data.frac]
-      val n: number = data.b ? data.big : data.frac
-      val by_name: map<string,number> = { "whole": data.big, "fraction": data.frac }
-      val selected: number = data.opt.orValue(data.frac)
+      val xs: array<decimal> = [data.big, data.mid]
+      val ys: array<decimal> = [data.l, data.frac]
+      val n: decimal = data.b ? data.big : data.frac
+      val by_name: map<string,decimal> = { "whole": data.big, "fraction": data.frac }
+      val selected: decimal = data.opt.orValue(data.frac)
       a = xs; b = ys; pick = n; named = by_name; fallback = selected
     }
   }
@@ -842,11 +860,11 @@ fn a_declared_default_preserves_the_written_literal_and_selected_scale() {
 type B = decimal(10,2)
 type Row = struct { a: A, b: B, opt: uint? }
 graph app : App {
-  input in: Row; output pick: string; output fallback: string; output signed: number
-  operator choose { input in: Row; output pick: string; output fallback: string; output signed: number
+  input in: Row; output pick: string; output fallback: string; output signed: decimal
+  operator choose { input in: Row; output pick: string; output fallback: string; output signed: decimal
     on in {
-      val selected: number = data.opt == null ? data.a : data.b
-      val fallback_value: number = (data.opt).orValue(0.10000000000000000001)
+      val selected: decimal = data.opt == null ? data.a : data.b
+      val fallback_value: decimal = (data.opt).orValue(0.10000000000000000001)
       signed = data.opt.orValue(-1)
       pick = string(selected); fallback = string(fallback_value)
     }
@@ -897,7 +915,7 @@ lab defaults { scenario present_and_absent {
 fn number_equality_respects_optional_and_tagged_cases() {
     assert_roundtrip_scenarios(
         r#"
-type Qty = union { Seen { n: number? }, Saved { n: number? } }
+type Qty = union { Seen { n: decimal? }, Saved { n: decimal? } }
 type Pair = struct { lhs: Qty, rhs: Qty }
 graph app : App {
   input in: Pair; output same: bool; output seen: Qty

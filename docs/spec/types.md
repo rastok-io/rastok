@@ -61,7 +61,7 @@ DataType = scalar
 
 Scalars include `null`, `bool`, signed and unsigned integers with an
 explicit width, floating-point values with an explicit width, exact
-`decimal(p,s)`, exact `number`, `string`, open canonical `media_type`, `bytes`
+`decimal(p,s)`, exact `decimal`, `string`, open canonical `media_type`, `bytes`
 and the logical families anchored on
 Arrow semantics (`date`, `time`, `timestamp`, `timestamp_ntz`,
 `duration`, `interval`, `uuid`). Fixed-size binary and fixed-size lists
@@ -79,7 +79,7 @@ The canonical scalar constructors and source aliases are exact:
 | `unsigned(bits)` | `bits ∈ {8,16,32,64}` | `uint` = `unsigned(64)` |
 | `float(bits)` | `bits ∈ {16,32,64}` | `float` = `float(32)`, `double` = `float(64)` |
 | `decimal(precision, scale)` | decimal128 only: `1 ≤ precision ≤ 38`, `-38 ≤ scale ≤ 38` | `decimal(p,s)` |
-| `number` | exact integer-or-decimal, never binary floating point | `number` |
+| Free-scale decimal | 38 significant digits, scale from -6143 to 6144, never binary floating point | `decimal` |
 | `bytes(length?)` | absent = variable; fixed `1 ≤ length ≤ 2³¹-1` | `bytes`, `bytes(n)` |
 | `string`, `bool`, `null`, `uuid` | no parameter | same word |
 | `media_type` | one concrete RFC media type; wildcards are ranges and refuse | `media_type`; values use `media_type(string)` or a contextually typed literal |
@@ -91,7 +91,7 @@ The canonical scalar constructors and source aliases are exact:
 | `interval(unit)` | Arrow: `year_month | day_time | month_day_nano`; Avro: `month_day_millis_unsigned` | `interval(unit)` |
 
 The numeric source names are `int`, `long`, `uint`, `float`, `double`,
-`number` and `decimal(p,s)`. Widths remain parameters of the logical algebra
+`decimal` and `decimal(p,s)`. Widths remain parameters of the logical algebra
 and transported schemas; `int8` through `int64`, `uint8` through `uint64`
 and `float16` through `float64` are not additional built-in DSL names.
 
@@ -157,26 +157,27 @@ value without changing the envelope or its identity. A literal also fits
 a narrower float if it first fits binary64 exactly or by its shortest
 rendering and that binary64 value is exact at the narrower width.
 
-| With | int | long | uint | float | double | number |
+| With | int | long | uint | float | double | decimal |
 |---|---|---|---|---|---|---|
-| int | int | long | none | none | double | number |
-| long | long | long | none | none | none | number |
-| uint | none | none | uint | none | none | number |
+| int | int | long | none | none | double | decimal |
+| long | long | long | none | none | none | decimal |
+| uint | none | none | uint | none | none | decimal |
 | float | none | none | none | float | double | none |
 | double | double | none | none | double | double | none |
-| number | number | number | number | none | none | number |
+| decimal | decimal | decimal | decimal | none | none | decimal |
 
-An integer and a declared decimal, or two declared decimals, meet at the
-smallest decimal that holds both, when such a decimal exists. A declared
-decimal meets `number` at `number`. Arithmetic and comparison operands
+An integer and a fixed decimal, or two fixed decimals, meet at the
+smallest fixed decimal that holds both. If that would require more
+than 38 digits, their common type is the free-scale `decimal`.
+Arithmetic and comparison operands
 use their common type. A conditional, a collection literal or an optional
 default uses peer types when its result is inferred. At a declared numeric
 destination, each conditional arm, list element, map value or possible
 result of `.orValue()` must fit that destination directly. These values
 need not share another fixed type.
 For example, `decimal(38,0)` and `decimal(30,10)` both fit a declared
-`number`; neither is rescaled to the other's scale. A common type does not
-add arithmetic or ordering on `number` or `decimal`. Declared decimals compare by value:
+`decimal`; neither is rescaled to the other's scale. A common type does not
+add arithmetic or ordering on fixed or free-scale decimals. Decimals compare by value:
 `19.90` at scale two equals `19.900` at scale three. Comparison changes
 neither stored scale. Equality with null is unchanged.
 
@@ -223,21 +224,21 @@ coefficient with zeros; decreasing it is legal only when every removed digit
 is zero. Coefficient overflow, an inexact scale reduction, or excess declared
 precision is `NoMatch`, never rounding. The narrowed value then carries the
 declared scale, irrespective of whether it came from a minimal-scale JSON
-number, `decimal("...")`, or an already typed decimal. `number` and `variant`
+number, `decimal("...")`, or an already typed decimal. `decimal` and `variant`
 are types, not wrapper values: their values retain the concrete canonical
 scalar or tree cases they contain, but do not remember constraints discarded
 by an explicit conversion to `variant`.
 
-`number` is a closed exact-numeric scalar, not a floating-point escape
+`decimal` is a closed exact-numeric scalar, not a floating-point escape
 hatch: it preserves whether its value is an integer or a bounded exact
 decimal until an explicit narrowing chooses a fixed integer, decimal or
 floating representation. It is useful for JSON Schema's numeric domain;
 it does not make unrelated fields dynamically typed. Equality of two
-`number` values uses their mathematical value, including inside a
+`decimal` values uses their mathematical value, including inside a
 collection, a record or a Lab expectation. For example, seven and the
 exact decimals `7.0` and `7.00` are equal. Comparison does not change
 their canonical bytes or rendering; a declared `decimal(p,s)` keeps its scale.
-`number` is not a map or instance key type.
+`decimal` is not a map or instance key type.
 
 - `struct` is a record with named fields. Field order is presentation;
   field names and resolved types are semantics.
@@ -319,8 +320,8 @@ The resolved tree admits no source-order aliases:
   variable and `array<T,N>` is fixed (including `N = 0`);
 - a map carries both key and value types. V1 map keys are closed scalar or
   enum types with a total canonical value encoding: bool, fixed-width
-  integer, string, bytes/fixed bytes, decimal, date/time/timestamp/duration,
-  uuid or enum. Float, `number`, null, interval, variant and every composite
+  integer, string, bytes/fixed bytes, `decimal(p,s)`, date/time/timestamp/duration,
+  uuid or enum. Float, free-scale `decimal`, null, interval, variant and every composite
   key refuse by path;
 - nonempty string-keyed maps and non-string-keyed maps have one materialized
   spelling each; the latter are order-insensitive and sort by canonical
@@ -426,7 +427,7 @@ declared or inferred; it never represents “no effective type” with an
 
 An explicitly typed immutable binding keeps its declared type at every
 read, even when its initializer has a more specific type. For example,
-`val seven: number = 7u` is a `number`; `val seven = 7u` is a `uint`.
+`val seven: decimal = 7u` is a `decimal`; `val seven = 7u` is a `uint`.
 
 Every Node has typed input and output ports under this one mechanism.
 `in`, `out` and `err` are conventional default names, not another port
@@ -546,7 +547,7 @@ the previous `variant` output and its identity.
 
 The codec reads exact JSON values, then associates object members with closed
 struct fields by name, recursively. The supported schema includes arrays,
-string-keyed maps, enums, exact integers/decimals, `number`, string, bool, null,
+string-keyed maps, enums, exact integers/decimals, `decimal`, string, bool, null,
 `variant` and nullable forms. Integer widths and decimal precision/scale are
 checked without rounding. All declared fields must exist, including nullable
 fields; extra fields refuse. A declared UTC timestamp reads a JSON string in

@@ -50,8 +50,8 @@ input, `data == null` is true and `data != null` is false, just as for an
 optional struct field or state cell. This also applies inside collections;
 it does not remove retained union branches from stored values or type tests.
 
-Equality in the `number` domain compares exact mathematical values:
-`7`, `7u`, `decimal("7.0")` and `decimal("7.00")`, read as `number`,
+Equality in the `decimal` domain compares exact mathematical values:
+`7`, `7u`, `decimal("7.0")` and `decimal("7.00")`, read as `decimal`,
 are equal. The same rule applies to elements, fields and map values at
 that type, and to Lab expectations. It never converts through a binary
 float. `!=` is the complement of `==`. Comparison does not change the
@@ -200,7 +200,7 @@ determines the spelling; it is not a debug printer or a JSON serializer.
 | `string`, `media_type` | The string itself |
 | `bool` | `true` or `false` |
 | Signed or unsigned integer | Base ten, with a minus sign only for a negative value; no suffix or leading zeros |
-| `number`, `decimal(p,s)` | At nonnegative scale the canonical JSON decimal, including trailing fractional zeros (`2.50`). At negative scale the coefficient followed by `e` and the positive exponent (`1e20`), preserving the carried scale |
+| `decimal`, `decimal(p,s)` | At nonnegative scale the canonical JSON decimal, including trailing fractional zeros (`2.50`). At negative scale the coefficient followed by `e` and the positive exponent (`1e20`), preserving the carried scale |
 | UTC `timestamp` | RFC 3339 with `Z`: `2026-01-05T08:30:00.25Z` |
 | `duration` | Signed seconds followed by `s`: `60.001s` |
 | `enum` | The declared symbol, with its case preserved |
@@ -388,7 +388,7 @@ The implemented minimum is deliberately small and deterministic:
   value converts exactly to the target width.
   From a float, its shortest rendering supplies the exact value. Thus a
   `double` of 7.5 does not enter `int`, but a `double` of 0.1 enters
-  `number` as 0.1. NaN and infinity enter only floating types. This rule
+  `decimal` as 0.1. NaN and infinity enter only floating types. This rule
   changes neither a type test nor conformance of a received payload;
 - structural unions require exactly one conforming branch and record its
   canonical branch index;
@@ -466,7 +466,7 @@ union branch; no runtime lookup restores the old dynamic shortcut. The
 binding is checked afterwards against the sealed `sys`/`app`/`ext` metadata
 grid, which is a distinct statically validated namespace. `decimal(...)`
 produces the one exact Rastok decimal value and its transported result type is
-canonical `number`.
+canonical `decimal`.
 
 ## 6. `@` belongs to schema annotations, not expressions
 

@@ -1057,7 +1057,7 @@ wire an absent key is omitted, never serialized as `key: null`.
 An envelope's data is a single **typed value** from the value-type tree
 ([WHITEPAPER §2.1](../../WHITEPAPER.md)) : `variant` (dynamic, the JSON
 model), a `scalar` (`string`, `bytes`, the numeric `int`/`long`/`float`/
-`double`/`number`, `bool`, plus logical `media_type`/`date`/`timestamp`/`uuid`/
+`double`/`decimal`, `bool`, plus logical `media_type`/`date`/`timestamp`/`uuid`/
 `decimal`/`duration`), or a `composite` (`struct`, `map`, `array`). In
 the DSL an explicit data literal uses the tagged-block / list pattern :
 
@@ -1465,7 +1465,7 @@ DECL_KW    = { "graph", "operator", "connector",
 // Simulation setup uses ordinary fixture injections.
 TYPE_KW    = { "variant",                                             // the value-type tree (types.md)
                "struct", "map", "array", "table", "enum", "union",   // composites (+ table view)
-               "bool", "int", "long", "uint", "float", "double", "number", // friendly scalar aliases
+               "bool", "int", "long", "uint", "float", "double",    // friendly scalar aliases
                "bytes", "string", "media_type", "null",
                "decimal", "date", "timestamp", "timestamp_ntz",      // scalar logical
                "time", "interval", "uuid", "duration" }
@@ -1689,9 +1689,9 @@ base_type         ::= scalar_type
                     | "enum" "{" IDENT ( "," IDENT )* "}"
                     | "union" "{" tagged_case ( ","? tagged_case )* "}" // tagged union; case names are semantic discriminants
                     | IDENT                                           // named type / Schema / declared enum|union
-scalar_type       ::= "bool" | signed_type | unsigned_type | float_type | "number"
+scalar_type       ::= "bool" | signed_type | unsigned_type | float_type
                     | "bytes" ( "(" INT ")" )? | "string" | "media_type" | "null"
-                    | "decimal" "(" INT "," SIGNED_INT ")"
+                    | "decimal" ( "(" INT "," SIGNED_INT ")" )?
                     | "date" ( "(" date_unit ")" )?
                     | "time" ( "(" time_unit ")" )?
                     | "timestamp" ( "(" time_unit ( "," timezone )? ")" )?

@@ -5,7 +5,7 @@ graph app : App {
   operator o {
     input in: T
     output out: bool
-    on in { out = (data.u as number) == (data.i as number) }
+    on in { out = (data.u as decimal) == (data.i as decimal) }
   }
   in -> o -> out
 }

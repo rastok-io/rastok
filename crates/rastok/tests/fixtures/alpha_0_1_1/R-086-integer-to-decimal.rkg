@@ -27,7 +27,7 @@
 //   Both commands succeed: 7 becomes 7.00, exactly (expressions.md §5).
 
 type Price = decimal(18,2)
-type Line = struct { q: int, u: number }
+type Line = struct { q: int, u: decimal }
 type Priced = struct { a: Price, b: Price }
 graph app : App {
   input in: Line
