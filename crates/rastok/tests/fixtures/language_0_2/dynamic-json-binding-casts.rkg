@@ -1,0 +1,12 @@
+type Q = struct { p: decimal(10,2) }
+type R = struct { d: double?, q: Q? }
+graph app : App { input in: bool; output out: R
+  operator o { input in: bool; output out: R; on in {
+    val j: variant = json! 19.99
+    val k: variant = json! {"p": 19.99}
+    out = { d = j as? double; q = k as? Q }
+  } }
+  in -> o -> out
+}
+lab L { scenario s { app.in = true
+  expect app.out == { d = 19.99; q = { p = 19.99 } } } }

@@ -36,7 +36,11 @@ pub(super) fn resolve(dispatch: &mut Dispatch, signature: expr::Signature) {
         for step in steps {
             match step {
                 DispatchStep::Let { name, value, .. } => {
-                    resolve_tree(value, &scope);
+                    // A literal has no unresolved port. In particular, json!
+                    // binds a variant, not the type of this particular value.
+                    if !matches!(value.root, expr::Expr::Literal(_)) {
+                        resolve_tree(value, &scope);
+                    }
                     scope = scope.with(name.as_str(), value.ty.clone());
                 }
                 DispatchStep::SetVar { name, value } => {

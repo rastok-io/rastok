@@ -43,6 +43,10 @@ Declared decimals and 64-bit integers accept JSON numbers written as strings.
 The conversion reads the exact value and refuses malformed or out-of-range
 input. Checked casts of a materialized value use the same numeric rule.
 
+A local `val` initialized with `json!` keeps its `variant` type through
+plan validation. Converting it with `as?` no longer produces an internal
+compiler error.
+
 The exact free-scale type is now `decimal`, not `number`.
 `decimal("19.99")` returns it. `decimal(p,s)` keeps its fixed precision
 and scale. When two fixed exact types need more than 38 digits to share
