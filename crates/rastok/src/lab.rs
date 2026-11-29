@@ -576,9 +576,14 @@ impl<'plan, 'scenario> Simulator<'plan, 'scenario> {
                             envelopes
                                 .iter()
                                 .map(|envelope| {
-                                    crate::render::value::data_json(
-                                        envelope.data(),
-                                        &crate::schema_annotation::AnnotationTable::empty(),
+                                    envelope.port_data().map_or_else(
+                                        |_| serde_json::json!({"kind": "unreadable"}),
+                                        |data| {
+                                            crate::render::value::data_json(
+                                                data,
+                                                &crate::schema_annotation::AnnotationTable::empty(),
+                                            )
+                                        },
                                     )
                                 })
                                 .collect()
@@ -976,10 +981,7 @@ pub(crate) fn expectation_matches_envelope(
                     .node_port_type(crate::node::NodeIndex::new(index as u32), port)
             }),
     };
-    let data = ty.map_or_else(
-        || runtime::DataSlot::new(envelope.data()),
-        |ty| runtime::DataSlot::typed(envelope.data(), ty),
-    );
+    let data = runtime::DataSlot::at_port(envelope, ty);
     let read_data = || {
         data.materialize()
             .map_err(|fault| format!("an observed delivery's data is unreadable: {fault}"))
@@ -1430,10 +1432,7 @@ impl MockOutboundDriver<'_> {
                     .iter()
                     .find(|port| port.direction() == node::PortDirection::Input)
             });
-        let slot = ty.map_or_else(
-            || runtime::DataSlot::new(request.data()),
-            |port| runtime::DataSlot::typed(request.data(), port.ty()),
-        );
+        let slot = runtime::DataSlot::at_port(request, ty.map(|port| port.ty()));
         for handler in &mock.handlers {
             // Mock declarations retain their first-matching-filter protocol.
             // Once a declaration wins, its Dispatch selects one whole reply.
@@ -1596,16 +1595,23 @@ impl MockOutboundDriver<'_> {
         env: &BTreeMap<String, expr::EvalValue>,
         slot: &runtime::DataSlot<'_>,
     ) -> Result<Option<Data>, String> {
+        let carry = || {
+            request
+                .port_data()
+                .cloned()
+                .map(Some)
+                .map_err(|fault| format!("the mock request is unreadable: {fault}"))
+        };
         match value {
             EmitValue::Nothing => Ok(None),
-            EmitValue::Identity => Ok(Some(request.data().clone())),
+            EmitValue::Identity => carry(),
             EmitValue::Data(tree) => {
                 // The same rule as the machine: a whole payload
                 // arriving uninspected — `out = data`, a local carry
                 // — ships the REPRESENTATION, whatever the spelling.
                 let value = self.lazy_eval(tree, env, slot)?;
                 if matches!(value, expr::EvalValue::Payload(_)) {
-                    return Ok(Some(request.data().clone()));
+                    return carry();
                 }
                 let value = runtime::resolve_payload(value, slot)
                     .map_err(|fault| format!("the mock request is unreadable: {fault}"))?;
@@ -1613,14 +1619,8 @@ impl MockOutboundDriver<'_> {
             }
             EmitValue::FreshData(writes) | EmitValue::Patch(writes) => {
                 let mut data = if matches!(value, EmitValue::Patch(_)) {
-                    match request.data() {
-                        Data::Materialized(value) => value.clone(),
-                        // A patch base is a DIRECT demand, through
-                        // the same cached slot.
-                        _ => slot
-                            .materialize()
-                            .map_err(|fault| format!("the mock request is unreadable: {fault}"))?,
-                    }
+                    slot.materialize()
+                        .map_err(|fault| format!("the mock request is unreadable: {fault}"))?
                 } else {
                     crate::envelope::Value::Struct(Vec::new())
                 };

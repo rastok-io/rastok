@@ -5,6 +5,48 @@
 > evidence. Companion to [`errata.md`](errata.md) (defects found);
 > git history carries the full context of each entry.
 
+## D-2026-11-29-1: Widen numeric values only when nothing is lost
+
+The same assignability relation applies at ports, bindings and inside
+composites. It admits an integer into a float whose significand holds its
+whole range, and an integer or decimal into a declared decimal that holds
+all its digits. A structural union can enter another if each source branch
+has a unique receiving branch. Try an exact type first, then a branch
+admitted before these widenings, then a unique new widening. Never choose
+by branch order. A float widened to double or carried into a variant
+retains its shortest displayed value, not the incidental precision of its
+storage carrier. On a wire the destination reads in its own type. Neither
+this read nor a second fan-out reader changes the sealed bytes, envelope
+identity or value retained in the journal.
+
+Following Zig's peer typing, operands, conditional arms, collection values
+and optional defaults meet at a common numeric type. Without one, an
+operator refuses; an unannotated heterogeneous collection or conditional
+can still carry a variant. A literal takes the destination type, including
+through a conditional, or first tries its peer's type before using the
+common type. Two declared decimals with different scales compare by value:
+`19.90` and `19.900` are equal; each still displays its declared scale.
+Without a destination or peer a literal keeps its ordinary type.
+
+Unlike a rounding cast, a conversion to a float must preserve the exact
+binary value or the number denoted by its shortest rendering. Both tests
+apply to numeric literals and written casts. A literal also fits a narrower
+float if it enters binary64 by either test and that binary64 value is
+exact at the narrower width. Thus `0.10000000149011612` fits `float` and
+displays `0.1`; `0.1000000015` does not. For a conversion from a
+float to an exact type, its shortest rendering is the value to check.
+A nonfinite float stays nonfinite between widths and cannot enter an
+exact type. An unproved conversion is written `as?`; failure yields null,
+not truncation or saturation. An operation whose result type is `float`
+computes in binary32; integer overflow is still a fault.
+
+This replaces the literal-only adaptation, blanket rejection of mixed
+numeric equality, and unchanged-arithmetic clauses of D-2026-11-28-2,
+the previous conditional restriction in types §2, and the identical-union
+restriction in expressions §5. Conformance of external payloads remains
+strict. Rejected: implicit rounding, saturation, and a conversion that
+silently substitutes a different number.
+
 ## D-2026-11-28-4: Prove a required application metadata read along its incoming routes
 
 A root App input and a Connector output not driven by an input can introduce
@@ -62,9 +104,9 @@ Writing `7` for a `uint` produces exactly the same plan as writing `7u`.
 A literal outside the range refuses at check with `E-PORT-TYPE`, naming the
 literal and both bounds.
 
-Only a literal adapts. A computed value keeps its type; a conversion stays
-explicit. Rejected: requiring a suffix where the destination determines the
-type, converting computed values implicitly, or giving this refusal a new code.
+A literal adapts to a numeric destination. A computed value widens only
+when its entire type fits, under D-2026-11-29-1. Rejected: requiring a
+suffix where the destination determines the type or adding a diagnostic code.
 
 The present type supplies the destination in `.orValue(d)`. In `==`, `!=`,
 `<`, `<=`, `>` and `>=`, either integer operand can supply the type for
@@ -73,9 +115,9 @@ if `n` is a `long`, `ok ? n : 1` and `ok ? 1 : n` both return a `long`.
 Equality between computed signed and unsigned integers refuses at check,
 as ordering does. A nullable operand does not make incompatible numeric
 families comparable; a literal compared for equality takes the present
-integer type. Binary floats cannot be compared with exact numbers or
-integers, nor can a `number` with a `uint`. Equality between a `number`
-and a signed integer remains valid. Arithmetic is unchanged.
+integer type. The common type now decides: `int == double` and
+`number == uint` are admitted, while `long == double` is not.
+Arithmetic uses the common type when the operation is defined on it.
 
 In the `number` domain, equality compares mathematical values, not storage:
 seven as a signed integer, an unsigned integer or an exact decimal of any

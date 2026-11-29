@@ -237,12 +237,12 @@ fn string_member_functions_compare_strings_in_a_decoded_package() {
 }
 
 #[test]
-fn numeric_literals_and_written_conversions_agree_on_both_float_criteria() {
+fn numeric_literals_and_written_conversions_agree_on_all_three_float_paths() {
     let source = r#"graph numbers : App {
         input in: int; output out: string
         operator read { input in: int; output out: string; on in {
-            val direct: float = LITERAL
-            val cast = LITERAL as float
+            val direct: float = DIRECT
+            val cast = CAST as float
             out = string(direct) + "/" + string(cast)
         } }
         in -> read -> out
@@ -250,24 +250,88 @@ fn numeric_literals_and_written_conversions_agree_on_both_float_criteria() {
     lab numbers { scenario agrees { app.in = 1
         expect app.out == "RESULT/RESULT"
     } }"#;
-    for (literal, result) in [("4.099999904632568359375", "4.1"), ("0.1", "0.1")] {
+    for (literal, result) in [
+        ("4.099999904632568359375", "4.1"),
+        ("0.1", "0.1"),
+        ("0.10000000149011612", "0.1"),
+    ] {
         assert_roundtrip_scenarios(
-            &source.replace("LITERAL", literal).replace("RESULT", result),
+            &source
+                .replace("DIRECT", literal)
+                .replace("CAST", literal)
+                .replace("RESULT", result),
             1,
         );
     }
-    for (literal, candidate) in [("0.123456789", "0.12345679"), ("16777217", "16777216")] {
-        let source = source.replace("LITERAL", literal);
-        let bag = compile(&[&source], &ContractCatalog::try_m0().unwrap()).unwrap_err();
-        assert!(
-            bag.diagnostics()
-                .iter()
-                .any(|d| d.code().as_str() == "E-PORT-TYPE"
+    for (literal, candidate) in [
+        ("0.123456789", "0.12345679"),
+        ("16777217", "16777216"),
+        ("0.1000000015", "0.1"),
+    ] {
+        // Neither spelling can borrow the other's diagnostic.
+        for (direct, cast, code) in [(literal, "0.1", "E-PORT-TYPE"), ("0.1", literal, "E-EXPR")] {
+            let source = source.replace("DIRECT", direct).replace("CAST", cast);
+            let bag = compile(&[&source], &ContractCatalog::try_m0().unwrap()).unwrap_err();
+            assert!(
+                bag.diagnostics().iter().any(|d| d.code().as_str() == code
                     && d.message().contains(literal)
                     && d.message().contains(candidate)),
-            "{bag:?}"
-        );
+                "{bag:?}"
+            );
+        }
+        let optional = r#"graph numbers : App {
+            input in: int; output out: float?
+            operator read { input in: int; output out: float?; on in { out = LITERAL as? float } }
+            in -> read -> out
+        }
+        lab numbers { scenario absent { app.in = 1
+            expect app.out == null
+        } }"#;
+        assert_roundtrip_scenarios(&optional.replace("LITERAL", literal), 1);
     }
+}
+
+#[test]
+fn an_exact_floating_literal_is_not_limited_to_the_number_coefficient() {
+    // The exact binary64 value displayed as 0.1 has 55 fractional places.
+    let source = r#"graph check : App {
+        input in: int; output out: bool
+        operator read { input in: int; output out: bool; on in {
+            val direct: double = LITERAL
+            out = direct == (LITERAL as double)
+        } }
+        in -> read -> out
+    }
+    lab check { scenario matches { app.in = 0
+        expect app.out == true
+    } }"#;
+    let exact = "0.1000000000000000055511151231257827021181583404541015625";
+    assert_roundtrip_scenarios(&source.replace("LITERAL", exact), 1);
+    assert!(
+        compile(
+            &[&source.replace("LITERAL", &format!("{exact}1"))],
+            &ContractCatalog::try_m0().unwrap(),
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn arithmetic_peers_type_an_unsigned_extreme_before_parsing_it_as_signed() {
+    assert_roundtrip_scenarios(
+        r#"graph unsigned : App {
+        input in: uint; output out: bool
+        operator calc { input in: uint; output out: bool; on in {
+          val sums = 18446744073709551615 - data == data + 18446744073709551615
+          out = sums && 18446744073709551615 * data == data * 18446744073709551615
+        } }
+        in -> calc -> out
+    }
+    lab unsigned { scenario at_zero { app.in = 0u
+        expect app.out == true
+    } }"#,
+        1,
+    );
 }
 
 #[test]
@@ -279,6 +343,73 @@ fn literals_use_their_numeric_destination_in_reactions_and_expectations() {
     assert_roundtrip_scenarios(
         include_str!("fixtures/language_0_2/binary32-arithmetic.rkg"),
         2,
+    );
+}
+
+#[test]
+fn numeric_peers_and_casts_execute_in_a_decoded_package() {
+    assert_roundtrip_scenarios(
+        include_str!("fixtures/language_0_2/numeric-widening.rkg"),
+        2,
+    );
+    assert_roundtrip_scenarios(
+        include_str!("fixtures/language_0_2/checked-numeric-casts.rkg"),
+        3,
+    );
+}
+
+#[test]
+fn lossy_numeric_conversions_name_both_types_and_the_rounded_float() {
+    let source = include_str!("fixtures/language_0_2/refused-numeric-conversions.rkg");
+    let bag = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap_err();
+    let ds = bag.diagnostics();
+    assert_eq!(ds.len(), 10, "{bag:?}");
+    for (d, parts) in ds.iter().zip([
+        &["int", "uint", "as?"][..],
+        &["long", "double", "as?"],
+        &["long", "double", "as?"],
+        &["int", "float", "as?"],
+        &["double", "int", "as?"],
+        &["number", "int", "not defined on number"],
+        &["1.5", "int"],
+        &["-1", "uint"],
+        &["float", "16777217", "16777216"],
+        &["float", "0.123456789", "0.12345679"],
+    ]) {
+        assert!(parts.iter().all(|part| d.message().contains(part)), "{d:?}");
+    }
+}
+
+#[test]
+fn widened_union_branches_do_not_steal_existing_deliveries() {
+    let source = r#"type Either = long | double
+graph witness : App {
+  input in: int; output out: Either
+  operator wrap { input in: int; output out: Either; on in { out = data } }
+  in -> wrap -> out
+}
+lab test { scenario present {
+  app.in = 7
+  expect app.out where data is long
+} }"#;
+    let catalog = ContractCatalog::try_m0().unwrap();
+    let before = compile(&[source], &catalog).unwrap();
+    assert_eq!(
+        before.hash.to_string(),
+        "56cf5ee6124c2283c3d90b8ef18e1dda57a71d023857af26e3ccab3c3e3bb108"
+    );
+    assert_roundtrip_scenarios(source, 1);
+    assert_roundtrip_scenarios(&source.replace("long", "int"), 1);
+    let ambiguous = source.replace("long | double", "double | decimal(12,2)");
+    let bag = compile(&[&ambiguous], &catalog).unwrap_err();
+    assert!(
+        bag.diagnostics()
+            .iter()
+            .any(|d| d.code().as_str() == "E-PORT-TYPE"
+                && ["several", "double", "decimal(12,2)"]
+                    .iter()
+                    .all(|part| d.message().contains(part))),
+        "{bag:?}"
     );
 }
 
@@ -397,14 +528,7 @@ fn mixed_numeric_equality_refuses_in_both_directions_at_check() {
         .with("oi", DataType::INT.optional().unwrap())
         .with("f", DataType::DOUBLE)
         .with("n", DataType::Number);
-    for (left, right) in [
-        ("ou", "i"),
-        ("oi", "u"),
-        ("f", "i"),
-        ("f", "u"),
-        ("n", "u"),
-        ("ou", "oi"),
-    ] {
+    for (left, right) in [("ou", "i"), ("oi", "u"), ("f", "u"), ("ou", "oi")] {
         for (a, b) in [(left, right), (right, left)] {
             for op in ["==", "!="] {
                 let source = format!("{a} {op} {b}");
@@ -417,7 +541,9 @@ fn mixed_numeric_equality_refuses_in_both_directions_at_check() {
             }
         }
     }
-    for comparison in ["f == 7", "7 == f", "f != 7", "7 != f"] {
+    for comparison in [
+        "f == 7", "7 == f", "f != 7", "7 != f", "f == i", "i != f", "n == u", "u != n",
+    ] {
         assert_eq!(expr::compile(comparison, &sig).unwrap().ty, DataType::Bool);
     }
 }
@@ -569,9 +695,83 @@ lab L { scenario scales {
   expect app.same == true
   expect app.a == "7.0"
   expect app.b == "7.00"
-  expect app.fixed == false
+  expect app.fixed == true
 } }
 "#,
+        1,
+    );
+}
+
+#[test]
+fn two_declared_scales_compare_values_without_changing_their_rendering() {
+    assert_roundtrip_scenarios(
+        r#"type A = decimal(10,2)
+type B = decimal(10,3)
+type Row = struct { a: A, b: B }
+graph scales : App {
+  input in: Row; output eq: bool; output ne: bool; output text: string
+  operator compare { input in: Row; output eq: bool; output ne: bool; output text: string
+    on in { eq = data.a == data.b && [data.b] == [data.a]
+      ne = data.b != data.a
+      text = string(data.a) + "/" + string(data.b)
+    }
+  }
+  in -> compare; compare.eq -> eq; compare.ne -> ne; compare.text -> text
+}
+lab scales {
+  scenario equivalent {
+    app.in = { a = 19.90; b = 19.900 }
+    expect app.eq == true
+    expect app.ne == false
+    expect app.text == "19.90/19.900"
+  }
+  scenario different {
+    app.in = { a = 19.90; b = 19.901 }
+    expect app.eq == false
+    expect app.ne == true
+    expect app.text == "19.90/19.901"
+  }
+}"#,
+        2,
+    );
+}
+
+#[test]
+fn decimal_equality_does_not_need_a_seventy_six_digit_coefficient() {
+    assert_roundtrip_scenarios(
+        r#"type Whole = decimal(38,0)
+type Fraction = decimal(38,38)
+type Pair = struct { a: Whole, b: Fraction }
+graph scales : App {
+  input in: Pair; output out: bool
+  operator compare { input in: Pair; output out: bool
+    on in { out = data.a == data.b && !(data.b != data.a) } }
+  in -> compare -> out
+}
+lab test { scenario zero {
+  app.in = { a = decimal("0") as Whole; b = decimal("0") as Fraction }
+  expect app.out == true
+} }"#,
+        1,
+    );
+}
+
+#[test]
+fn an_optional_float_and_a_literal_default_use_their_common_width() {
+    assert_roundtrip_scenarios(
+        r#"graph defaults : App {
+  input in: float?; output out: string
+  operator read { input in: float?; output out: string
+    on in { out = string(data.orValue(0.123456789)) }
+  }
+  in -> read -> out
+}
+lab defaults { scenario present_and_absent {
+  app.in = 0.1
+  expect app.out == "0.1"
+  app.in = null
+  expect app.out == "0.123456789"
+} }"#,
         1,
     );
 }

@@ -57,6 +57,10 @@ that type, and to Lab expectations. It never converts through a binary
 float. `!=` is the complement of `==`. Comparison does not change the
 stored value: `string()` keeps the received scale, a declared
 `decimal(p,s)` retains its scale, and map keys keep their canonical identity.
+Two declared decimals at different scales compare by value in their common
+type. For example, `19.90 == 19.900` for operands declared at scales two and
+three, respectively. Equality compares exact numbers without requiring a
+fixed-scale coefficient wide enough to store both domains.
 
 In a `variant`, signed and unsigned integers and exact decimals compare by
 value. A binary float compares with an exact number through its shortest
@@ -109,6 +113,7 @@ the oracle detects accidental drift only in this named common subset.
 |---|---|---|
 | string substring, prefix and suffix tests | same spelling and Unicode scalar comparisons | D-2026-11-28-1 |
 | literals/operators/ternary/list/map/`size` in the harness | differentially equal | pinned oracle test plus Rastok tests |
+| typed numeric literal operands and numeric peer types | Rastok extension: for example `1u + 1` and mixed-width conditional arms | D-2026-11-29-1; outside the differential subset |
 | `//` comments and ordinary string escapes | compatible subset, with Rastok's line boundary made explicit | lexer and recovery tests |
 | `/* ... */` comments | Rastok extension | shared `trivia` recognizer |
 | `decimal(...)`, `media_type(...)`, `is`, `as`, named types and union cases | Rastok extensions | `DataType`, `Value`, typed narrowing tests |
@@ -229,7 +234,7 @@ including composites, refuse at check; `as` and `+` do not convert to text.
 | `e[?key]`, `e.?key` | Map, possibly optional; dot names a string key | Optional map value | Null receiver or missing key |
 | `e[?i]` | Array, possibly optional; integer index | Optional element | Null receiver, negative index or index beyond the last element |
 | `e as? T` | A value on which `is T` is permitted | Optional `T` or optional case payload | Ordinary type or case mismatch |
-| `e.orValue(d)` | `e: T?`, default assignable to `T` | `T` | Never; the default is evaluated only if `e` is null |
+| `e.orValue(d)` | `e: T?`, default assignable to `T` or sharing a numeric type with it | `T`, or the common numeric type | Never; the default is evaluated only if `e` is null |
 
 Mark each step that can lose the value: `rows[?i].?name`. There is no
 extra absence layer for an already nullable field. Reading a
@@ -378,7 +383,9 @@ The implemented minimum is deliberately small and deterministic:
 - `as T` requires a proof (§1.5); `as? T` represents an ordinary mismatch as null;
 - between numeric types, a checked conversion preserves the value. A float
   accepts the exact binary value, or a value whose shortest rendering at
-  the target width denotes the same decimal number as the source.
+  the target width denotes the same decimal number as the source. A
+  literal may also first fit binary64 by either rule if that binary64
+  value converts exactly to the target width.
   From a float, its shortest rendering supplies the exact value. Thus a
   `double` of 7.5 does not enter `int`, but a `double` of 0.1 enters
   `number` as 0.1. NaN and infinity enter only floating types. This rule
@@ -388,9 +395,10 @@ The implemented minimum is deliberately small and deterministic:
 - a fixed decimal target rescales integer or exact-decimal carriers to its
   declared scale without rounding; padding zeros is exact, removing non-zero
   digits or exceeding precision is `NoMatch`;
-- an already wrapped structural union flows implicitly only to the identical
-  resolved union. Explicit `as OtherUnion` reselects the exactly-one target
-  branch and records its target-relative canonical index;
+- structural unions can widen when every branch has a receiving branch.
+  Prefer the exact type, then a previously admitted branch, then a unique
+  new widening. Store the index in the target union; do not copy an index
+  from a different union;
 - after a successful narrowing, expression operators consume the selected
   structural value; the branch index remains present in the materialized
   `Value`, journal and identity and is never discarded at those boundaries;

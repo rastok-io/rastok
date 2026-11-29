@@ -614,11 +614,46 @@ impl EnumType {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct StructuralUnionType(Vec<DataType>);
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Assignment {
+    Existing,
+    Widened,
+}
+
 impl StructuralUnionType {
     /// Canonically sorted branches.
     #[must_use]
     pub fn branches(&self) -> &[DataType] {
         &self.0
+    }
+
+    /// The receiving branch: exact type first, then an existing assignment,
+    /// then a unique new widening. Canonical order never breaks a tie.
+    #[must_use]
+    pub fn receiving_branch(&self, source: &DataType) -> Option<(usize, &DataType)> {
+        self.selection(source).map(|(i, _)| (i, &self.0[i]))
+    }
+
+    fn selection(&self, source: &DataType) -> Option<(usize, Assignment)> {
+        let mut best = None;
+        let mut tied = false;
+        for (index, branch) in self.0.iter().enumerate() {
+            if branch == source {
+                return Some((index, Assignment::Existing));
+            }
+            let Some(rank) = source.assignment(branch) else {
+                continue;
+            };
+            match best {
+                Some((_, old)) if rank > old => {}
+                Some((_, old)) if rank == old => tied = true,
+                _ => {
+                    best = Some((index, rank));
+                    tied = false;
+                }
+            }
+        }
+        if tied { None } else { best }
     }
 }
 
@@ -1052,62 +1087,297 @@ impl DataType {
     /// cannot make two otherwise distinct logical types assignable.
     #[must_use]
     pub fn is_assignable_to(&self, target: &Self) -> bool {
+        self.assignment(target).is_some()
+    }
+
+    // One relation. Its rank retains the branch that already received a
+    // value before numeric widening was introduced, also inside composites.
+    fn assignment(&self, target: &Self) -> Option<Assignment> {
+        use Assignment::{Existing, Widened};
         if self == target || matches!(target, Self::Variant) {
-            return true;
+            return Some(Existing);
         }
         match (self, target) {
-            // An explicitly dynamic value must be narrowed before entering a
-            // precise type. It is deliberately not the top half of a
-            // symmetric wildcard rule.
-            (Self::Variant, _) => false,
-            (Self::Integer(source), Self::Integer(target)) => integer_assignable(*source, *target),
-            (Self::Integer(_) | Self::Decimal(_), Self::Number) => true,
-            (Self::MediaType, Self::Text) => true,
-            (Self::Float(source), Self::Float(target)) => source.bits() <= target.bits(),
-            (Self::Bytes(BinaryType::Fixed(_)), Self::Bytes(BinaryType::Variable)) => true,
-            (Self::Array(source), Self::Array(target)) => {
-                array_length_assignable(source.length(), target.length())
-                    && source.element().is_assignable_to(target.element())
+            (Self::Integer(a), Self::Integer(b)) => integer_assignable(*a, *b).then_some(Existing),
+            (Self::Integer(_) | Self::Decimal(_), Self::Number)
+            | (Self::MediaType, Self::Text)
+            | (Self::Bytes(BinaryType::Fixed(_)), Self::Bytes(BinaryType::Variable)) => {
+                Some(Existing)
             }
-            (Self::Map(source), Self::Map(target)) => {
-                source.key() == target.key() && source.value().is_assignable_to(target.value())
+            (Self::Float(a), Self::Float(b)) => (a.bits() <= b.bits()).then_some(Existing),
+            (Self::Integer(IntegerType::Signed(w) | IntegerType::Unsigned(w)), Self::Float(f)) => {
+                let bits =
+                    w.bits() - u8::from(matches!(self, Self::Integer(IntegerType::Signed(_))));
+                let mantissa = match f {
+                    FloatType::Binary16 => 11,
+                    FloatType::Binary32 => 24,
+                    FloatType::Binary64 => 53,
+                };
+                (bits <= mantissa).then_some(Widened)
             }
-            (Self::Struct(source), Self::Struct(target)) => {
-                source.fields().len() == target.fields().len()
-                    && source
-                        .fields()
-                        .iter()
-                        .zip(target.fields())
-                        .all(|(a, b)| a.name() == b.name() && a.ty().is_assignable_to(b.ty()))
+            (Self::Integer(_) | Self::Decimal(_), Self::Decimal(_)) => {
+                let (digits, scale) = self.decimal_shape()?;
+                let (capacity, places) = target.decimal_shape()?;
+                (capacity >= digits && places >= scale).then_some(Widened)
             }
-            (Self::Enum(source), Self::Enum(target)) => source
+            (Self::Array(a), Self::Array(b)) if array_length_assignable(a.length(), b.length()) => {
+                a.element().assignment(b.element())
+            }
+            (Self::Map(a), Self::Map(b)) if a.key() == b.key() => a.value().assignment(b.value()),
+            (Self::Struct(a), Self::Struct(b)) if a.fields().len() == b.fields().len() => a
+                .fields()
+                .iter()
+                .zip(b.fields())
+                .try_fold(Existing, |rank, (a, b)| {
+                    if a.name() != b.name() {
+                        return None;
+                    }
+                    Some(rank.max(a.ty().assignment(b.ty())?))
+                }),
+            (Self::Enum(a), Self::Enum(b)) => a
                 .symbols()
                 .iter()
-                .all(|symbol| target.symbols().contains(symbol)),
-            // A structural-union discriminant is an index into this exact
-            // resolved union. Widening to another union cannot preserve that
-            // index, so it requires an explicit narrowing that reselects the
-            // target branch.
-            (Self::StructuralUnion(_), Self::StructuralUnion(_)) => false,
-            (Self::StructuralUnion(source), target) => source
+                .all(|s| b.symbols().contains(s))
+                .then_some(Existing),
+            (Self::StructuralUnion(a), Self::StructuralUnion(b)) => a
                 .branches()
                 .iter()
-                .all(|branch| branch.is_assignable_to(target)),
-            (source, Self::StructuralUnion(target)) => target
+                .all(|s| b.receiving_branch(s).is_some())
+                .then_some(Widened),
+            (Self::StructuralUnion(a), other) => a
                 .branches()
                 .iter()
-                .any(|branch| source.is_assignable_to(branch)),
-            (Self::TaggedUnion(source), Self::TaggedUnion(target)) => {
-                source.cases().iter().all(|source_case| {
-                    target.cases().iter().any(|target_case| {
-                        source_case.name() == target_case.name()
-                            && Self::Struct(source_case.payload().clone())
-                                .is_assignable_to(&Self::Struct(target_case.payload().clone()))
-                    })
+                .try_fold(Existing, |rank, s| Some(rank.max(s.assignment(other)?))),
+            (other, Self::StructuralUnion(b)) => b.selection(other).map(|(_, rank)| rank),
+            (Self::TaggedUnion(a), Self::TaggedUnion(b)) => {
+                a.cases().iter().try_fold(Existing, |rank, c| {
+                    let other = b.cases().iter().find(|t| t.name() == c.name())?;
+                    Some(
+                        rank.max(
+                            Self::Struct(c.payload().clone())
+                                .assignment(&Self::Struct(other.payload().clone()))?,
+                        ),
+                    )
                 })
             }
+            _ => None,
+        }
+    }
+
+    /// Whole decimal places and scale needed by every value of this type.
+    fn decimal_shape(&self) -> Option<(i32, i32)> {
+        match self {
+            Self::Decimal(d) => Some((
+                i32::from(d.precision()) - i32::from(d.scale()),
+                i32::from(d.scale()),
+            )),
+            Self::Integer(kind) => {
+                let width = match kind {
+                    IntegerType::Signed(w) | IntegerType::Unsigned(w) => w,
+                };
+                Some((
+                    match width {
+                        IntegerWidth::Bits8 => 3,
+                        IntegerWidth::Bits16 => 5,
+                        IntegerWidth::Bits32 => 10,
+                        IntegerWidth::Bits64 if matches!(kind, IntegerType::Signed(_)) => 19,
+                        IntegerWidth::Bits64 => 20,
+                    },
+                    0,
+                ))
+            }
+            _ => None,
+        }
+    }
+
+    /// Numeric peer type. An unrelated exact or floating family is never
+    /// invented just to make two operands compatible.
+    #[must_use]
+    pub fn common_numeric_type(&self, other: &Self) -> Option<Self> {
+        if !self.is_numeric() || !other.is_numeric() {
+            return None;
+        }
+        if self.is_assignable_to(other) {
+            return Some(other.clone());
+        }
+        if other.is_assignable_to(self) {
+            return Some(self.clone());
+        }
+        if matches!(self, Self::Decimal(_)) || matches!(other, Self::Decimal(_)) {
+            let (a, s) = self.decimal_shape()?;
+            let (b, t) = other.decimal_shape()?;
+            let scale = s.max(t);
+            return DecimalType::new((a.max(b) + scale).try_into().ok()?, scale)
+                .ok()
+                .map(Self::Decimal);
+        }
+        None
+    }
+
+    /// Whether an assignable value requires an executable carrier change.
+    /// This does not decide whether an assignment is allowed.
+    #[must_use]
+    pub fn changes_carrier_to(&self, target: &Self) -> bool {
+        if self == target {
+            return false;
+        }
+        match (self, target) {
+            (Self::Float(from), Self::Variant) => *from != FloatType::Binary64,
+            (Self::Float(_), Self::Float(_))
+            | (Self::Integer(_), Self::Float(_) | Self::Decimal(_))
+            | (Self::Decimal(_), Self::Decimal(_))
+            | (Self::Integer(IntegerType::Unsigned(_)), Self::Integer(IntegerType::Signed(_))) => {
+                true
+            }
+            (Self::StructuralUnion(a), Self::Variant) => {
+                a.branches().iter().any(|s| s.changes_carrier_to(target))
+            }
+            (Self::StructuralUnion(_), _) | (_, Self::StructuralUnion(_)) => true,
+            (Self::Array(a), Self::Array(b)) => a.element().changes_carrier_to(b.element()),
+            (Self::Map(a), Self::Map(b)) => a.value().changes_carrier_to(b.value()),
+            (Self::Array(a), Self::Variant) => a.element().changes_carrier_to(target),
+            (Self::Map(a), Self::Variant) => a.value().changes_carrier_to(target),
+            (Self::Struct(a), Self::Struct(b)) => a
+                .fields()
+                .iter()
+                .zip(b.fields())
+                .any(|(f, g)| f.ty().changes_carrier_to(g.ty())),
+            (Self::Struct(a), Self::Variant) => {
+                a.fields().iter().any(|f| f.ty().changes_carrier_to(target))
+            }
+            (Self::TaggedUnion(a), Self::TaggedUnion(b)) => a.cases().iter().any(|c| {
+                b.cases()
+                    .iter()
+                    .find(|v| v.name() == c.name())
+                    .is_some_and(|d| {
+                        c.payload()
+                            .fields()
+                            .iter()
+                            .zip(d.payload().fields())
+                            .any(|(f, g)| f.ty().changes_carrier_to(g.ty()))
+                    })
+            }),
+            (Self::TaggedUnion(a), Self::Variant) => a.cases().iter().any(|c| {
+                c.payload()
+                    .fields()
+                    .iter()
+                    .any(|f| f.ty().changes_carrier_to(target))
+            }),
             _ => false,
         }
+    }
+
+    // Only the evaluator changes representation. Raw external conformance
+    // remains strict and does not run these conversions to repair a payload.
+    pub(crate) fn convert_value(&self, mut value: Value, target: &Self) -> Option<Value> {
+        if self.is_numeric() && (target.is_numeric() || *target == Self::Variant) {
+            return numeric::convert(value, self, target);
+        }
+        if !self.changes_carrier_to(target) {
+            return Some(value);
+        }
+        if let Self::StructuralUnion(u) = self {
+            let Value::StructuralUnion { branch, value } = value else {
+                return None;
+            };
+            let inner = u
+                .branches()
+                .get(usize::from(branch))?
+                .convert_value(*value, target)?;
+            return Some(if *target == Self::Variant {
+                Value::StructuralUnion {
+                    branch,
+                    value: Box::new(inner),
+                }
+            } else {
+                inner
+            });
+        }
+        if let Self::StructuralUnion(u) = target {
+            let (index, ty) = u.receiving_branch(self)?;
+            return Some(Value::StructuralUnion {
+                branch: u16::try_from(index).ok()?,
+                value: Box::new(self.convert_value(value, ty)?),
+            });
+        }
+        let fieldwise = |fields: &mut [(String, Value)],
+                         a: &StructType,
+                         b: Option<&StructType>|
+         -> Option<()> {
+            for (k, v) in fields {
+                let lookup =
+                    |ty: &StructType| ty.fields().binary_search_by(|f| f.name().cmp(k)).ok();
+                let from = a.fields()[lookup(a)?].ty();
+                let to = match b {
+                    Some(b) => b.fields()[lookup(b)?].ty(),
+                    None => &Self::Variant,
+                };
+                *v = from.convert_value(core::mem::replace(v, Value::Null), to)?;
+            }
+            Some(())
+        };
+        match (self, target, &mut value) {
+            (Self::Array(a), to, Value::Array(xs)) => {
+                let to = match to {
+                    Self::Array(b) => b.element(),
+                    Self::Variant => to,
+                    _ => return None,
+                };
+                for v in xs {
+                    *v = a
+                        .element()
+                        .convert_value(core::mem::replace(v, Value::Null), to)?;
+                }
+            }
+            (Self::Map(a), to, v) => {
+                let to = match to {
+                    Self::Map(b) => b.value(),
+                    Self::Variant => to,
+                    _ => return None,
+                };
+                let update = |v: &mut Value| {
+                    *v = a
+                        .value()
+                        .convert_value(core::mem::replace(v, Value::Null), to)?;
+                    Some(())
+                };
+                match v {
+                    Value::Map(map) => {
+                        for v in map.values_mut() {
+                            update(v)?;
+                        }
+                    }
+                    Value::KeyedMap(entries) => {
+                        for (_, v) in entries {
+                            update(v)?;
+                        }
+                    }
+                    _ => return None,
+                }
+            }
+            (Self::Struct(a), to, Value::Struct(fs)) => fieldwise(
+                fs,
+                a,
+                match to {
+                    Self::Struct(b) => Some(b),
+                    Self::Variant => None,
+                    _ => return None,
+                },
+            )?,
+            (Self::TaggedUnion(a), to, Value::TaggedUnion(v)) => {
+                let a = a.cases().iter().find(|c| c.name() == v.case)?.payload();
+                let b = match to {
+                    Self::TaggedUnion(b) => {
+                        Some(b.cases().iter().find(|c| c.name() == v.case)?.payload())
+                    }
+                    Self::Variant => None,
+                    _ => return None,
+                };
+                fieldwise(&mut v.payload, a, b)?;
+            }
+            _ => return None,
+        }
+        Some(value)
     }
 
     /// Builds a structural union, flattening nested structural unions and
@@ -3233,14 +3503,14 @@ mod tests {
     }
 
     #[test]
-    fn structural_union_widening_requires_explicit_reselection() {
+    fn structural_union_widening_reselects_the_target_branch() {
         let source = DataType::structural_union(alloc::vec![DataType::INT, DataType::Text])
             .expect("source branches are disjoint");
         let target =
             DataType::structural_union(alloc::vec![DataType::Bool, DataType::INT, DataType::Text,])
                 .expect("target branches are disjoint");
 
-        assert!(!source.is_assignable_to(&target));
+        assert!(source.is_assignable_to(&target));
         let source_value = source
             .narrow(Value::Int(7), None)
             .expect("int selects the first source branch");
@@ -3258,6 +3528,76 @@ mod tests {
                 value: Box::new(Value::Int(7)),
             })
         );
+    }
+
+    #[test]
+    fn every_integer_width_widens_only_when_its_entire_range_fits() {
+        use FloatType::*;
+        use IntegerWidth::*;
+        for (width, digits) in [(Bits8, 3), (Bits16, 5), (Bits32, 10), (Bits64, 19)] {
+            for signed in [false, true] {
+                let integer = DataType::Integer(if signed {
+                    IntegerType::Signed(width)
+                } else {
+                    IntegerType::Unsigned(width)
+                });
+                for (float, capacity) in [(Binary16, 11), (Binary32, 24), (Binary64, 53)] {
+                    let fits = width.bits() - u8::from(signed) <= capacity;
+                    assert_eq!(
+                        integer.is_assignable_to(&DataType::Float(float)),
+                        fits,
+                        "{integer} -> {float:?}"
+                    );
+                }
+                let digits = digits + u32::from(!signed && width == Bits64);
+                for (precision, scale, fits) in [
+                    (digits, 0, true),
+                    (digits + 2, 2, true),
+                    (digits + 1, 2, false),
+                    (digits, -1, false),
+                ] {
+                    let decimal = DataType::Decimal(DecimalType::new(precision, scale).unwrap());
+                    assert_eq!(
+                        integer.is_assignable_to(&decimal),
+                        fits,
+                        "{integer} -> {decimal}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_source_numeric_pair_has_the_same_common_type_in_either_order() {
+        use DataType as T;
+        let types = [T::INT, T::LONG, T::UINT, T::FLOAT, T::DOUBLE, T::Number];
+        let pairs = [
+            [Some(0), Some(1), None, None, Some(4), Some(5)],
+            [Some(1), Some(1), None, None, None, Some(5)],
+            [None, None, Some(2), None, None, Some(5)],
+            [None, None, None, Some(3), Some(4), None],
+            [Some(4), None, None, Some(4), Some(4), None],
+            [Some(5), Some(5), Some(5), None, None, Some(5)],
+        ];
+        for (i, a) in types.iter().enumerate() {
+            for (j, b) in types.iter().enumerate() {
+                assert_eq!(
+                    a.common_numeric_type(b).as_ref(),
+                    pairs[i][j].map(|i: usize| &types[i]),
+                    "{a} with {b}"
+                );
+            }
+        }
+        let decimal = |p, s| T::Decimal(DecimalType::new(p, s).unwrap());
+        assert_eq!(
+            decimal(8, 1).common_numeric_type(&decimal(8, 2)),
+            Some(decimal(9, 2))
+        );
+        assert_eq!(
+            T::INT.common_numeric_type(&decimal(5, 2)),
+            Some(decimal(12, 2))
+        );
+        assert_eq!(decimal(38, -38).common_numeric_type(&decimal(38, 38)), None);
     }
 
     #[test]

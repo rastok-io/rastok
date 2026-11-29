@@ -202,6 +202,11 @@ identity below. A fan-out of one envelope to two edges is two
 deliveries, two references, two obligations — two ports of one
 connector included.
 
+When types widen along a wire, each destination reads the payload in its
+own port type. The sealed payload, its envelope id and the journal still
+represent what the source emitted. Fan-out to a second port cannot change
+what either reader sees.
+
 **The instance-lifetime reference.** One lifetime obligation belongs to one
 complete instance reference, not merely to its reusable logical address:
 

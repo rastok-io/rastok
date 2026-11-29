@@ -1,0 +1,19 @@
+type T = struct { i: int, l: long, f: float, d: double, oi: int?, b: bool }
+type R = struct { tern: long, ternf: double, list: array<long>, def: long, opt: long?, mix: double, eq: bool, wide: double, num: number }
+graph app : App { input in: T; output out: R
+  operator o { input in: T; output out: R; on in {
+    val opt: long? = data.oi
+    out = { tern = data.b ? data.i : data.l; ternf = data.b ? data.f : data.d; list = [data.i, data.l]; def = data.oi.orValue(data.l); opt = opt; mix = data.i + data.d; eq = data.i == data.d; wide = data.i; num = data.b ? data.i : data.l }
+  } }
+  in -> o -> out
+}
+lab L {
+  scenario widen_when_the_left_arm_is_taken {
+    app.in = { i = 7; l = 8; f = 1.5; d = 2.5; oi = null; b = true }
+    expect app.out == { tern = 7; ternf = 1.5; list = [7, 8]; def = 8; opt = null; mix = 9.5; eq = false; wide = 7.0; num = 7 }
+  }
+  scenario widen_when_the_right_arm_is_taken {
+    app.in = { i = 7; l = 8; f = 1.5; d = 7.0; oi = 3; b = false }
+    expect app.out == { tern = 8; ternf = 7.0; list = [7, 8]; def = 3; opt = 3; mix = 14.0; eq = true; wide = 7.0; num = 8 }
+  }
+}

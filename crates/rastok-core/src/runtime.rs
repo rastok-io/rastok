@@ -1907,7 +1907,7 @@ fn emitted_content(
             }
         };
         Ok(BuiltEmission {
-            data: BuiltPayload::Carried(source.data.data.clone()),
+            data: BuiltPayload::Carried(source.data.representation()?.clone()),
             app: input.meta().app().clone(),
             ext,
         })
@@ -2007,7 +2007,7 @@ fn emitted_content(
                         // patch never touches the payload bytes.
                         let current = match &mut data {
                             Some(current) => current,
-                            None => data.insert(match input.data() {
+                            None => data.insert(match input.port_data()? {
                                 Data::Materialized(value) => value.clone(),
                                 _ => slots.materialize(&expr::PayloadSource::Input)?,
                             }),
@@ -2177,10 +2177,16 @@ pub fn apply_struct_write(data: &mut envelope::Value, path: &[String], leaf: env
 /// that; only the evaluator knows which paths ran.
 #[derive(Debug)]
 pub struct DataSlot<'a> {
-    data: &'a Data,
+    data: SlotData<'a>,
     ty: Option<&'a DataType>,
     cache: core::cell::RefCell<Option<Value>>,
     fault: core::cell::RefCell<Option<Fault>>,
+}
+
+#[derive(Debug)]
+enum SlotData<'a> {
+    Sealed(&'a Data),
+    AtPort(&'a Envelope),
 }
 
 impl<'a> DataSlot<'a> {
@@ -2188,7 +2194,7 @@ impl<'a> DataSlot<'a> {
     #[must_use]
     pub fn new(data: &'a Data) -> Self {
         Self {
-            data,
+            data: SlotData::Sealed(data),
             ty: None,
             cache: core::cell::RefCell::new(None),
             fault: core::cell::RefCell::new(None),
@@ -2205,6 +2211,23 @@ impl<'a> DataSlot<'a> {
         }
     }
 
+    /// Creates a lazy read at the receiving port, without opening the envelope.
+    #[must_use]
+    pub fn at_port(envelope: &'a Envelope, ty: Option<&'a DataType>) -> Self {
+        Self {
+            data: SlotData::AtPort(envelope),
+            ty,
+            ..Self::new(envelope.data())
+        }
+    }
+
+    fn representation(&self) -> Result<&'a Data, Fault> {
+        match self.data {
+            SlotData::Sealed(data) => Ok(data),
+            SlotData::AtPort(envelope) => envelope.port_data(),
+        }
+    }
+
     /// The direct demand — a structural fold that NEEDS the value
     /// (a data-path patch base). Cached like the evaluator's own
     /// reads.
@@ -2212,17 +2235,18 @@ impl<'a> DataSlot<'a> {
     /// # Errors
     /// The materialization fault, if the payload cannot decode.
     pub fn materialize(&self) -> Result<Value, Fault> {
+        let data = self.representation()?;
         // A materialized payload is already the cache. Cloning it into the
         // transaction-local cell before cloning it back out only duplicates
         // allocations on the ordinary typed relay; the cell is needed solely
         // to memoize an encoded decode.
-        if let Data::Materialized(value) = self.data {
+        if let Data::Materialized(value) = data {
             return Ok(value.clone());
         }
         if let Some(value) = self.cache.borrow().as_ref() {
             return Ok(value.clone());
         }
-        let value = match (self.data, self.ty) {
+        let value = match (data, self.ty) {
             (
                 Data::Encoded {
                     encoding: envelope::Encoding::Raw,
@@ -2235,7 +2259,7 @@ impl<'a> DataSlot<'a> {
                     .map_err(Fault::InvalidUtf8)?
                     .into(),
             ),
-            _ => data_value(self.data)?,
+            _ => data_value(data)?,
         };
         *self.cache.borrow_mut() = Some(value.clone());
         Ok(value)
@@ -2285,14 +2309,12 @@ impl<'a> PayloadSlots<'a> {
         trigger: &node::Trigger,
         loop_state: Option<&'a Envelope>,
     ) -> Self {
-        let payload = |data, port: &node::Port| {
-            plan.resolved_ports()
-                .node_port_type(slot, port)
-                .map_or_else(|| DataSlot::new(data), |ty| DataSlot::typed(data, ty))
+        let payload = |envelope, port: &node::Port| {
+            DataSlot::at_port(envelope, plan.resolved_ports().node_port_type(slot, port))
         };
         let mut sources = BTreeMap::new();
         for delivery in named {
-            let data = payload(delivery.envelope.data(), routes.port(delivery.edge));
+            let data = payload(&delivery.envelope, routes.port(delivery.edge));
             sources.insert(
                 routes.port(delivery.edge).name().to_string(),
                 PayloadSource {
@@ -2302,7 +2324,7 @@ impl<'a> PayloadSlots<'a> {
             );
         }
         if let Some(state) = loop_state {
-            let mut data = DataSlot::new(state.data());
+            let mut data = DataSlot::at_port(state, None);
             let mut ancestor = Some(slot);
             while let Some(owner_index) = ancestor {
                 let owner = &plan.nodes[owner_index.index()];
@@ -2315,7 +2337,7 @@ impl<'a> PayloadSlots<'a> {
                             .and_then(|port| port.ty.as_ref())
                     };
                     if let Some(ty) = ty {
-                        data = DataSlot::typed(state.data(), ty);
+                        data = DataSlot::at_port(state, Some(ty));
                     }
                     break;
                 }
@@ -2333,7 +2355,7 @@ impl<'a> PayloadSlots<'a> {
         Self {
             input: PayloadSource {
                 data: match trigger {
-                    node::Trigger::Port(port) => payload(input.data(), port),
+                    node::Trigger::Port(port) => payload(input, port),
                     node::Trigger::Lifecycle(_) => plan
                         .resolved_ports()
                         .node(slot)
@@ -2343,8 +2365,8 @@ impl<'a> PayloadSlots<'a> {
                                 .find(|port| port.direction() == node::PortDirection::Input)
                         })
                         .map_or_else(
-                            || DataSlot::new(input.data()),
-                            |port| DataSlot::typed(input.data(), port.ty()),
+                            || DataSlot::at_port(input, None),
+                            |port| DataSlot::at_port(input, Some(port.ty())),
                         ),
                 },
                 meta: Some(input.meta()),
@@ -2714,7 +2736,7 @@ fn join_context(
         // `content_type` is deliberately implicit in the ext vocabulary and
         // excluded from join fusion: a later payload decision derives it.
         .with_ext(common(Meta::ext, &plan.ext_schema));
-    let input = Envelope::new(meta, trigger.envelope.data().clone());
+    let input = trigger.envelope.with_meta(meta);
     let mut bindings = BTreeMap::new();
     for delivery in inputs {
         let name = routes.port(delivery.edge).name();

@@ -1,0 +1,22 @@
+type T = struct { i: int, l: long, u: uint, d: double, n: number, dec: decimal(5,2) }
+type R = struct { a: double, b: int?, c: uint?, e: int?, g: double?, h: number?, k: double?, m: int?, p: long }
+graph app : App { input in: T; output out: R
+  operator o { input in: T; output out: R; on in {
+    out = { a = data.i as double; b = data.u as? int; c = data.i as? uint; e = data.d as? int; g = data.n as? double; h = data.d as? number; k = data.l as? double; m = data.dec as? int; p = data.i as long }
+  } }
+  in -> o -> out
+}
+lab L {
+  scenario every_pair_converts_when_the_value_fits {
+    app.in = { i = 7; l = 7; u = 7; d = 7.0; n = 7; dec = 7 }
+    expect app.out == { a = 7.0; b = 7; c = 7; e = 7; g = 7.0; h = 7; k = 7.0; m = 7; p = 7 }
+  }
+  scenario a_value_that_does_not_fit_gives_null {
+    app.in = { i = -1; l = 7; u = 18446744073709551615; d = 7.5; n = 7; dec = 1.5 }
+    expect app.out == { a = -1.0; b = null; c = null; e = null; g = 7.0; h = 7.5; k = 7.0; m = null; p = -1 }
+  }
+  scenario a_float_is_worth_what_it_displays {
+    app.in = { i = 7; l = 9007199254740993; u = 7; d = 0.1; n = 19.99; dec = 7 }
+    expect app.out == { a = 7.0; b = 7; c = 7; e = null; g = 19.99; h = 0.1; k = null; m = 7; p = 7 }
+  }
+}

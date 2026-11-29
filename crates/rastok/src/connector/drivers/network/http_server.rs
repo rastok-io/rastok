@@ -822,7 +822,10 @@ fn graph_response(
     route: &BoundRoute,
     envelope: &crate::envelope::Envelope,
 ) -> Result<(Response<Full<Bytes>>, HttpServerExit, usize), ServerResponseError> {
-    let body = crate::connector::stdlib::network_payload_bytes(&route.codec, envelope.data())
+    let data = envelope
+        .port_data()
+        .map_err(|_| ServerResponseError::Invalid)?;
+    let body = crate::connector::stdlib::network_payload_bytes(&route.codec, data)
         .map_err(|_| ServerResponseError::Invalid)?;
     if u64::try_from(body.len()).map_or(true, |length| length > route.max_body) {
         return Err(ServerResponseError::Oversized);

@@ -31,9 +31,21 @@ type Webhook = struct {
 A `Webhook` requires two strings and a signed 32-bit integer. The
 annotation on `email` adds personal-data policy without changing its type.
 
-An integer literal takes the integer type declared for it if it fits:
-`val attempts: uint = 7` means exactly the same as `7u` in that position.
-A computed value keeps its own type.
+An assignment widens if every value fits:
+
+| From | Example destinations |
+|---|---|
+| `int` | `long`, `double`, `number` |
+| `long`, `uint` | `number` |
+| `float` | `double` |
+
+| Peers | Common type |
+|---|---|
+| `u + 1`, unsigned `u` | `uint` |
+| `b ? i : l`, `int` and `long` arms | `long` |
+
+Use `data.d as? int` for a particular `double`: 7.0 gives 7; 7.5 gives
+null. See the [numeric reference](../reference/types.md#numeric-types).
 
 Named type declarations are structural aliases: their checked shape matters,
 not their name. Tagged-union case names remain part of the value. For

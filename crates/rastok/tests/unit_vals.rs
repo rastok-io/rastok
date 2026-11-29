@@ -56,12 +56,17 @@ lab L { scenario same_number {
         }
 
         let inferred = source.replace("seven: number", "seven");
-        let error = compile(&[&inferred], &catalogue).expect_err(scope);
+        // Both integers now compare with number. Arithmetic still
+        // distinguishes an unannotated uint from the declared number.
+        let add_one = |s: &str| s.replace("seven == data", "(seven + 1u) == data");
+        compile(&[&add_one(&inferred)], &catalogue).unwrap_or_else(|d| panic!("{scope}: {d:?}"));
+        let error = compile(&[&add_one(&source)], &catalogue).expect_err(scope);
         assert!(
             error
                 .diagnostics()
                 .iter()
-                .any(|d| d.code().as_str() == "E-EXPR" && d.message().contains("uint and number")),
+                .any(|d| d.code().as_str() == "E-EXPR"
+                    && d.message().contains("not defined on number")),
             "{scope}: {error:?}"
         );
     }

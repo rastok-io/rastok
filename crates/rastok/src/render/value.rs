@@ -1,11 +1,42 @@
 //! Shared policy-safe value projection for terminal and debugger inspection.
 
 use crate::data_policy::is_redacted_path;
-use crate::envelope::{Data, Value};
+use crate::envelope::{Data, Envelope, Value};
 use crate::node::NodeIndex;
 use crate::plan::ValidatedExecutionPlan;
 use crate::schema_annotation::{AnnotationTable, SchemaPath, SchemaPathSegment};
 use serde_json::{Map, Value as JsonValue, json};
+
+// A display must not force a protected encoded payload to materialize
+// merely because the receiving port has a wider schema.
+pub(crate) fn display_port_data<'a>(
+    envelope: &'a Envelope,
+    annotations: &AnnotationTable,
+) -> Result<&'a Data, crate::runtime::Fault> {
+    if matches!(envelope.data(), Data::Encoded { .. })
+        && crate::data_policy::requires_redaction(annotations)
+    {
+        Ok(envelope.data())
+    } else {
+        envelope.port_data()
+    }
+}
+
+/// Renders an App output in the port's logical type, with its data policy.
+///
+/// # Errors
+/// The sealed data cannot be read at the output port.
+pub fn render_port_data(
+    envelope: &Envelope,
+    annotations: Option<&AnnotationTable>,
+) -> Result<String, crate::runtime::Fault> {
+    let empty = AnnotationTable::default();
+    let annotations = annotations.unwrap_or(&empty);
+    Ok(render_data(
+        display_port_data(envelope, annotations)?,
+        Some(annotations),
+    ))
+}
 
 /// Renders an App output with the Lab's policy-safe JSON projection, except
 /// bare text, UTC instants and durations. Unmaterialized raw payloads keep their existing

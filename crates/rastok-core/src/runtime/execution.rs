@@ -576,6 +576,8 @@ struct LifecycleWork {
 struct PreparedEdge {
     edge: Edge,
     target: Option<PreparedTarget>,
+    // Present only when this particular destination reads a different carrier.
+    reading: Option<Box<Envelope>>,
     /// A retained Graph boundary is a routing stage, not an executable Node.
     boundary: Option<Box<graph_loop::BoundaryRoute>>,
 }
@@ -2475,7 +2477,7 @@ impl<'plan> Execution<'plan> {
                 match drivers
                     .prepare_request(
                         self.executor_path(slot)?,
-                        queued.envelope.data(),
+                        queued.envelope.port_data().map_err(ExecutionFault::Fault)?,
                         &resolved_settings,
                     )
                     .map_err(crate::runtime::execution::driver_polling::PollFault::Driver)
@@ -2747,7 +2749,11 @@ impl<'plan> Execution<'plan> {
         let settings =
             self.resolve_invocation_settings(&instance, spec, &connector, &queued.envelope)?;
         let preparation = drivers
-            .prepare_session_open(&connector, queued.envelope.data(), &settings)
+            .prepare_session_open(
+                &connector,
+                queued.envelope.port_data().map_err(ExecutionFault::Fault)?,
+                &settings,
+            )
             .map_err(crate::runtime::execution::driver_polling::PollFault::Driver)
             .map_err(ExecutionFault::Dispatch)?;
         let prepared = match preparation {
@@ -4763,7 +4769,10 @@ impl<'plan> Execution<'plan> {
         let preparation = drivers
             .prepare_session_open(
                 self.executor_path(slot)?,
-                delivery.envelope.data(),
+                delivery
+                    .envelope
+                    .port_data()
+                    .map_err(ExecutionFault::Fault)?,
                 settings,
             )
             .map_err(crate::runtime::execution::driver_polling::PollFault::Driver)
@@ -4854,7 +4863,10 @@ impl<'plan> Execution<'plan> {
             .prepare_session_write(
                 self.executor_path(slot)?,
                 session_id,
-                delivery.envelope.data(),
+                delivery
+                    .envelope
+                    .port_data()
+                    .map_err(ExecutionFault::Fault)?,
                 settings,
             )
             .map_err(crate::runtime::execution::driver_polling::PollFault::Driver)
@@ -5038,7 +5050,10 @@ impl<'plan> Execution<'plan> {
         let prepared = match drivers
             .prepare_request(
                 self.executor_path(slot)?,
-                delivery.envelope.data(),
+                delivery
+                    .envelope
+                    .port_data()
+                    .map_err(ExecutionFault::Fault)?,
                 &resolved_settings,
             )
             .map_err(crate::runtime::execution::driver_polling::PollFault::Driver)
@@ -5239,6 +5254,25 @@ impl<'plan> Execution<'plan> {
         })
     }
 
+    fn port_reading(
+        &self,
+        from: &Endpoint,
+        to: &Endpoint,
+        envelope: &Envelope,
+    ) -> Option<Box<Envelope>> {
+        let ty = |ep: &Endpoint| {
+            self.plan.resolved_ports().endpoint_type(ep).or_else(|| {
+                self.plan
+                    .graph_ports(ep.node)?
+                    .iter()
+                    .find(|p| p.port == ep.port)?
+                    .ty
+                    .as_ref()
+            })
+        };
+        envelope.widened_for_port(ty(from)?, ty(to)?)
+    }
+
     /// Selects complete target references for every edge leaving one
     /// endpoint. The target chain is constructed outermost-to-innermost and
     /// remains a pure candidate until the producer record commits.
@@ -5263,7 +5297,7 @@ impl<'plan> Execution<'plan> {
         let selected_value = self
             .plan
             .has_case_routes(from)
-            .then(|| DataSlot::new(envelope.data()).materialize())
+            .then(|| DataSlot::at_port(envelope, None).materialize())
             .transpose()
             .map_err(ExecutionFault::Fault)?;
         if let Some(value) = &selected_value {
@@ -5284,6 +5318,11 @@ impl<'plan> Execution<'plan> {
         // must not pay for spare bundles for the lifetime of the transaction.
         let mut prepared = Vec::with_capacity(selected.clone().count());
         for edge in selected.cloned() {
+            let reading = edge
+                .to
+                .as_ref()
+                .and_then(|to| self.port_reading(from, to, envelope));
+            let envelope = reading.as_deref().unwrap_or(envelope);
             let target = match edge
                 .to
                 .as_ref()
@@ -5319,6 +5358,7 @@ impl<'plan> Execution<'plan> {
             prepared.push(PreparedEdge {
                 edge,
                 target,
+                reading,
                 boundary: None,
             });
         }
@@ -5468,7 +5508,7 @@ impl<'plan> Execution<'plan> {
                     .find(|port| port.direction() == node::PortDirection::Input)
                     .map(|port| port.ty())
             }),
-            ..DataSlot::new(envelope.data())
+            ..DataSlot::at_port(envelope, None)
         };
         let selected = resolve_payload(
             eval_lazy(expr, &bindings, &data, &self.plan.assets).map_err(ExecutionFault::Fault)?,
@@ -5534,7 +5574,7 @@ impl<'plan> Execution<'plan> {
         let target_owner = target.node;
         let data = DataSlot {
             ty: self.plan.resolved_ports().endpoint_type(target),
-            ..DataSlot::new(envelope.data())
+            ..DataSlot::at_port(envelope, None)
         };
         self.prepare_owner_target(
             journal,
@@ -6100,7 +6140,7 @@ impl<'plan> Execution<'plan> {
             .map(|port| port.ty());
         let data = DataSlot {
             ty,
-            ..DataSlot::new(envelope.data())
+            ..DataSlot::at_port(envelope, None)
         };
         settings.extend(self.evaluate_connector_setting_expressions(
             spec,
@@ -6273,6 +6313,7 @@ impl<'plan> Execution<'plan> {
     ) -> usize {
         let claimed = routes.len();
         for route in routes {
+            let envelope = route.reading.as_deref().unwrap_or(envelope);
             if self.deliver_graph_admission(&route, candidates, envelope, source_instance) {
                 continue;
             }

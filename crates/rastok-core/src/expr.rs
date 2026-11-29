@@ -1573,9 +1573,28 @@ fn resolve_narrowed_reads(expr: &mut Expr, signature: &Signature) {
                     check(left, signature, None),
                     check(right, right_signature, None),
                 )
-                && needs_operand_types(*op, &lhs, &rhs)
             {
-                *number_types = Some(Box::new((lhs, rhs)));
+                let a = without_optional_null(&lhs);
+                let b = without_optional_null(&rhs);
+                let mut actual = (lhs.clone(), rhs.clone());
+                if let Some(common) = a.common_numeric_type(b) {
+                    for (operand, from, actual) in
+                        [(left, &lhs, &mut actual.0), (right, &rhs, &mut actual.1)]
+                    {
+                        let wanted = if without_optional_null(from) != from {
+                            nullable_result(common.clone()).unwrap_or_else(|_| from.clone())
+                        } else {
+                            common.clone()
+                        };
+                        if from.changes_carrier_to(&wanted) {
+                            widen_operand(operand, from, &wanted);
+                            *actual = wanted;
+                        }
+                    }
+                }
+                if needs_operand_types(*op, &actual.0, &actual.1) {
+                    *number_types = Some(Box::new(actual));
+                }
             }
         }
         Expr::Ternary {
@@ -1587,6 +1606,14 @@ fn resolve_narrowed_reads(expr: &mut Expr, signature: &Signature) {
             resolve_narrowed_reads(cond, signature);
             resolve_narrowed_reads(then, &narrowed);
             resolve_narrowed_reads(otherwise, signature);
+            if let (Ok(a), Ok(b)) = (
+                check(then, &narrowed, None),
+                check(otherwise, signature, None),
+            ) {
+                let common = join_types(&a, &b);
+                widen_operand(then, &a, &common);
+                widen_operand(otherwise, &b, &common);
+            }
         }
         Expr::Index { base, index } => {
             resolve_projection_base(base, signature);
@@ -1623,12 +1650,35 @@ fn resolve_narrowed_reads(expr: &mut Expr, signature: &Signature) {
                 }
             }
         }
-        Expr::Call { args, .. } | Expr::List(args) => {
+        Expr::Call {
+            function: Function::OrValue,
+            args,
+        } => {
+            if let [base, default] = args.as_mut_slice() {
+                resolve_narrowed_reads(base, signature);
+                resolve_narrowed_reads(default, signature);
+                if let (Ok(a), Ok(b)) = (
+                    check(base, signature, None),
+                    check(default, signature, None),
+                ) && let Some(present) = present_type(&a)
+                    && let Some(common) = present.common_numeric_type(&b)
+                    && let Ok(optional) = nullable_result(common.clone())
+                {
+                    widen_operand(base, &a, &optional);
+                    widen_operand(default, &b, &common);
+                }
+            }
+        }
+        Expr::List(items) => resolve_numeric_elements(items.iter_mut(), signature),
+        Expr::MapLit(fields) => {
+            resolve_numeric_elements(fields.iter_mut().map(|(_, v)| v), signature)
+        }
+        Expr::Call { args, .. } => {
             for arg in args {
                 resolve_narrowed_reads(arg, signature);
             }
         }
-        Expr::MapLit(fields) | Expr::Struct(fields) | Expr::Tagged { fields, .. } => {
+        Expr::Struct(fields) | Expr::Tagged { fields, .. } => {
             for (_, value) in fields {
                 resolve_narrowed_reads(value, signature);
             }
@@ -2052,10 +2102,42 @@ fn checked_numeric_literal(
     range: Range<usize>,
 ) -> Result<Value, Diagnostic> {
     use crate::datatype::numeric;
-    if let Some(input) = numeric::exact_text(text)
-        && let Some(output) = numeric::convert(input, &DataType::Number, ty)
+    // A float literal is not a decimal128 declaration. Insignificant
+    // fractional zeros do not consume that domain's coefficient budget.
+    let digits = if matches!(ty, DataType::Float(_)) && text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        text
+    };
+    let exact = numeric::exact_text(digits);
+    if let Some(input) = &exact
+        && let Some(output) = numeric::convert(input.clone(), &DataType::Number, ty)
     {
         return Ok(output);
+    }
+    // The exact expansion of a binary64 can have up to 1074 fractional
+    // places, even when its shortest rendering is a single digit. Only the
+    // source checker needs this comparison; packets carry the resolved bits.
+    if let DataType::Float(width) = ty
+        && let Some(out) = numeric::float_candidate(digits, *width)
+        && out.is_finite()
+        && digits.bytes().filter(u8::is_ascii_digit).count()
+            > crate::datatype::DECIMAL_MAX_DIGITS as usize
+    {
+        let expansion = format!("{out:.1074}");
+        if digits == expansion.trim_end_matches('0').trim_end_matches('.') {
+            return Ok(Value::Double(out));
+        }
+    }
+    // An authored literal can also denote the double which is itself
+    // exactly that narrower float. Do not use an arbitrary rounded double
+    // as the bridge: the digits must first survive the conversion to double.
+    if matches!(ty, DataType::Float(w) if *w != crate::datatype::FloatType::Binary64)
+        && let Some(input) = exact
+        && let Some(wide) = numeric::convert(input, &DataType::Number, &DataType::DOUBLE)
+        && ty.accepts(&wide)
+    {
+        return Ok(wide);
     }
     let found = if text.contains(['.', 'e', 'E']) {
         "decimal literal"
@@ -2630,21 +2712,7 @@ impl<'a> ExprParser<'_, 'a> {
                 }
                 _ => ty.as_ref(),
             };
-            let value = match self.integer_operand(range.clone(), expected) {
-                Ok(value) => value,
-                Err(error) => {
-                    let original = self.integer_operand(range, None)?;
-                    let ty = self.peer_type(&original, sig);
-                    if !ty
-                        .as_ref()
-                        .zip(expected)
-                        .is_some_and(|(a, b)| numeric(a, b).is_some())
-                    {
-                        return Err(error);
-                    }
-                    original
-                }
-            };
+            let value = self.literal_with_peer(range, expected, sig)?;
             Ok::<_, Diagnostic>(if matches!(context, PeerContext::Conditional(_)) {
                 integer_arm(value, ty.as_ref(), sig)
             } else {
@@ -2705,24 +2773,27 @@ impl<'a> ExprParser<'_, 'a> {
     }
 
     fn addition(&mut self) -> Result<Expr, Diagnostic> {
-        let start = self.pos;
         let mut left = self.multiplication()?;
         loop {
             let op = match self.peek() {
                 Some(Tok::Plus) => BinaryOp::Add,
                 Some(Tok::Minus) => BinaryOp::Sub,
-                _ => return Ok(left),
+                _ => {
+                    return match left {
+                        PeerOperand::Parsed(expr) => Ok(expr),
+                        PeerOperand::Integer(range) => self.integer_operand(range, None),
+                    };
+                }
             };
-            let end = self.pos;
             self.pos += 1;
             let right = self.multiplication()?;
-            left = self.arithmetic_peers(op, left, start..end, right, end + 1..self.pos)?;
+            let (a, b) = self.peer_operands(left, right, PeerContext::Arithmetic)?;
+            left = PeerOperand::Parsed(binary(op, a, b));
         }
     }
 
-    fn multiplication(&mut self) -> Result<Expr, Diagnostic> {
-        let start = self.pos;
-        let mut left = self.unary()?;
+    fn multiplication(&mut self) -> Result<PeerOperand, Diagnostic> {
+        let mut left = self.arithmetic_operand()?;
         loop {
             let op = match self.peek() {
                 Some(Tok::Star) => BinaryOp::Mul,
@@ -2730,31 +2801,35 @@ impl<'a> ExprParser<'_, 'a> {
                 Some(Tok::Percent) => BinaryOp::Rem,
                 _ => return Ok(left),
             };
-            let end = self.pos;
             self.pos += 1;
-            let right = self.unary()?;
-            left = self.arithmetic_peers(op, left, start..end, right, end + 1..self.pos)?;
+            let right = self.arithmetic_operand()?;
+            let (a, b) = self.peer_operands(left, right, PeerContext::Arithmetic)?;
+            left = PeerOperand::Parsed(binary(op, a, b));
         }
     }
 
-    fn arithmetic_peers(
-        &self,
-        op: BinaryOp,
-        left: Expr,
-        lhs: Range<usize>,
-        right: Expr,
-        rhs: Range<usize>,
-    ) -> Result<Expr, Diagnostic> {
-        let operand = |expr, range| match self.literal_range(range) {
-            Some(r) => PeerOperand::Integer(r),
-            None => PeerOperand::Parsed(expr),
-        };
-        let (left, right) = self.peer_operands(
-            operand(left, lhs),
-            operand(right, rhs),
-            PeerContext::Arithmetic,
-        )?;
-        Ok(binary(op, left, right))
+    fn arithmetic_operand(&mut self) -> Result<PeerOperand, Diagnostic> {
+        if let Some(range) = self.take_integer_before(|t| {
+            ends_operand(t)
+                || comparison(t).is_some()
+                || matches!(
+                    t,
+                    Some(
+                        Tok::Plus
+                            | Tok::Minus
+                            | Tok::Star
+                            | Tok::Slash
+                            | Tok::Percent
+                            | Tok::AndAnd
+                            | Tok::OrOr
+                            | Tok::Question
+                    )
+                )
+        }) {
+            Ok(PeerOperand::Integer(range))
+        } else {
+            self.unary().map(PeerOperand::Parsed)
+        }
     }
 
     /// Preserve the source digits until the consuming context is known.
@@ -2883,7 +2958,7 @@ impl<'a> ExprParser<'_, 'a> {
             let ty = self
                 .peer_type(&receiver, self.signature)
                 .and_then(|ty| present_type(&ty));
-            let default = self.integer_operand(literal, ty.as_ref())?;
+            let default = self.literal_with_peer(literal, ty.as_ref(), self.signature)?;
             self.pos += 1; // the closing parenthesis matched above
             return Ok(Expr::Call {
                 function,
@@ -2935,6 +3010,32 @@ impl<'a> ExprParser<'_, 'a> {
         }
         self.pos = at;
         Some(start..end)
+    }
+
+    fn literal_with_peer(
+        &self,
+        range: Range<usize>,
+        expected: Option<&DataType>,
+        signature: &Signature,
+    ) -> Result<Expr, Diagnostic> {
+        match self.integer_operand(range.clone(), expected) {
+            Ok(value) => Ok(value),
+            Err(error) => {
+                let Ok(original) = self.integer_operand(range, None) else {
+                    return Err(error);
+                };
+                let ty = self.peer_type(&original, signature);
+                if ty
+                    .as_ref()
+                    .zip(expected)
+                    .is_some_and(|(literal, peer)| literal.common_numeric_type(peer).is_some())
+                {
+                    Ok(original)
+                } else {
+                    Err(error)
+                }
+            }
+        }
     }
 
     fn integer_operand(
@@ -3028,12 +3129,10 @@ impl<'a> ExprParser<'_, 'a> {
             }
         }
         if let NarrowTarget::Type(target) = &mut target
-            && (target.ty().is_numeric() || target.ty() == &DataType::Variant)
             && let Some(source) = self.peer_type(&expr, self.signature)
             && source != *target.ty()
-            && source.is_numeric()
-            && (target.ty().is_numeric()
-                || matches!(source, DataType::Float(width) if width != crate::datatype::FloatType::Binary64))
+            && (source.is_numeric() && target.ty().is_numeric()
+                || source.changes_carrier_to(target.ty()) && source.is_assignable_to(target.ty()))
         {
             **target = NarrowType::conversion(source, target.ty().clone());
         }
@@ -3635,8 +3734,18 @@ fn check_node(
                     "the binary operand types do not match their expressions",
                 )));
             }
-            binary_type(*op, &lhs, &rhs)
-                .ok_or_else(|| fail(format!("`{op}` does not accept {lhs} and {rhs}")))
+            binary_type(*op, &lhs, &rhs).ok_or_else(|| {
+                let message = format!("`{op}` does not accept {lhs} and {rhs}");
+                let a = without_optional_null(&lhs);
+                let b = without_optional_null(&rhs);
+                fail(if let Some(common) = a.common_numeric_type(b) {
+                    format!("{message}: `{op}` is not defined on {common}")
+                } else if a.is_numeric() && b.is_numeric() {
+                    format!("{message}: no common type; use `as?` and handle null")
+                } else {
+                    message
+                })
+            })
         }
         Expr::Ternary {
             cond,
@@ -3826,8 +3935,8 @@ fn check_node(
             if let NarrowTarget::Type(t) = target.as_ref()
                 && let Some(claimed) = t.source()
                 && (claimed != &source
-                    || !source.is_numeric()
-                    || !(t.ty().is_numeric() || t.ty() == &DataType::Variant))
+                    || !(source.is_assignable_to(t.ty())
+                        || source.is_numeric() && t.ty().is_numeric()))
             {
                 return Err(fail(String::from(
                     "the conversion source does not match its operand",
@@ -4048,6 +4157,8 @@ pub(crate) fn optional_call_type(
             present.ok_or_else(|| String::from("`.orValue()` needs a value that may be absent"))?;
         return if argument.is_assignable_to(&ty) {
             Ok(ty)
+        } else if let Some(common) = ty.common_numeric_type(argument) {
+            Ok(common)
         } else {
             Err(format!("the default must fit {ty}, not {argument}"))
         };
@@ -4558,11 +4669,48 @@ pub fn literal_type(value: &Value) -> DataType {
     }
 }
 
+fn widen_operand(root: &mut Expr, source: &DataType, target: &DataType) {
+    if source.changes_carrier_to(target) && source.is_assignable_to(target) {
+        let inner = core::mem::replace(root, Expr::Literal(Value::Null));
+        *root = Expr::As {
+            expr: Box::new(inner),
+            target: Box::new(NarrowTarget::Type(Box::new(NarrowType::conversion(
+                source.clone(),
+                target.clone(),
+            )))),
+        };
+    }
+}
+
+fn resolve_numeric_elements<'a>(
+    elements: impl Iterator<Item = &'a mut Expr>,
+    signature: &Signature,
+) {
+    let mut common = None;
+    let mut typed = Vec::new();
+    for element in elements {
+        resolve_narrowed_reads(element, signature);
+        if let Ok(ty) = check(element, signature, None) {
+            common = Some(
+                common
+                    .as_ref()
+                    .map_or_else(|| ty.clone(), |a| join_types(a, &ty)),
+            );
+            typed.push((element, ty));
+        }
+    }
+    if let Some(common) = common {
+        for (element, ty) in typed {
+            widen_operand(element, &ty, &common);
+        }
+    }
+}
+
 fn join_types(left: &DataType, right: &DataType) -> DataType {
     if left == right {
         left.clone()
     } else {
-        numeric(left, right).unwrap_or(DataType::Variant)
+        left.common_numeric_type(right).unwrap_or(DataType::Variant)
     }
 }
 
@@ -4616,42 +4764,20 @@ fn binary_type(op: BinaryOp, lhs: &DataType, rhs: &DataType) -> Option<DataType>
 }
 
 fn equality_compatible(lhs: &DataType, rhs: &DataType) -> bool {
-    use DataType::{Decimal, Float, Integer, Number};
     let lhs = without_optional_null(lhs);
     let rhs = without_optional_null(rhs);
-    match (lhs, rhs) {
-        (Integer(_) | Float(_), Integer(_) | Float(_)) => numeric(lhs, rhs).is_some(),
-        (Decimal(_), Decimal(_)) => true,
-        (
-            Integer(_) | Float(_) | Number | Decimal(_),
-            Integer(_) | Float(_) | Number | Decimal(_),
-        ) => equality::number_pair(lhs, rhs),
-        // Null and nonnumeric values retain ordinary structural equality.
-        _ => true,
-    }
+    // Null and nonnumeric values retain ordinary structural equality.
+    !lhs.is_numeric()
+        || !rhs.is_numeric()
+        || lhs.common_numeric_type(rhs).is_some()
+        // Equality needs the exact values, not a 39th coefficient digit
+        // to rescale domains at opposite ends of decimal128.
+        || matches!((lhs, rhs), (DataType::Decimal(_), DataType::Decimal(_)))
 }
 
 fn numeric(lhs: &DataType, rhs: &DataType) -> Option<DataType> {
-    let same_carrier_family = matches!(
-        (lhs, rhs),
-        (
-            DataType::Integer(IntegerType::Signed(_)),
-            DataType::Integer(IntegerType::Signed(_))
-        ) | (
-            DataType::Integer(IntegerType::Unsigned(_)),
-            DataType::Integer(IntegerType::Unsigned(_))
-        ) | (DataType::Float(_), DataType::Float(_))
-    );
-    if !same_carrier_family {
-        return None;
-    }
-    if lhs.is_assignable_to(rhs) {
-        Some(rhs.clone())
-    } else if rhs.is_assignable_to(lhs) {
-        Some(lhs.clone())
-    } else {
-        None
-    }
+    lhs.common_numeric_type(rhs)
+        .filter(|t| matches!(t, DataType::Integer(_) | DataType::Float(_)))
 }
 
 // ===== evaluation =====
@@ -4923,13 +5049,11 @@ fn eval_expr(expr: &Expr, bindings: &dyn Bindings) -> Result<EvalValue, Error> {
 
 fn narrow_value(value: Value, target: &NarrowTarget) -> Result<Value, NarrowingFailure> {
     match target {
-        NarrowTarget::Type(ty) if let Some(source) = ty.source() => {
-            crate::datatype::numeric::convert(value, source, ty.ty()).ok_or_else(|| {
-                NarrowingFailure::NoMatch {
-                    target: Box::new(ty.ty().clone()),
-                }
-            })
-        }
+        NarrowTarget::Type(ty) if let Some(source) = ty.source() => source
+            .convert_value(value, ty.ty())
+            .ok_or_else(|| NarrowingFailure::NoMatch {
+                target: Box::new(ty.ty().clone()),
+            }),
         NarrowTarget::Type(ty) => ty.ty().narrow(value, ty.discriminator()),
         NarrowTarget::Case { name, payload } => narrow_case(value, name, payload),
     }

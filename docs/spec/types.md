@@ -141,13 +141,39 @@ the present type of an optional integer: if `u: uint?` holds seven,
 complement in both cases. A computed signed integer cannot stand in for
 the literal: equality and ordering both refuse it against a `uint`.
 
-For numeric equality, signed widths compare with signed widths, unsigned
-with unsigned, and binary floating widths with one another. A binary
-float cannot be compared with an integer or an exact number. A `number`
-can be compared with a signed integer or an exact decimal, but not with
-a `uint`. Making either operand optional does not permit a mixed pair;
-comparison with `null` itself is unchanged. Equality does not introduce
-decimal arithmetic or ordering.
+### Numeric widening and the common type
+
+A computed integer fits a binary float if its entire range fits the
+significand: binary16 holds 8-bit integers, binary32 holds 16-bit
+integers, and binary64 holds 32-bit integers, signed or unsigned.
+For `decimal(p,s)`, an integer requires nonnegative scale and enough
+whole places (`p - s`): 3, 5 and 10 for 8-, 16- and 32-bit integers,
+respectively; 19 for a signed 64-bit integer and 20 for an unsigned one.
+A decimal fits another if both its scale and its whole places
+fit. Arrays, map values and struct fields apply the same rule to their
+contents. A float widened to double or erased into variant keeps what it
+displays at its source width. Across a wire the receiving port reads this
+value without changing the envelope or its identity. A literal also fits
+a narrower float if it first fits binary64 exactly or by its shortest
+rendering and that binary64 value is exact at the narrower width.
+
+| With | int | long | uint | float | double | number |
+|---|---|---|---|---|---|---|
+| int | int | long | none | none | double | number |
+| long | long | long | none | none | none | number |
+| uint | none | none | uint | none | none | number |
+| float | none | none | none | float | double | none |
+| double | double | none | none | double | double | none |
+| number | number | number | number | none | none | number |
+
+An integer and a declared decimal, or two declared decimals, meet at the
+smallest decimal that holds both, when such a decimal exists. A declared
+decimal meets `number` at `number`. The common type supplies arithmetic
+and comparison operands, conditional arms, collection values and an
+optional default. Having a common type does not define new arithmetic or
+ordering on `number` or `decimal`. Declared decimals compare by value:
+`19.90` at scale two equals `19.900` at scale three. Comparison changes
+neither stored scale. Equality with null is unchanged.
 
 The materialized carriers are consequently smaller than the type algebra:
 
@@ -308,11 +334,13 @@ as its value. Although disjointness lets Rastok verify the selection, keeping
 the discriminant preserves an Avro/Arrow choice at opaque and replay
 boundaries. A mismatching discriminant is malformed data, never recomputed
 as first-match-wins. The index is relative to that **exact resolved union**.
-Consequently, ordinary assignability between two structural-union types
-requires identical resolved unions; adding or removing a branch requires an
-explicit `as TargetUnion`, which unwraps the selected value and performs one
-exactly-one branch selection against the target's canonical order. This is a
-typed conversion, not a boundary repair of malformed data.
+A union widens to another if every source branch has a unique destination.
+For each branch, first prefer the identical type, then an existing
+representation-compatible assignment, then a unique new widening. An
+ambiguous widening is refused. The selected index is relative to the
+destination union; copying an index between different unions would not
+preserve its meaning. This is a typed conversion, not a repair of malformed
+data at a boundary.
 
 Every type is checked against its budgets before admission into a resolved
 or validated form: nesting ≤ 128, expanded nodes ≤ 4096,

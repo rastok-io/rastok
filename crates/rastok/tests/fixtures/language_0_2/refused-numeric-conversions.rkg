@@ -1,0 +1,17 @@
+type T = struct { i: int, l: long, u: uint, d: double, n: number }
+graph app : App { input in: T; output out: string
+  operator o { input in: T; output out: string; on in {
+    val a = data.i + data.u
+    val b: double = data.l
+    val c = data.l + data.d
+    val e: float = data.i
+    val g: int = data.d
+    val h = data.n + data.i
+    val k: int = 1.5
+    val m: uint = -1
+    val p: float = 16777217
+    val q: float = 0.123456789
+    out = "never"
+  } }
+  in -> o -> out
+}

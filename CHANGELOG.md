@@ -31,22 +31,32 @@ default to several Operators. Reading a field of that struct directly or
 in an expression no longer produces an internal plan error.
 Unproven plain reads and casts now refuse at check.
 An invocation setting may use `data as T` when every producer supplies `T`.
-Numeric `as?` conversions preserve the displayed value or return null.
-`0.1 as float` succeeds, and `7.5 as? int` returns null without truncating.
+Numeric `as?` conversions preserve the value or return null. A conversion
+to a floating type accepts an exact binary fit or the same displayed value.
+`4.099999904632568359375 as float` and `0.1 as float` both succeed;
+`7.5 as? int` returns null without truncating. A literal that fits
+`double` can also enter a narrower float when that double is exact there:
+`0.10000000149011612` fits `float`, while `0.1000000015` does not.
 Reading a timestamp, duration, decimal or media type from dynamic text
 returns an optional. A malformed constant is refused even in a reaction.
 
-Integer literals take the declared integer type when they fit. Writing
-`7` for a `uint` produces the same plan as `7u`; an out-of-range literal
-reports both bounds. Computed values still require an explicit conversion.
-The same rule applies to an optional default, either side of an integer
-comparison and either arm of a conditional. For a `uint` holding 7,
-`u == 7` now returns true. Equality and inequality between computed
-signed and unsigned integers are check errors rather than constant
-answers based on their carriers. This also holds when either operand is
-optional, for binary floats against integers, and for `number` against
-`uint`. With a `uint?` holding seven, `u == 7` is true; if it is null,
-the comparison is false. Arithmetic is unchanged.
+Numeric literals take their destination or the other operand's type when
+they fit. Writing `7` for a `uint` produces the same plan as `7u`. A
+computed value widens when the destination admits its entire type:
+`int` to `double` is safe, but `long` to `double` needs an explicit check.
+Operators, conditional arms, collection elements and optional defaults use
+a common type. An `int?` fits a `long?`, and an `int` and a `long` can
+share an `array<long>`. Arithmetic on `number` remains unsupported.
+With a `uint?` holding seven, `u == 7` is true; if it is null the
+comparison is false. A computed `int` and `uint` have no common type.
+Widening a `float` to `double` or putting it in a `variant` preserves its
+displayed value, not the digits introduced by its binary64 carrier.
+On a wire the destination reads its own port type; the sealed envelope,
+its identity and the value recorded in a trace stay as emitted.
+
+Fixed decimals now compare by value rather than by their scales:
+`19.90` and `19.900` compare equal. Programs that relied on different
+scales comparing unequal change result; display and stored values do not.
 
 Equality of `number` values compares their mathematical value, including
 in lists, structures, map values and Lab expectations. Seven as a signed

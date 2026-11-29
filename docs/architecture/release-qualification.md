@@ -311,6 +311,12 @@ limit on either fixed workload does not merge.
 | 4 second review, numeric equality and closed struct projections | 927,176 (+768) | 83,332 (0) | 996,672 (+760) | 68,044 (0) |
 | 4, exact-number equality and declared binding types | 927,784 (+608) | 83,332 (0) | 997,304 (+632) | 68,044 (0) |
 | 4, exact-number leaves in composite comparisons | 931,268 (+3,484) | 83,332 (0) | 1,000,764 (+3,460) | 68,044 (0) |
+| 4b, numeric conversions and typed wire reads | 971,992 (+40,724) | 85,020 (+1,688) | 1,041,528 (+40,764) | 69,700 (+1,656) |
+
+Gate 4b: both fixed images report `SPIKE_OK`, with 67 Echo records and
+17 Retry records. Compared with `04370fea`, package hashes are unchanged.
+Echo has 76,584 B of code and 46,052 B of heap left. Retry has 7,048 B of
+code and 61,372 B of heap left after recovery. The limits did not change.
 
 Gate 4: Echo retains 67 records and Retry retains 17 after recovery. Both
 report `SPIKE_OK`. With composite equality, Echo leaves 117,308 B of code

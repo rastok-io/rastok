@@ -34,7 +34,8 @@ impl Execution<'_> {
                     crate::plan::RouteSelection::Cases(_) => {
                         if value.is_none() {
                             value = Some(
-                                crate::runtime::data_value(envelope.data())
+                                DataSlot::at_port(envelope, None)
+                                    .materialize()
                                     .map_err(ExecutionFault::Fault)?,
                             );
                         }
@@ -69,7 +70,7 @@ impl Execution<'_> {
                     .graph_ports(slot)
                     .and_then(|ports| ports.iter().find(|port| port.port == source.port))
                     .and_then(|port| port.ty.as_ref()),
-                ..DataSlot::new(envelope.data())
+                ..DataSlot::at_port(envelope, None)
             };
             self.prepare_owner_target(
                 journal,

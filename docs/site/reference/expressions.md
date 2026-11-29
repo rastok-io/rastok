@@ -18,8 +18,8 @@ associate left to right; the conditional's false branch associates right.
 |---|---|---|
 | Access and narrowing | `data.name`, `(flag ? left : right).name`, `items[index]`, `value as T` | A named or computed receiver exposes the same declared fields; indexes require a checked collection |
 | Unary | `!value`, `-value` | Boolean negation; numeric or duration negation |
-| Multiplication | `*`, `/`, `%` | Checked numeric operations within one carrier family (below) |
-| Addition | `+`, `-` | Numeric operations within one carrier family, string concatenation, supported timestamp/duration arithmetic |
+| Multiplication | `*`, `/`, `%` | Numeric operations in the operands' common integer or floating type |
+| Addition | `+`, `-` | Numeric operations in the common type, string concatenation, supported timestamp/duration arithmetic |
 | Relation and type test | `==`, `!=`, `<`, `<=`, `>`, `>=`, `is T` | Equality, ordering and type/case test share this parser level |
 | Conjunction | `a && b` | Short-circuits when `a` is false |
 | Disjunction | `a \|\| b` | Short-circuits when `a` is true |
@@ -37,12 +37,12 @@ follow the same comparison rule, including in guards and conditionals.
 ### Numeric operands in this alpha
 
 The [numeric type table](types.md#numeric-types) lists source names,
-representations and the operations each family supports. A literal such as
-`2.5` is a `double`. Mixing carrier families in arithmetic or ordering is
-refused at `rastok check` with `E-EXPR`, as is arithmetic or ordering on
-`number` or `decimal(p,s)`. For money, compute in integer minor units (cents)
-and keep the exact decimal for carrying and projection. Exact decimal
-arithmetic is later work.
+representations and the operations each family supports. A literal first
+tries the other operand's type. Otherwise both values need a common type:
+`int + double` computes in `double`, but `long + double` is refused because
+not every `long` fits. Arithmetic and ordering on `number` and
+`decimal(p,s)` are not defined. For money, compute in integer minor units
+(cents) and keep the exact decimal for carrying and projection.
 
 Each operation on two `float` values rounds its result to binary32 before
 the next operation. A `double` uses binary64.
@@ -53,10 +53,10 @@ also applies across the arms of a conditional: for a `long` named `n`,
 `ready ? n : 1` and `ready ? 1 : n` both return a `long`. Comparing a
 calculated `int` or `long` with a calculated `uint` is a check error,
 including for `==` and `!=`. With `u: uint?`, `u == 7` still tests for
-seven; it is false when `u` is null. A binary float against an integer,
-or a `number` against a `uint`, is a check error even if one is optional.
-Different floating widths, different signed widths, and `number` against
-a signed integer still compare without a conversion.
+seven; it is false when `u` is null. An `int` compares with a `double`
+as a `double`, and every integer compares with a `number` as a `number`.
+A `long` or `number` and a `double` have no common type. Use a checked
+conversion (`as?`) and handle absence to compare a particular value.
 In a `number` position, `(7u as number) == decimal("7.00")` is true.
 Lists, records, map values and Lab expectations use the same rule.
 Comparing does not change what you see: `string(decimal("7.0"))`
@@ -90,8 +90,9 @@ Empty collections use the type expected at their position. Without one,
 binding or an inferred struct field. A destination requiring more precise
 elements refuses that binding with `E-PORT-TYPE`: declare
 `val members: array<string> = []` or `var counts: map<string, int> = {:}`.
-Nonempty collections infer their type from their elements; disagreeing
-element types infer `variant`. `{}` is a struct, never an empty map.
+Nonempty collections infer their type from their elements. Numeric elements
+meet at their common type; when the elements have no common type, they
+infer `variant`. `{}` is a struct, never an empty map.
 
 At a typed position, nonempty lists check their elements individually:
 `[null, data]` fits `array<string?>` when `data` is `string`. Without an
@@ -138,7 +139,7 @@ number or another narrower type. The receiver still has to be evaluable.
 | `value as? T` | Optional conversion | A mismatch returns null; an ambiguous or malformed discriminator is still a fault |
 | `rows[?i]`, `entries[?key]`, `entries.?name` | Optional lookup | Returns null for an absent receiver, an out-of-range index or a missing key |
 | `row.?name` | Optional struct field | The field must be declared; a null receiver gives null |
-| `result.orValue(default)` | Default for `T?` | The default must fit `T` and is evaluated only when the result is absent. For a `uint?`, `.orValue(3)` and `.orValue(3u)` are equivalent. |
+| `result.orValue(default)` | Default for `T?` | A numeric result and its default meet at their common type. The default runs only when the result is absent. For a `uint?`, `.orValue(3)` and `.orValue(3u)` are equivalent. |
 | `match value { Case => ... }` | Closed match | Tagged union, enum or bool; exhaustive, disjoint case sets. A single-case arm exposes the matched path's payload fields; the whole value keeps its case |
 | `match { predicate => ...; _ => ... }` | Ordered predicates | First true predicate wins; fallback is mandatory |
 | `on in where predicate { ... }` | Single-input filter | False consumes the input and emits nothing |
@@ -148,7 +149,9 @@ Between numeric types, `as?` returns null if the value would change. A
 binary float is worth the number shown by its shortest rendering:
 `0.1 as? number` gives the exact number 0.1, while `7.5 as? int` gives
 null. A float also accepts an exactly representable value even if it displays
-fewer digits: `4.099999904632568359375 as float` displays `4.1`. A declared
+fewer digits: `4.099999904632568359375 as float` displays `4.1`. A literal
+that fits `double` and whose resulting binary64 value is exact in `float`
+also fits: `0.10000000149011612 as float` displays `0.1`. A declared
 decimal can be the target directly: `n as? decimal(5,2)`.
 
 For a `map<string,variant>`, `m[?k]` returns the stored value or null.

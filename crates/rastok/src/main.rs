@@ -20,7 +20,7 @@ use rastok::connector::exchange::IngressSequence;
 use rastok::envelope::{Data, Namespace, Value};
 use rastok::journal::MemJournal;
 use rastok::plan::GraphVersion;
-use rastok::render::{Sources, render_all, render_data};
+use rastok::render::{Sources, render_all, render_port_data};
 use rastok::runtime::execution::Execution;
 use rastok::{connector, lab, node};
 use std::io::{BufRead, Write as _};
@@ -583,8 +583,8 @@ impl rastok::worker::Supervision for CliSupervision<'_> {
         if let Some(projector) = self.log_projector {
             let _ = projector.project_journal(journal);
         }
-        print_new_outputs(execution, &mut self.printed_outputs, self.single_output);
-        Ok(())
+        print_new_outputs(execution, &mut self.printed_outputs, self.single_output)
+            .map_err(|err| err.to_string())
     }
 
     fn wait(&mut self) {
@@ -841,8 +841,13 @@ fn replay(arguments: &[String]) -> ExitCode {
     let _ = ui;
     match recording.replay() {
         Ok((_, execution)) => {
-            print_new_outputs(&execution, &mut 0, has_single_output(recording.plan()));
-            ExitCode::SUCCESS
+            match print_new_outputs(&execution, &mut 0, has_single_output(recording.plan())) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("error: {error}");
+                    ExitCode::FAILURE
+                }
+            }
         }
         Err(error) => {
             eprintln!("error: {error}");
@@ -915,23 +920,25 @@ fn has_single_output(plan: &rastok::plan::ValidatedExecutionPlan) -> bool {
 }
 
 /// Prints new boundary envelopes, retaining port names only for a multi-output App.
-fn print_new_outputs(execution: &Execution<'_>, printed_outputs: &mut usize, single_output: bool) {
+fn print_new_outputs(
+    execution: &Execution<'_>,
+    printed_outputs: &mut usize,
+    single_output: bool,
+) -> Result<(), rastok::runtime::Fault> {
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
     for output in &execution.outputs()[*printed_outputs..] {
+        let value = render_port_data(
+            &output.envelope,
+            execution.boundary_annotations(&output.port),
+        )?;
         if !single_output {
             let _ = write!(out, "{}: ", output.port);
         }
-        let _ = writeln!(
-            out,
-            "{}",
-            render_data(
-                output.envelope.data(),
-                execution.boundary_annotations(&output.port),
-            )
-        );
+        let _ = writeln!(out, "{value}");
     }
     *printed_outputs = execution.outputs().len();
+    Ok(())
 }
 
 /// Runs every lab of the unit; one line per scenario, non-zero exit
