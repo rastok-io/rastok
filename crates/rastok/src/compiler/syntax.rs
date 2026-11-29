@@ -938,12 +938,24 @@ pub struct FieldDecl {
 pub enum ScalarType {
     /// `bool`
     Bool,
+    /// `sbyte`
+    Sbyte,
+    /// `byte`
+    Byte,
+    /// `short`
+    Short,
+    /// `ushort`
+    Ushort,
     /// `int`
     Int,
-    /// `long`
-    Long,
     /// `uint`
     Uint,
+    /// `long`
+    Long,
+    /// `ulong`
+    Ulong,
+    /// `half`
+    Half,
     /// `float`
     Float,
     /// `double`

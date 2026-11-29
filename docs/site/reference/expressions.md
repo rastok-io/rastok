@@ -51,8 +51,8 @@ If `u` is a `uint` holding 7, `u == 7` is true and `3 < u` is true:
 the literal takes the other operand's integer type if it fits. The rule
 also applies across the arms of a conditional: for a `long` named `n`,
 `ready ? n : 1` and `ready ? 1 : n` both return a `long`. Comparing a
-calculated `int` or `long` with a calculated `uint` is a check error,
-including for `==` and `!=`. With `u: uint?`, `u == 7` still tests for
+calculated `int` or `long` with a `uint` uses `long`. A signed integer and
+an `ulong` have no common integer type. With `u: uint?`, `u == 7` still tests for
 seven; it is false when `u` is null. An `int` compares with a `double`
 as a `double`, and every integer compares with a `decimal` as a `decimal`.
 A `long` or `decimal` and a `double` have no common type. Use a checked
@@ -63,7 +63,7 @@ Comparing does not change what you see: `string(decimal("7.0"))`
 returns `"7.0"` and `string(decimal("7.00"))` returns `"7.00"`.
 
 `value as T` with `T` a declared `decimal(p,s)` (for example
-`type Price = decimal(18,2)`) accepts `int`, `long`, `uint` and `decimal`.
+`type Price = decimal(18,2)`) accepts an exact integer or `decimal` that fits.
 `7 as Price` produces exactly `7.00`; exceeding the declared precision or
 discarding non-zero digits is a narrowing fault, never rounding. A
 `decimal("…")` literal is itself a `decimal`, so a Lab expectation against

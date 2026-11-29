@@ -87,9 +87,9 @@ meaning alongside the numerical types:
 
 ```rkg
 type ResponseUsage = struct {
-  input_tokens: uint @measure(id = input_tokens, unit = "token")
-  output_tokens: uint @measure(id = output_tokens, unit = "token")
-  total_tokens: uint @measure(id = total_tokens, unit = "token")
+  input_tokens: ulong @measure(id = input_tokens, unit = "token")
+  output_tokens: ulong @measure(id = output_tokens, unit = "token")
+  total_tokens: ulong @measure(id = total_tokens, unit = "token")
   input_tokens_details: JsonObject?
   output_tokens_details: JsonObject?
 }

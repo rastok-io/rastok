@@ -18,10 +18,7 @@ use std::path::{Path, PathBuf};
 use crate::compiler::syntax::{
     ConnectorDecl, GraphDecl, GraphItem, OperatorItem, SyntaxTree, TopDecl, Value as SynValue,
 };
-use crate::datatype::{
-    BinaryType, DataType, DateUnit, FloatType, IntegerType, IntegerWidth, TemporalType, TimeUnit,
-    TimeZone,
-};
+use crate::datatype::{BinaryType, DataType, DateUnit, TemporalType, TimeUnit, TimeZone};
 use crate::diagnostics::{Bag, SourceId};
 use crate::expr::{self, Signature};
 use crate::value::Value;
@@ -732,12 +729,7 @@ fn render_type(ty: &DataType, output: &mut String) -> Result<(), String> {
     match ty {
         DataType::Null => output.push_str("null"),
         DataType::Bool => output.push_str("bool"),
-        DataType::Integer(IntegerType::Signed(IntegerWidth::Bits32)) => output.push_str("int"),
-        DataType::Integer(IntegerType::Signed(IntegerWidth::Bits64)) => output.push_str("long"),
-        DataType::Integer(integer) => return Err(format!("{integer:?}")),
-        DataType::Float(FloatType::Binary32) => output.push_str("float"),
-        DataType::Float(FloatType::Binary64) => output.push_str("double"),
-        DataType::Float(float) => return Err(format!("{float:?}")),
+        DataType::Integer(_) | DataType::Float(_) => output.push_str(&ty.to_string()),
         DataType::Decimal(decimal) => {
             output.push_str(&format!(
                 "decimal({},{})",

@@ -75,9 +75,9 @@ The canonical scalar constructors and source aliases are exact:
 
 | Canonical constructor | Admitted parameters | Source spellings |
 |---|---|---|
-| `signed(bits)` | `bits ∈ {8,16,32,64}` | `int` = `signed(32)`, `long` = `signed(64)` |
-| `unsigned(bits)` | `bits ∈ {8,16,32,64}` | `uint` = `unsigned(64)` |
-| `float(bits)` | `bits ∈ {16,32,64}` | `float` = `float(32)`, `double` = `float(64)` |
+| `signed(bits)` | 8, 16, 32 or 64 bits | `sbyte`, `short`, `int`, `long` |
+| `unsigned(bits)` | 8, 16, 32 or 64 bits | `byte`, `ushort`, `uint`, `ulong` |
+| `float(bits)` | IEEE binary16, binary32 or binary64 | `half`, `float`, `double` |
 | `decimal(precision, scale)` | decimal128 only: `1 ≤ precision ≤ 38`, `-38 ≤ scale ≤ 38` | `decimal(p,s)` |
 | Free-scale decimal | 38 significant digits, scale from -6143 to 6144, never binary floating point | `decimal` |
 | `bytes(length?)` | absent = variable; fixed `1 ≤ length ≤ 2³¹-1` | `bytes`, `bytes(n)` |
@@ -90,10 +90,10 @@ The canonical scalar constructors and source aliases are exact:
 | `duration(unit)` | the four time units; default nanosecond | `duration`, `duration(unit)` |
 | `interval(unit)` | Arrow: `year_month | day_time | month_day_nano`; Avro: `month_day_millis_unsigned` | `interval(unit)` |
 
-The numeric source names are `int`, `long`, `uint`, `float`, `double`,
-`decimal` and `decimal(p,s)`. Widths remain parameters of the logical algebra
-and transported schemas; `int8` through `int64`, `uint8` through `uint64`
-and `float16` through `float64` are not additional built-in DSL names.
+Use the source names in the table. `int32`, `uint64` and `float16` are not
+alternative spellings. An unsigned literal takes the first of `uint` and
+`ulong` that holds it: `7u` is `uint`, `4294967296u` is `ulong`. A declared
+`uint` cannot hold that larger literal.
 
 Current source subset: temporal declarations accept the bare `date`,
 `time`, `timestamp`, `timestamp_ntz` and `duration` names with the defaults
@@ -138,8 +138,8 @@ An optional default and the opposite operand of an integer comparison or
 arm of a conditional also supply an expected integer type. Equality uses
 the present type of an optional integer: if `u: uint?` holds seven,
 `u == 7` is true; if it is null, the comparison is false. `!=` is the
-complement in both cases. A computed signed integer cannot stand in for
-the literal: equality and ordering both refuse it against a `uint`.
+complement in both cases. A computed integer uses its common type with the
+other operand. `int` and `uint` meet at `long`; `long` and `ulong` do not meet.
 
 ### Numeric widening and the common type
 
@@ -159,11 +159,11 @@ rendering and that binary64 value is exact at the narrower width.
 
 | With | int | long | uint | float | double | decimal |
 |---|---|---|---|---|---|---|
-| int | int | long | none | none | double | decimal |
-| long | long | long | none | none | none | decimal |
-| uint | none | none | uint | none | none | decimal |
+| int | int | long | long | none | double | decimal |
+| long | long | long | long | none | none | decimal |
+| uint | long | long | uint | none | double | decimal |
 | float | none | none | none | float | double | none |
-| double | double | none | none | double | double | none |
+| double | double | none | double | double | double | none |
 | decimal | decimal | decimal | decimal | none | none | decimal |
 
 An integer and a fixed decimal, or two fixed decimals, meet at the

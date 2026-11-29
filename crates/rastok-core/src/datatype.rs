@@ -1005,17 +1005,38 @@ impl Ord for DataType {
 }
 
 impl DataType {
-    /// Friendly source alias `int = int32` used by the current executable
-    /// subset.
+    /// Source `sbyte`: signed 8-bit integer.
+    pub const SBYTE: Self = Self::Integer(IntegerType::Signed(IntegerWidth::Bits8));
+    /// Source `byte`: unsigned 8-bit integer.
+    pub const BYTE: Self = Self::Integer(IntegerType::Unsigned(IntegerWidth::Bits8));
+    /// Source `short`: signed 16-bit integer.
+    pub const SHORT: Self = Self::Integer(IntegerType::Signed(IntegerWidth::Bits16));
+    /// Source `ushort`: unsigned 16-bit integer.
+    pub const USHORT: Self = Self::Integer(IntegerType::Unsigned(IntegerWidth::Bits16));
+    /// Source `int`: signed 32-bit integer.
     pub const INT: Self = Self::Integer(IntegerType::Signed(IntegerWidth::Bits32));
-    /// Friendly source alias `long = int64`.
+    /// Source `uint`: unsigned 32-bit integer.
+    pub const UINT: Self = Self::Integer(IntegerType::Unsigned(IntegerWidth::Bits32));
+    /// Source `long`: signed 64-bit integer.
     pub const LONG: Self = Self::Integer(IntegerType::Signed(IntegerWidth::Bits64));
-    /// Friendly source alias `uint = uint64`.
-    pub const UINT: Self = Self::Integer(IntegerType::Unsigned(IntegerWidth::Bits64));
-    /// Friendly source alias `float = float32`.
+    /// Source `ulong`: unsigned 64-bit integer.
+    pub const ULONG: Self = Self::Integer(IntegerType::Unsigned(IntegerWidth::Bits64));
+    /// Source `half`: IEEE binary16.
+    pub const HALF: Self = Self::Float(FloatType::Binary16);
+    /// Source `float`: IEEE binary32.
     pub const FLOAT: Self = Self::Float(FloatType::Binary32);
-    /// Friendly source alias `double = float64`.
+    /// Source `double`: IEEE binary64.
     pub const DOUBLE: Self = Self::Float(FloatType::Binary64);
+    /// Natural type of an unsigned integer literal without a destination.
+    #[must_use]
+    pub const fn unsigned_literal(value: u64) -> Self {
+        if value <= u32::MAX as u64 {
+            Self::UINT
+        } else {
+            Self::ULONG
+        }
+    }
+
     /// Variable opaque bytes.
     pub const BYTES: Self = Self::Bytes(BinaryType::Variable);
     /// Nanosecond duration, the friendly default.
@@ -1202,6 +1223,11 @@ impl DataType {
         }
         if other.is_assignable_to(self) {
             return Some(self.clone());
+        }
+        if matches!((self, other), (Self::Integer(_), Self::Integer(_))) {
+            return [Self::SHORT, Self::INT, Self::LONG]
+                .into_iter()
+                .find(|ty| self.is_assignable_to(ty) && other.is_assignable_to(ty));
         }
         if matches!(self, Self::Decimal(_)) || matches!(other, Self::Decimal(_)) {
             let (a, s) = self.decimal_shape()?;
@@ -2459,14 +2485,23 @@ impl fmt::Display for DataType {
         match self {
             Self::Null => f.write_str("null"),
             Self::Bool => f.write_str("bool"),
-            &Self::INT => f.write_str("int"),
-            &Self::LONG => f.write_str("long"),
-            &Self::UINT => f.write_str("uint"),
-            &Self::FLOAT => f.write_str("float"),
-            &Self::DOUBLE => f.write_str("double"),
-            Self::Integer(IntegerType::Signed(width)) => write!(f, "int{}", width.bits()),
-            Self::Integer(IntegerType::Unsigned(width)) => write!(f, "uint{}", width.bits()),
-            Self::Float(width) => write!(f, "float{}", width.bits()),
+            Self::Integer(IntegerType::Signed(width)) => f.write_str(match width {
+                IntegerWidth::Bits8 => "sbyte",
+                IntegerWidth::Bits16 => "short",
+                IntegerWidth::Bits32 => "int",
+                IntegerWidth::Bits64 => "long",
+            }),
+            Self::Integer(IntegerType::Unsigned(width)) => f.write_str(match width {
+                IntegerWidth::Bits8 => "byte",
+                IntegerWidth::Bits16 => "ushort",
+                IntegerWidth::Bits32 => "uint",
+                IntegerWidth::Bits64 => "ulong",
+            }),
+            Self::Float(width) => f.write_str(match width {
+                FloatType::Binary16 => "half",
+                FloatType::Binary32 => "float",
+                FloatType::Binary64 => "double",
+            }),
             Self::Decimal(decimal) => {
                 write!(f, "decimal({},{})", decimal.precision(), decimal.scale())
             }
@@ -3569,7 +3604,7 @@ mod tests {
     #[test]
     fn every_source_numeric_pair_has_the_same_common_type_in_either_order() {
         use DataType as T;
-        let types = [T::INT, T::LONG, T::UINT, T::FLOAT, T::DOUBLE, T::Number];
+        let types = [T::INT, T::LONG, T::ULONG, T::FLOAT, T::DOUBLE, T::Number];
         let pairs = [
             [Some(0), Some(1), None, None, Some(4), Some(5)],
             [Some(1), Some(1), None, None, None, Some(5)],

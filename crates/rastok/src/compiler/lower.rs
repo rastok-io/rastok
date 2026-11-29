@@ -1456,7 +1456,7 @@ impl Writer<'_> {
             self.tag(2);
             return;
         }
-        if ty == &DataType::UINT {
+        if ty == &DataType::ULONG {
             self.tag(3);
             return;
         }

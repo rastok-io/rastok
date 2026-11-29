@@ -442,7 +442,7 @@ mod tests {
             }
         );
         assert_eq!(
-            read(&DataType::UINT, "18446744073709551615").unwrap(),
+            read(&DataType::ULONG, "18446744073709551615").unwrap(),
             Value::Uint(u64::MAX)
         );
         assert!(read(&DataType::INT, "18446744073709551615").is_err());

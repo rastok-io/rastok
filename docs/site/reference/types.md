@@ -22,17 +22,16 @@ binds a `decimal`, while `val seven = 7u` binds a `uint`.
 
 | Source type | Representation and bounds | Computation in this alpha |
 |---|---|---|
-| `int`, `long` | Signed 32-bit and 64-bit integers, respectively; both use a signed 64-bit carrier | `+`, `-`, `*`, `/`, `%`, ordering and equality; division truncates toward zero; carrier overflow and division by zero fault, and a result must fit its destination type |
-| `uint` | Unsigned 64-bit integer | `+`, `-`, `*`, `/`, `%`, ordering and equality; underflow, overflow and division by zero fault |
-| `float`, `double` | Binary32 and binary64, respectively, carried as binary64; a `float` value must round-trip exactly | `+`, `-`, `*`, `/`, `%`, ordering and equality; floating results can include infinities and NaN, and ordering a NaN faults |
+| `sbyte`, `short`, `int`, `long` | Signed 8-, 16-, 32- and 64-bit integers | Arithmetic, ordering and equality. Division truncates toward zero; carrier overflow and division by zero fault. A result must fit its destination. |
+| `byte`, `ushort`, `uint`, `ulong` | Unsigned 8-, 16-, 32- and 64-bit integers | Arithmetic, ordering and equality. Carrier overflow, underflow and division by zero fault. |
+| `half`, `float`, `double` | Binary16, binary32 and binary64 | Arithmetic at the result width, ordering and equality. Results can include infinities and NaN; ordering a NaN faults. |
 | `decimal` | Exact integer or decimal, not binary floating point | Carrying, schema projection, equality and explicit narrowing; no arithmetic or ordering |
 | `decimal(p,s)` | Exact decimal128 coefficient and scale; precision `1..38`, scale `-38..38` | Carrying, schema projection and equality; exact conversion from integers or `decimal`; no arithmetic or ordering, and narrowing never rounds |
 
-The logical type system also represents signed and unsigned 8-, 16-, 32- and
-64-bit integers and binary16, binary32 and binary64 floats for schemas and
-transported plans. Those widths are not additional built-in source names:
-write `int`, not `int32`, and `float`, not `float32`. Without context, a
-floating literal uses `double`. Where a `float` is expected, `0.1` and
+An unsigned literal chooses the first width that holds it: `7u` is `uint`,
+`4294967296u` is `ulong`. There is no separate `ulong` suffix. Write `int`, not
+`int32`, and `half`, not `float16`. Without context, a floating literal uses
+`double`. Where a `float` is expected, `0.1` and
 `4.099999904632568359375` both fit: the first keeps its displayed value,
 the second is exactly representable. A literal may also fit `double` by
 either rule and then fit `float` exactly: `0.10000000149011612` fits
@@ -43,8 +42,9 @@ and displays `0.1`. Neither `0.1000000015` nor `0.123456789` fits.
 | `int` and `long` | `long` |
 | `int` and `double`, or `float` and `double` | `double` |
 | An integer and `decimal` | `decimal` |
-| An integer and `decimal(p,s)`, or two declared decimals | The smallest decimal that fits both, if one exists |
-| `long` and `double`, `int` and `uint`, or `float` and `decimal` | No common type; convert explicitly with `as?` |
+| An integer and `decimal(p,s)`, or two fixed decimals | The smallest fixed decimal that holds both, otherwise `decimal` |
+| `int` and `uint` | `long` |
+| `long` and `double`, `int` and `ulong`, or `float` and `decimal` | No common type; convert explicitly with `as?` |
 
 A `float` widened to `double` or carried as a `variant` keeps the value its
 shortest rendering denotes. Lists, map values and struct fields can widen

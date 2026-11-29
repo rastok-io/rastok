@@ -5022,9 +5022,15 @@ impl Checker<'_, '_> {
     fn resolve_plain_base_type(&mut self, ty: &BaseType, span: Span) -> Option<DataType> {
         let resolved = match ty {
             BaseType::Scalar(ScalarType::Bool) => DataType::Bool,
+            BaseType::Scalar(ScalarType::Sbyte) => DataType::SBYTE,
+            BaseType::Scalar(ScalarType::Byte) => DataType::BYTE,
+            BaseType::Scalar(ScalarType::Short) => DataType::SHORT,
+            BaseType::Scalar(ScalarType::Ushort) => DataType::USHORT,
             BaseType::Scalar(ScalarType::Int) => DataType::INT,
-            BaseType::Scalar(ScalarType::Long) => DataType::LONG,
             BaseType::Scalar(ScalarType::Uint) => DataType::UINT,
+            BaseType::Scalar(ScalarType::Long) => DataType::LONG,
+            BaseType::Scalar(ScalarType::Ulong) => DataType::ULONG,
+            BaseType::Scalar(ScalarType::Half) => DataType::HALF,
             BaseType::Scalar(ScalarType::Float) => DataType::FLOAT,
             BaseType::Scalar(ScalarType::Double) => DataType::DOUBLE,
             BaseType::Scalar(ScalarType::Number) => DataType::Number,
@@ -8948,7 +8954,7 @@ fn value_type(value: &crate::value::Value) -> Result<DataType, TypeError> {
                 DataType::LONG
             }
         }
-        crate::value::Value::Uint(_) => DataType::UINT,
+        crate::value::Value::Uint(value) => DataType::unsigned_literal(*value),
         crate::value::Value::Double(_) => DataType::DOUBLE,
         crate::value::Value::Text(_) => DataType::Text,
         crate::value::Value::Bytes(_) => DataType::BYTES,

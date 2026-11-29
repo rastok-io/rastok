@@ -267,8 +267,8 @@ schema is ordinary nested data, not an `@struct`:
 ```rkg
 type ModelResponse = struct {
   usage: struct {
-    input_tokens: uint @measure(id = input_tokens, unit = "token")
-    output_tokens: uint @measure(id = output_tokens, unit = "token")
+    input_tokens: ulong @measure(id = input_tokens, unit = "token")
+    output_tokens: ulong @measure(id = output_tokens, unit = "token")
   }
   amount: decimal(38,18) @measure(id = amount, unit = "USD")
 }

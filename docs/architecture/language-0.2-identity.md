@@ -286,3 +286,18 @@ declared destination preserved all 140 accepted hashes and 202 scenario
 verdicts across 303 sources. The existing integer-peer witness retains its
 `long` branch marker. All 121 causal traces compared against gate 4 still
 match byte for byte.
+
+## Gate 4c: numeric source widths
+
+| Tracked source using `uint` before the change | Migrated spelling | Semantic hash, before and after | Reason |
+|---|---|---|---|
+| `checked-numeric-casts.rkg` | `ulong` | Unchanged | Checks the largest unsigned integer. |
+| `contextual-numeric-literals.rkg` | `uint` | `0235ef86940bfaa63117c75d679e5020ed172823f4b1e057be09050acb2146d0` → `c7a349d5e4297041635181ec7209242c950fd693c87cd1a3418429b87387636d` | Exercises contextual literals; all values fit 32 bits. |
+| `exact-number-equality.rkg` | `uint` | `65bc7662487d84eb0957f475b49ab640606d1fa5a1b2ef3de618dafecaa5ff77` → `25f68a9baeb55457325a65ef1ea81345f1dd40b266331ac9227578e44678e717` | Compares small exact values with different carriers. |
+| `integer-destinations.rkg` | `ulong` | `22a15fa20702d2128c6110108cd1fafb51166c31fd22e511c5ce172d6002de13` → `36a8ca5841df7fcf01a72b6ec09b7cfdf9939640c4873bd9dae5a6396affc6c2` | The declared domain stays 64-bit. A folded small unsigned constant now needs a width witness on a read of the declared binding. |
+| `integer-peers.rkg` | `ulong` | Unchanged | Keeps the 64-bit peer and its explicitly suffixed plan witness. |
+| `optional-integer-peer.rkg` | `uint` | `bf754839f45da763ddfdde2207b9abd7d180934996ee0fe45fa2d9500e796d5c` → `6a31b6045fdb03b402b46a43461f351a8c85a3a698e76dad7e23673eaa5e308b` | Checks presence and absence with seven. |
+| `refused-numeric-conversions.rkg` | `ulong`, `uint` | Refused before and after | A computed unsigned 64-bit value cannot meet a signed integer; minus one cannot enter either unsigned width. |
+| `variant-numeric-equality.rkg` | `uint` | `13ea59523dfccd14b062492976c6a2b642def315e49d0d729e5bbc4a65162c4d` → `a209d84d22de58eea0c0f908cc4b26ccf29de78a2da54fa1b18650be82615dd8` | Compares small unsigned values erased into a variant. |
+| `ui-two-retries.rkg` | `ulong` | Unchanged | The Process overflow limit remains a 64-bit contract field. |
+| `agent-http.rkg` | `ulong` | Unchanged | Published token measurements retain their 64-bit domain. |

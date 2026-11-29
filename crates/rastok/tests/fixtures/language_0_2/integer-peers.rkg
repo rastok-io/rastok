@@ -1,5 +1,5 @@
-type U = struct { u: uint, us: array<uint>, l: long }
-type Out = struct { fallback: uint, greater: bool, equal: bool, branch: long }
+type U = struct { u: ulong, us: array<ulong>, l: long }
+type Out = struct { fallback: ulong, greater: bool, equal: bool, branch: long }
 graph app : App {
   input in: U
   output out: Out

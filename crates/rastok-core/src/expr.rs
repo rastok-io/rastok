@@ -807,9 +807,15 @@ fn builtin_type(name: &str) -> Option<DataType> {
     Some(match name {
         "null" => DataType::Null,
         "bool" => DataType::Bool,
+        "sbyte" => DataType::SBYTE,
+        "byte" => DataType::BYTE,
+        "short" => DataType::SHORT,
+        "ushort" => DataType::USHORT,
         "int" => DataType::INT,
-        "long" => DataType::LONG,
         "uint" => DataType::UINT,
+        "long" => DataType::LONG,
+        "ulong" => DataType::ULONG,
+        "half" => DataType::HALF,
         "float" => DataType::FLOAT,
         "double" => DataType::DOUBLE,
         "decimal" => DataType::Number,
@@ -1796,13 +1802,11 @@ fn resolve_narrowed_reads(expr: &mut Expr, signature: &Signature) {
                 resolve_narrowed_reads(arg, signature);
                 // The outer marker records the rendering width, not a
                 // narrowing assertion. Keep any authored cast inside it.
-                if check(arg, signature, None) == Ok(DataType::FLOAT) {
+                if let Ok(ty @ (DataType::HALF | DataType::FLOAT)) = check(arg, signature, None) {
                     let inner = core::mem::replace(arg, Expr::Literal(Value::Null));
                     *arg = Expr::As {
                         expr: Box::new(inner),
-                        target: Box::new(NarrowTarget::Type(Box::new(NarrowType::new(
-                            DataType::FLOAT,
-                        )))),
+                        target: Box::new(NarrowTarget::Type(Box::new(NarrowType::new(ty)))),
                     };
                 }
             }
@@ -2174,6 +2178,24 @@ fn contextual_integer_tokens(
                     range,
                 });
             };
+            // The natural carrier starts at 32 bits. Preserve a narrower
+            // declared width in the executable tree after checking its bounds.
+            if matches!(integer, IntegerType::Signed(w) | IntegerType::Unsigned(w) if w.bits() < 32)
+            {
+                let value = match integer {
+                    IntegerType::Signed(_) => Value::Int(n as i64),
+                    IntegerType::Unsigned(_) => Value::Uint(n as u64),
+                };
+                if negative {
+                    tokens[range.start].tok = Tok::FoldedSign;
+                    folded_sign = true;
+                }
+                tokens[range.end - 1].tok = Tok::ResolvedNumber(Box::new(Expr::As {
+                    expr: Box::new(Expr::Literal(value)),
+                    target: Box::new(NarrowTarget::Type(Box::new(NarrowType::new(ty.clone())))),
+                }));
+                continue;
+            }
             // Retain the original unary node for a signed literal that
             // already fit: its shape is part of the semantic identity.
             let replacement = match integer {
@@ -2958,7 +2980,15 @@ impl<'a> ExprParser<'_, 'a> {
                     matches!(self.tokens[r.end - 1].tok, Tok::Uint(_))
                         || self.text[self.tokens[r.end - 1].range.clone()].ends_with('u')
                 });
-                let carrier = if unsigned {
+                let carrier = if unsigned
+                    && [&a, &b].iter().any(|r| {
+                        self.text[self.tokens[r.end - 1].range.clone()]
+                            .trim_end_matches('u')
+                            .parse::<u64>()
+                            .is_ok_and(|n| n > u64::from(u32::MAX))
+                    }) {
+                    DataType::ULONG
+                } else if unsigned {
                     DataType::UINT
                 } else {
                     DataType::LONG
@@ -4632,11 +4662,13 @@ fn check_function(
                 return Err(fail(String::from("`string` takes one argument")));
             };
             let ty = if text.is_none() {
-                let operand = single_width_operand(arg);
-                let ty = check_node(operand.unwrap_or(arg), signature, child)?;
-                if operand.is_some() != (ty == DataType::FLOAT) {
+                let marker = float_width_operand(arg);
+                let ty = check_node(marker.map_or(arg, |(operand, _)| operand), signature, child)?;
+                if marker.map(|(_, width)| DataType::Float(width))
+                    != matches!(ty, DataType::HALF | DataType::FLOAT).then_some(ty.clone())
+                {
                     return Err(fail(String::from(
-                        "a single-width render requires an operand of type float",
+                        "a floating render must carry the width of its operand",
                     )));
                 }
                 ty
@@ -4651,8 +4683,7 @@ fn check_function(
                 | DataType::Integer(_)
                 | DataType::Decimal(_)
                 | DataType::Number
-                | DataType::FLOAT
-                | DataType::DOUBLE
+                | DataType::Float(_)
                 | DataType::Enum(_)
                 | DataType::Temporal(
                     TemporalType::Duration(_)
@@ -4689,17 +4720,14 @@ fn check_function(
     }
 }
 
-fn render_scalar(value: &EvalValue, single: bool) -> Result<EvalValue, Error> {
+fn render_scalar(value: &EvalValue, width: crate::datatype::FloatType) -> Result<EvalValue, Error> {
     use crate::datatype::numeric;
     let text = match value {
         EvalValue::Text(s) | EvalValue::Enum(s) => s.clone(),
         EvalValue::Bool(b) => b.to_string(),
         EvalValue::Int(n) => n.to_string(),
         EvalValue::Uint(n) => n.to_string(),
-        EvalValue::Double(n) if single => {
-            numeric::display_float(*n, crate::datatype::FloatType::Binary32)
-        }
-        EvalValue::Double(n) => numeric::display_float(*n, crate::datatype::FloatType::Binary64),
+        EvalValue::Double(n) => numeric::display_float(*n, width),
         EvalValue::Decimal { unscaled, scale } if *scale < 0 => {
             format!("{unscaled}e{}", scale.unsigned_abs())
         }
@@ -4725,13 +4753,15 @@ fn render_scalar(value: &EvalValue, single: bool) -> Result<EvalValue, Error> {
     Ok(EvalValue::Text(text))
 }
 
-fn single_width_operand(arg: &Expr) -> Option<&Expr> {
-    match arg {
-        Expr::As { expr, target } if matches!(target.as_ref(), NarrowTarget::Type(ty) if ty.ty() == &DataType::FLOAT) => {
-            Some(expr)
-        }
-        _ => None,
+fn float_width_operand(arg: &Expr) -> Option<(&Expr, crate::datatype::FloatType)> {
+    if let Expr::As { expr, target } = arg
+        && let NarrowTarget::Type(ty) = target.as_ref()
+        && let DataType::Float(width) = ty.ty()
+        && width.bits() < 64
+    {
+        return Some((expr, *width));
     }
+    None
 }
 
 /// Re-derives the result type of an already parsed expression against an
@@ -4860,7 +4890,7 @@ pub fn literal_type(value: &Value) -> DataType {
                 DataType::LONG
             }
         }
-        Value::Uint(_) => DataType::UINT,
+        Value::Uint(value) => DataType::unsigned_literal(*value),
         Value::Double(_) => DataType::DOUBLE,
         Value::Text(_) => DataType::Text,
         Value::Bytes(_) => DataType::BYTES,
@@ -4935,7 +4965,7 @@ fn needs_operand_types(op: BinaryOp, lhs: &DataType, rhs: &DataType) -> bool {
         BinaryOp::Eq | BinaryOp::Ne => equality::needs_types(lhs, rhs),
         BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => {
             matches!((lhs, rhs), (DataType::Float(_), DataType::Float(_)))
-                && numeric(lhs, rhs) == Some(DataType::FLOAT)
+                && matches!(numeric(lhs, rhs), Some(DataType::HALF | DataType::FLOAT))
         }
         _ => false,
     }
@@ -5393,6 +5423,17 @@ fn eval_binary(
                     "binary32 arithmetic requires two floats",
                 )));
             };
+            if numeric(lt, rt) == Some(DataType::HALF) {
+                let result = match op {
+                    Add => a + b,
+                    Sub => a - b,
+                    Mul => a * b,
+                    Div => a / b,
+                    Rem => a % b,
+                    _ => return Err(fault(String::from("invalid binary16 operation"))),
+                };
+                return Ok(EvalValue::Double(crate::datatype::numeric::half(result)));
+            }
             let (a, b) = (a as f32, b as f32);
             let result = match op {
                 Add => a + b,
@@ -5457,7 +5498,7 @@ fn eval_call<'a>(
     let mut values = Vec::with_capacity(args.len());
     for arg in args {
         let arg = if *function == Function::String {
-            single_width_operand(arg).unwrap_or(arg)
+            float_width_operand(arg).map_or(arg, |(operand, _)| operand)
         } else {
             arg
         };
@@ -5512,9 +5553,11 @@ fn apply_function(
             .get(key)
             .cloned()
             .ok_or_else(|| fault(format!("no member `{key}`"))),
-        (Function::String, [value]) => {
-            render_scalar(value, single_width_operand(&args[0]).is_some())
-        }
+        (Function::String, [value]) => render_scalar(
+            value,
+            float_width_operand(&args[0])
+                .map_or(crate::datatype::FloatType::Binary64, |(_, width)| width),
+        ),
         (Function::Has, [EvalValue::Map(map), EvalValue::Text(key)]) => {
             Ok(EvalValue::Bool(map.contains_key(key)))
         }
@@ -6102,7 +6145,7 @@ mod tests {
                 "-9223372036854775808",
             ),
             (
-                DataType::UINT,
+                DataType::ULONG,
                 EvalValue::Uint(u64::MAX),
                 "18446744073709551615",
             ),

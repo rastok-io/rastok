@@ -380,7 +380,7 @@ fn standard_exit_types_are_available_without_declarations_or_imports() {
 
 #[test]
 fn standard_exit_aliases_preserve_schema_policy_and_package_identity() {
-    let file_union = "union { Completed {}, NotFound {}, NotAFile {}, PermissionDenied {}, InvalidPath {}, ReadLimitExceeded { limit: uint }, AtomicReplaceUnavailable {}, IoFailed {}, TimeoutExpired {}, OutcomeUnknown {} }";
+    let file_union = "union { Completed {}, NotFound {}, NotAFile {}, PermissionDenied {}, InvalidPath {}, ReadLimitExceeded { limit: ulong }, AtomicReplaceUnavailable {}, IoFailed {}, TimeoutExpired {}, OutcomeUnknown {} }";
     let source = r#"
 type Exit = FileExit
 type Result = struct {

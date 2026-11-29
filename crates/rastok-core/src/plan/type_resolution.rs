@@ -1480,7 +1480,7 @@ fn intrinsic_value_type(value: &crate::value::Value) -> Option<DataType> {
                 DataType::LONG
             }
         }
-        crate::value::Value::Uint(_) => DataType::UINT,
+        crate::value::Value::Uint(value) => DataType::unsigned_literal(*value),
         crate::value::Value::Double(_) => DataType::DOUBLE,
         crate::value::Value::Text(_) => DataType::Text,
         crate::value::Value::Bytes(_) => DataType::BYTES,

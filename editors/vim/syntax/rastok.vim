@@ -11,7 +11,7 @@ syntax keyword rastokConstant true false null
 syntax match rastokVariable /\<\%(data\|meta\|instance\|lifetime\|closing\|behavior\|idempotent\|json_profile\)\>/
 syntax match rastokExtension /\<\%(App\|Loop\|Retry\|Saga\)\>/
 syntax keyword rastokConnector Process File HttpClient HttpServer WebSocketClient WebSocketServer
-syntax match rastokType /\<\%(struct\|union\|enum\|map\|array\|table\|bool\|int\|long\|uint\|float\|double\|decimal\|string\|bytes\|variant\|date\|time\|uuid\|timestamp\|timestamp_ntz\|duration\|media_type\)\>/
+syntax match rastokType /\<\%(struct\|union\|enum\|map\|array\|table\|bool\|sbyte\|byte\|short\|ushort\|int\|uint\|long\|ulong\|half\|float\|double\|decimal\|string\|bytes\|variant\|date\|time\|uuid\|timestamp\|timestamp_ntz\|duration\|media_type\)\>/
 syntax match rastokFunction /\<\%(env\|secret\|asset\|duration\|timestamp\|decimal\|media_type\|size\|has\|now\)\>\ze\s*(/
 syntax match rastokType /\<decimal\>\ze\s*(\s*[0-9]\+\s*,/
 syntax match rastokNumber /\<[0-9]\+\%([u]\|\.[0-9]\+\)\?\>/

@@ -65,7 +65,7 @@ pub fn file_exit_type() -> Result<DataType, TypeError> {
     let invalid_path = TaggedCase::new("InvalidPath", empty()?)?;
     let read_limit_exceeded = TaggedCase::new(
         "ReadLimitExceeded",
-        StructType::new(alloc::vec![TypeField::new("limit", DataType::UINT)])?,
+        StructType::new(alloc::vec![TypeField::new("limit", DataType::ULONG)])?,
     )?;
     let atomic_replace_unavailable = TaggedCase::new("AtomicReplaceUnavailable", empty()?)?;
     let io_failed = TaggedCase::new("IoFailed", empty()?)?;

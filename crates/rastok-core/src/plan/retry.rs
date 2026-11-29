@@ -72,7 +72,7 @@ pub(super) fn validate(plan: &ExecutionPlan) -> Result<(), PlanValidationError> 
                     DataType::LONG
                 }
             }
-            Value::Uint(value) if value > 0 => DataType::UINT,
+            Value::Uint(value) if value > 0 => DataType::unsigned_literal(value),
             _ => return Err(error("Retry.attempts must be a positive total count")),
         };
         if !validation::plan_constant_holds(plan, &spec.attempts, &attempts_type)? {

@@ -1,0 +1,14 @@
+type T = struct { sb: sbyte, by: byte, sh: short, us: ushort, i: int, ui: uint, l: long, ul: ulong, h: half, f: float, d: double }
+type R = struct { sum: long, wide: double, top: ulong, hf: float }
+graph app : App { input in: T; output out: R
+  operator o { input in: T; output out: R; on in {
+    out = { sum = data.sb + data.by + data.sh + data.us + data.i + data.ui; wide = data.ui; top = data.ul; hf = data.h }
+  } }
+  in -> o -> out
+}
+lab L {
+  scenario every_width_at_its_extreme {
+    app.in = { sb = -128; by = 255; sh = -32768; us = 65535; i = -2147483648; ui = 4294967295; l = 1; ul = 18446744073709551615; h = 0.5; f = 0.1; d = 0.1 }
+    expect app.out == { sum = 2147516541; wide = 4294967295; top = 18446744073709551615; hf = 0.5 }
+  }
+}
