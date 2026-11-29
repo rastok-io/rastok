@@ -22,8 +22,10 @@ identity or value retained in the journal.
 Following Zig's peer typing, operands, conditional arms, collection values
 and optional defaults meet at a common numeric type. Without one, an
 operator refuses; an unannotated heterogeneous collection or conditional
-can still carry a variant. A literal takes the destination type, including
-through a conditional, or first tries its peer's type before using the
+can still carry a variant. A declared numeric result checks each conditional
+arm, list element, map value or optional choice against its destination,
+without requiring an intermediate peer conversion. A literal takes the
+declared type; in an inferred position it tries its peer before using the
 common type. Two declared decimals with different scales compare by value:
 `19.90` and `19.900` are equal; each still displays its declared scale.
 Without a destination or peer a literal keeps its ordinary type.

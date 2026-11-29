@@ -22,6 +22,7 @@ use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use alloc::{format, vec};
+use core::borrow::Borrow;
 use core::fmt;
 use core::ops::Range;
 
@@ -871,6 +872,8 @@ pub enum DiagnosticKind {
     IntegerRange(IntegerType),
     /// A written numeric literal loses information in its destination.
     NumericLiteral(Box<DataType>),
+    /// A numeric member cannot be assigned to its declared destination.
+    NumericMember(Box<(DataType, DataType)>),
     /// A plain cast of `data` would require a proof from the incoming routes.
     InputCast(Box<DataType>),
     /// A read of the owner-local key before its type is available.
@@ -1270,7 +1273,8 @@ fn compile_contextual(
     resolve_enum_symbols(&mut root, signature, expected, text)
         .map_err(|diagnostic| vec![diagnostic])?;
     if let Some(expected) = expected {
-        resolve_collection_literals(&mut root, expected, signature);
+        resolve_declared_members(&mut root, expected, signature, text)
+            .map_err(|diagnostic| vec![diagnostic])?;
     }
     let ty = check(&root, signature, Some(text)).map_err(|diagnostic| vec![diagnostic])?;
     resolve_narrowed_reads(&mut root, signature);
@@ -1317,10 +1321,14 @@ fn compile_contextual(
     Ok(Tree { root, ty })
 }
 
-/// A literal checks its elements against the expected collection type.
-/// Only constructors gain contextual conversions, never an untyped collection
-/// read from a binding. Existing conversion nodes retain the resolved choice.
-fn resolve_collection_literals(root: &mut Expr, expected: &DataType, signature: &Signature) {
+/// Propagate a declaration through constructors and alternatives, never through
+/// a read of an already-constructed collection.
+fn resolve_declared_members(
+    root: &mut Expr,
+    expected: &DataType,
+    signature: &Signature,
+    text: &str,
+) -> Result<(), Diagnostic> {
     if let DataType::StructuralUnion(union) = expected {
         let mut matching = union
             .branches()
@@ -1335,13 +1343,12 @@ fn resolve_collection_literals(root: &mut Expr, expected: &DataType, signature: 
         if let Some(branch) = matching.next()
             && matching.next().is_none()
         {
-            resolve_collection_literals(root, branch, signature);
-            return;
+            return resolve_declared_members(root, branch, signature, text);
         }
     }
-    let resolve_element = |item: &mut Expr, expected: &DataType| {
-        resolve_collection_literals(item, expected, signature);
-        let ty = check(item, signature, None).ok()?;
+    let resolve_element = |item: &mut Expr, expected: &DataType| -> Result<DataType, Diagnostic> {
+        resolve_declared_members(item, expected, signature, text)?;
+        let ty = check(item, signature, Some(text))?;
         if ty != *expected
             && matches!(expected, DataType::StructuralUnion(_))
             && !matches!(ty, DataType::StructuralUnion(_))
@@ -1353,9 +1360,9 @@ fn resolve_collection_literals(root: &mut Expr, expected: &DataType, signature: 
                     expected.clone(),
                 )))),
             };
-            Some(expected.clone())
+            Ok(expected.clone())
         } else {
-            Some(ty)
+            Ok(ty)
         }
     };
     let needs_type = match (&mut *root, expected) {
@@ -1363,35 +1370,25 @@ fn resolve_collection_literals(root: &mut Expr, expected: &DataType, signature: 
             let mut fits = array
                 .length()
                 .is_none_or(|n| n.get() as usize == items.len());
-            let mut inferred = None;
-            for item in items.iter_mut() {
-                if let Some(ty) = resolve_element(item, array.element()) {
-                    fits &= ty.is_assignable_to(array.element());
-                    inferred = Some(
-                        inferred.map_or_else(|| ty.clone(), |current| join_types(&current, &ty)),
-                    );
-                } else {
-                    fits = false;
-                }
+            let mut members = Vec::with_capacity(items.len());
+            for item in items {
+                let ty = resolve_element(item, array.element())?;
+                fits &= ty.is_assignable_to(array.element());
+                members.push((item, ty));
             }
-            fits && !DataType::array(inferred.unwrap_or(DataType::Variant))
-                .is_assignable_to(expected)
+            let inferred = declared_numeric_members(members, array.element(), text)?;
+            fits && !DataType::array(inferred).is_assignable_to(expected)
         }
         (Expr::MapLit(entries), DataType::Map(map)) => {
             let mut fits = entries.is_empty() || map.key() == &DataType::Text;
-            let mut inferred = None;
-            for (_, value) in entries.iter_mut() {
-                if let Some(ty) = resolve_element(value, map.value()) {
-                    fits &= ty.is_assignable_to(map.value());
-                    inferred = Some(
-                        inferred.map_or_else(|| ty.clone(), |current| join_types(&current, &ty)),
-                    );
-                } else {
-                    fits = false;
-                }
+            let mut members = Vec::with_capacity(entries.len());
+            for (_, value) in entries {
+                let ty = resolve_element(value, map.value())?;
+                fits &= ty.is_assignable_to(map.value());
+                members.push((value, ty));
             }
-            fits && !DataType::text_map(inferred.unwrap_or(DataType::Variant))
-                .is_assignable_to(expected)
+            let inferred = declared_numeric_members(members, map.value(), text)?;
+            fits && !DataType::text_map(inferred).is_assignable_to(expected)
         }
         (
             Expr::Ternary {
@@ -1401,8 +1398,64 @@ fn resolve_collection_literals(root: &mut Expr, expected: &DataType, signature: 
             },
             _,
         ) => {
-            resolve_collection_literals(then, expected, &signature.narrowed_by(cond));
-            resolve_collection_literals(otherwise, expected, signature);
+            let narrowed = signature.narrowed_by(cond);
+            resolve_declared_members(then, expected, &narrowed, text)?;
+            resolve_declared_members(otherwise, expected, signature, text)?;
+            let numeric = without_optional_null(expected);
+            if numeric.is_numeric() {
+                let a = check(then, &narrowed, Some(text))?;
+                let b = check(otherwise, signature, Some(text))?;
+                declared_numeric_members(
+                    [(then.as_mut(), a), (otherwise.as_mut(), b)],
+                    numeric,
+                    text,
+                )?;
+            }
+            false
+        }
+        (
+            Expr::Call {
+                function: Function::OrValue,
+                args,
+            },
+            _,
+        ) if without_optional_null(expected).is_numeric() => {
+            let expected = without_optional_null(expected);
+            if let [base, default] = args.as_mut_slice() {
+                let source = check(base, signature, Some(text))?;
+                if let Some(present) = present_type(&source)
+                    && present.is_numeric()
+                {
+                    resolve_declared_members(default, expected, signature, text)?;
+                    let fallback = check(default, signature, Some(text))?;
+                    if fallback.is_numeric() {
+                        if !present.is_assignable_to(expected) {
+                            return Err(member_refusal(base, 0, &present, expected, text));
+                        }
+                        if !fallback.is_assignable_to(expected) {
+                            let mut err = member_refusal(default, 1, &fallback, expected, text);
+                            if &present == expected {
+                                // This is a refusal of the fallback by the receiver itself.
+                                err.kind = DiagnosticKind::General;
+                            }
+                            return Err(err);
+                        }
+                        let common = join_types(&present, &fallback);
+                        if needs_declared_join(&common, [&present, &fallback], expected) {
+                            let optional =
+                                nullable_result(expected.clone()).map_err(|message| {
+                                    Diagnostic {
+                                        kind: DiagnosticKind::General,
+                                        message,
+                                        range: 0..text.len(),
+                                    }
+                                })?;
+                            assign_member(base, &source, &optional);
+                            assign_member(default, &fallback, expected);
+                        }
+                    }
+                }
+            }
             false
         }
         _ => false,
@@ -1421,6 +1474,110 @@ fn resolve_collection_literals(root: &mut Expr, expected: &DataType, signature: 
                 expected.clone(),
             )))),
         };
+    }
+    Ok(())
+}
+
+fn member_refusal(
+    member: &Expr,
+    index: usize,
+    source: &DataType,
+    target: &DataType,
+    text: &str,
+) -> Diagnostic {
+    let name = match member {
+        Expr::Path(path) => format!(" `{}`", path.join(".")),
+        _ => format!(" {}", index + 1),
+    };
+    Diagnostic {
+        kind: DiagnosticKind::NumericMember(Box::new((source.clone(), target.clone()))),
+        message: format!(
+            "member{name} has type {source}; not every {source} fits the declared {target}; use `as?` and handle null"
+        ),
+        range: 0..text.len(),
+    }
+}
+
+// A numeric peer is useful only when going through it gives the same value
+// as assigning each member directly (including a decimal's scale).
+fn needs_declared_join<'a>(
+    common: &DataType,
+    types: impl IntoIterator<Item = &'a DataType>,
+    target: &DataType,
+) -> bool {
+    !common.is_assignable_to(target)
+        || (common != target && types.into_iter().any(|ty| ty.changes_carrier_to(common)))
+}
+
+fn assign_member(root: &mut Expr, source: &DataType, target: &DataType) {
+    if source != target {
+        let operand = core::mem::replace(root, Expr::Literal(Value::Null));
+        let ty = if source.changes_carrier_to(target) {
+            NarrowType::conversion(source.clone(), target.clone())
+        } else {
+            NarrowType::new(target.clone())
+        };
+        *root = Expr::As {
+            expr: Box::new(operand),
+            target: Box::new(NarrowTarget::Type(Box::new(ty))),
+        };
+    }
+}
+
+fn declared_numeric_members<'a>(
+    mut members: impl AsMut<[(&'a mut Expr, DataType)]>,
+    expected: &DataType,
+    text: &str,
+) -> Result<DataType, Diagnostic> {
+    let members = members.as_mut();
+    if expected.is_numeric() {
+        for (i, (item, ty)) in members.iter().enumerate() {
+            if ty.is_numeric() && !ty.is_assignable_to(expected) {
+                return Err(member_refusal(item, i, ty, expected, text));
+            }
+        }
+        if let Some(ty) = declared_numeric_join(members, expected) {
+            return Ok(ty);
+        }
+    }
+    Ok(members
+        .iter()
+        .map(|(_, ty)| ty.clone())
+        .reduce(|a, b| join_types(&a, &b))
+        .unwrap_or(DataType::Variant))
+}
+
+/// Record direct assignments when joining numeric peers would lose their
+/// declared destination or change a carrier on the way there. The source
+/// expression and host value constructors produce the same plan nodes.
+pub fn declared_numeric_join<T: Borrow<DataType>>(
+    members: &mut [(&mut Expr, T)],
+    expected: &DataType,
+) -> Option<DataType> {
+    if !expected.is_numeric() {
+        return None;
+    }
+    if !members
+        .iter()
+        .all(|(_, ty)| ty.borrow().is_numeric() && ty.borrow().is_assignable_to(expected))
+    {
+        return None;
+    }
+    let inferred = members
+        .iter()
+        .map(|(_, ty)| ty.borrow().clone())
+        .reduce(|a, b| join_types(&a, &b))?;
+    if needs_declared_join(
+        &inferred,
+        members.iter().map(|(_, ty)| ty.borrow()),
+        expected,
+    ) {
+        for (root, ty) in members {
+            assign_member(root, (*ty).borrow(), expected);
+        }
+        Some(expected.clone())
+    } else {
+        Some(inferred)
     }
 }
 
@@ -1734,6 +1891,7 @@ pub fn parse_boot_reference(
     let Some(Spanned {
         tok: Tok::Ident(function @ ("env" | "secret")),
         range,
+        ..
     }) = tokens.first()
     else {
         return Ok(None);
@@ -1906,6 +2064,8 @@ enum Tok<'a> {
 struct Spanned<'a> {
     tok: Tok<'a>,
     range: Range<usize>,
+    /// A whole literal already checked against its declared destination.
+    declared_numeric: bool,
 }
 
 /// Apply the destination only to a whole literal. A computed operand inside
@@ -1919,22 +2079,28 @@ fn contextual_integer_tokens(
 ) -> Result<(), Diagnostic> {
     let mut work = vec![(0..tokens.len(), expected)];
     let mut folded_sign = false;
+    let mut declared_atoms = Vec::new();
     while let Some((range, ty)) = work.pop() {
         let ty = without_optional_null(ty);
         let slice = &tokens[range.clone()];
         let (Some(first), Some(last)) = (slice.first(), slice.last()) else {
             continue;
         };
-        if first.tok == Tok::LParen && last.tok == Tok::RParen {
-            work.push((range.start + 1..range.end - 1, ty));
-            continue;
-        }
         if let Some((yes, no)) = conditional_arms(tokens, range.clone()) {
             work.push((yes, ty));
             work.push((no, ty));
             continue;
         }
+        if last.tok == Tok::RParen
+            && let Some(argument) = contextual_argument(slice)
+        {
+            work.push((range.start + argument..range.end - 1, ty));
+            continue;
+        }
         let literal = slice.len() == 1 || (slice.len() == 2 && first.tok == Tok::Minus);
+        if literal && ty.is_numeric() {
+            declared_atoms.push(range.end - 1);
+        }
         if ty.is_numeric()
             && literal
             && matches!(
@@ -2061,6 +2227,9 @@ fn contextual_integer_tokens(
             }
         }
     }
+    for at in declared_atoms {
+        tokens[at].declared_numeric = true;
+    }
     if folded_sign {
         tokens.retain(|token| token.tok != Tok::FoldedSign);
     }
@@ -2094,6 +2263,40 @@ fn conditional_arms(
         }
     }
     None
+}
+
+// Propagate through whole-expression parentheses or the final .orValue()
+// of a receiver. An outer operator or function still owns its operands.
+fn contextual_argument(tokens: &[Spanned<'_>]) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut argument = None;
+    for (i, token) in tokens.iter().enumerate() {
+        match token.tok {
+            Tok::LParen | Tok::LBrack | Tok::LBrace | Tok::OptionalIndex => {
+                if depth == 0 {
+                    argument = (token.tok == Tok::LParen
+                        && (i == 0
+                            || i >= 2
+                                && tokens[i - 2].tok == Tok::Dot
+                                && tokens[i - 1].tok == Tok::Ident("orValue")))
+                    .then_some(i + 1);
+                }
+                depth += 1;
+            }
+            Tok::RParen | Tok::RBrace | Tok::RBrack => depth = depth.checked_sub(1)?,
+            Tok::Ident("is")
+                if depth == 0
+                    && i > 0
+                    && !matches!(tokens[i - 1].tok, Tok::Dot | Tok::OptionalDot) =>
+            {
+                return None;
+            }
+            Tok::Ident(_) | Tok::Dot | Tok::OptionalDot | Tok::TryAs => {}
+            _ if depth == 0 => return None,
+            _ => {}
+        }
+    }
+    argument.filter(|_| depth == 0)
 }
 
 fn checked_numeric_literal(
@@ -2416,6 +2619,7 @@ fn lex(text: &str) -> Result<Vec<Spanned<'_>>, Vec<Diagnostic>> {
         tokens.push(Spanned {
             tok,
             range: start..pos,
+            declared_numeric: false,
         });
     }
     Ok(tokens)
@@ -2712,9 +2916,15 @@ impl<'a> ExprParser<'_, 'a> {
                 }
                 _ => ty.as_ref(),
             };
+            let declared = self.tokens[range.end - 1].declared_numeric;
             let value = self.literal_with_peer(range, expected, sig)?;
             Ok::<_, Diagnostic>(if matches!(context, PeerContext::Conditional(_)) {
-                integer_arm(value, ty.as_ref(), sig)
+                // Keep the existing width witness when it is a widening;
+                // a peer may not narrow a literal that already has a destination.
+                let peer = ty.as_ref().filter(|p| {
+                    !declared || check(&value, sig, None).is_ok_and(|v| v.is_assignable_to(p))
+                });
+                integer_arm(value, peer, sig)
             } else {
                 value
             })
@@ -3043,8 +3253,9 @@ impl<'a> ExprParser<'_, 'a> {
         range: Range<usize>,
         expected: Option<&DataType>,
     ) -> Result<Expr, Diagnostic> {
+        let declared = self.tokens[range.end - 1].declared_numeric;
         let mut tokens = self.tokens[range].to_vec();
-        if let Some(ty) = expected.filter(|t| t.is_numeric()) {
+        if let Some(ty) = expected.filter(|t| !declared && t.is_numeric()) {
             contextual_integer_tokens(&mut tokens, self.text, ty)?;
         }
         ExprParser {
@@ -3175,6 +3386,7 @@ impl<'a> ExprParser<'_, 'a> {
             Some(Spanned {
                 tok: Tok::Ident(name),
                 range,
+                ..
             }) => Ok((name, range)),
             _ => Err(self.fail("expected a named type or tagged-union case")),
         }
@@ -3288,6 +3500,7 @@ impl<'a> ExprParser<'_, 'a> {
                 Some(Spanned {
                     tok: Tok::Str(key),
                     range,
+                    ..
                 }) => (key, range),
                 _ => return Err(self.fail("map keys are string literals in this subset")),
             };
@@ -6321,6 +6534,49 @@ mod tests {
                 Expr::Literal(Value::Text("a".into()))
             ])
         );
+    }
+
+    #[test]
+    fn disjoint_fixed_precisions_do_not_invent_an_undeclared_peer() {
+        use crate::datatype::DecimalType;
+        let whole = DataType::Decimal(DecimalType::new(38, 0).unwrap());
+        let fraction = DataType::Decimal(DecimalType::new(38, 38).unwrap());
+        let sig = Signature::new()
+            .with("a", whole.clone())
+            .with("b", fraction)
+            .with("c", DataType::Bool)
+            .with("opt", whole.optional().unwrap());
+        for (source, untyped, declared) in [
+            ("c ? a : b", DataType::Variant, DataType::Number),
+            (
+                "[a,b]",
+                DataType::array(DataType::Variant),
+                DataType::array(DataType::Number),
+            ),
+            (
+                r#"{ "a": a, "b": b }"#,
+                DataType::text_map(DataType::Variant),
+                DataType::text_map(DataType::Number),
+            ),
+        ] {
+            assert_eq!(compile(source, &sig).unwrap().ty, untyped);
+            assert_eq!(
+                compile_with_expected_type(source, &sig, &declared)
+                    .unwrap()
+                    .ty,
+                declared
+            );
+        }
+        assert!(compile("opt.orValue(b)", &sig).is_err());
+        let optional = DataType::Number.optional().unwrap();
+        for source in ["opt.orValue(b)", "c ? a : b"] {
+            assert_eq!(
+                compile_with_expected_type(source, &sig, &optional)
+                    .unwrap()
+                    .ty,
+                DataType::Number
+            );
+        }
     }
 
     #[test]

@@ -823,7 +823,8 @@ impl Checker<'_, '_> {
                         }
                         expr::DiagnosticKind::DuplicateMapKey => E_DUP_KEY,
                         expr::DiagnosticKind::IntegerRange(_)
-                        | expr::DiagnosticKind::NumericLiteral(_) => E_PORT_TYPE,
+                        | expr::DiagnosticKind::NumericLiteral(_)
+                        | expr::DiagnosticKind::NumericMember(_) => E_PORT_TYPE,
                         expr::DiagnosticKind::AssetCall => E_ASSET,
                         // The depth gate: the same named refusal the
                         // plan validator maps at the plan phase, first
@@ -854,6 +855,10 @@ impl Checker<'_, '_> {
                             .with_field("port", expected.map_or("value", |(_, port)| port))
                             .with_field("expected", ty.to_string())
                             .with_field("found", &source.text[diagnostic.range]),
+                        expr::DiagnosticKind::NumericMember(types) => adapted
+                            .with_field("port", expected.map_or("value", |(_, port)| port))
+                            .with_field("expected", types.1.to_string())
+                            .with_field("found", types.0.to_string()),
                         _ => adapted.with_field("detail", diagnostic.message),
                     });
                 }
@@ -6660,13 +6665,22 @@ impl Checker<'_, '_> {
             }
             return Some(tree);
         }
+        let detail;
         self.port_type_refusal(
             span,
             place,
             expected,
             &tree.ty,
             if tree.ty.is_numeric() && expected.is_numeric() {
-                "not every source value fits; use `as?` and handle null"
+                if let expr::Expr::Path(path) = &tree.root {
+                    detail = format!(
+                        "member `{}` does not always fit; use `as?` and handle null",
+                        path.join(".")
+                    );
+                    &detail
+                } else {
+                    "not every source value fits; use `as?` and handle null"
+                }
             } else {
                 "the value is not assignable to the declared type"
             },
@@ -6767,26 +6781,19 @@ impl Checker<'_, '_> {
             },
             _ => None,
         };
-        let mut roots = Vec::with_capacity(items.len());
-        let mut inferred = None;
+        let mut trees = Vec::with_capacity(items.len());
         for item in items {
-            let tree = self.typed_value_tree(item, signature, element, span, place)?;
-            inferred = Some(match inferred {
-                Some(ty) => match inferred_join(&ty, &tree.ty) {
-                    Ok(ty) => ty,
-                    Err(error) => {
-                        self.type_constructor_refusal(span, error);
-                        return None;
-                    }
-                },
-                None => tree.ty,
-            });
-            roots.push(tree.root);
+            trees.push(self.typed_value_tree(item, signature, element, span, place)?);
         }
+        let inferred = self.collection_member_type(
+            trees.iter_mut().map(|tree| (&mut tree.root, &tree.ty)),
+            element,
+            span,
+        )?;
         self.checked_expression_depth(
             expr::Tree {
-                root: expr::Expr::List(roots),
-                ty: DataType::array(inferred.unwrap_or(DataType::Variant)),
+                root: expr::Expr::List(trees.into_iter().map(|tree| tree.root).collect()),
+                ty: DataType::array(inferred),
             },
             span,
         )
@@ -7219,19 +7226,11 @@ impl Checker<'_, '_> {
         // the Rastok expression language's own MapLit inference (join over the value types) —
         // `{ "k": 1 }` here and inside a Rastok expression span are ONE program,
         // one type, one hash.
-        let mut values = None;
-        for (_, _, ty) in &pairs {
-            values = Some(match values {
-                Some(current) => match inferred_join(&current, ty) {
-                    Ok(joined) => joined,
-                    Err(error) => {
-                        self.type_constructor_refusal(at, error);
-                        return None;
-                    }
-                },
-                None => ty.clone(),
-            });
-        }
+        let values = self.collection_member_type(
+            pairs.iter_mut().map(|(_, root, ty)| (root, &*ty)),
+            element,
+            at,
+        )?;
         self.checked_expression_depth(
             expr::Tree {
                 root: expr::Expr::MapLit(
@@ -7243,10 +7242,30 @@ impl Checker<'_, '_> {
                 // The empty map keeps a compiler-only element hole. The B2 plan
                 // solver recognizes the empty AST and resolves it from context;
                 // `variant` here never enters the validated table as a fallback.
-                ty: DataType::text_map(values.unwrap_or(DataType::Variant)),
+                ty: DataType::text_map(values),
             },
             at,
         )
+    }
+
+    fn collection_member_type<'b>(
+        &mut self,
+        members: impl Iterator<Item = (&'b mut expr::Expr, &'b DataType)>,
+        expected: Option<&DataType>,
+        span: Span,
+    ) -> Option<DataType> {
+        let mut members: Vec<_> = members.collect();
+        if let Some(expected) = expected
+            && let Some(ty) = expr::declared_numeric_join(&mut members, expected)
+        {
+            return Some(ty);
+        }
+        let mut types = members.into_iter().map(|(_, ty)| ty);
+        let first = types.next().cloned().unwrap_or(DataType::Variant);
+        types
+            .try_fold(first, |a, b| inferred_join(&a, b))
+            .map_err(|error| self.type_constructor_refusal(span, error))
+            .ok()
     }
 
     /// Compiles an expression that MUST be one text literal — map
