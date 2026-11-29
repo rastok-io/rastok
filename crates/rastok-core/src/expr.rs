@@ -941,8 +941,8 @@ pub enum Expr {
     Binary {
         /// The operator.
         op: BinaryOp,
-        /// Operand schemas when equality must distinguish a nested `number`
-        /// from a declared decimal or a dynamic field. Rechecked on decode.
+        /// Operand schemas for numeric equality or width-sensitive arithmetic.
+        /// The package reader re-derives them from both operands.
         number_types: Option<Box<(DataType, DataType)>>,
         /// Left operand.
         left: Box<Expr>,
@@ -1546,12 +1546,12 @@ fn resolve_narrowed_reads(expr: &mut Expr, signature: &Signature) {
             };
             resolve_narrowed_reads(left, signature);
             resolve_narrowed_reads(right, right_signature);
-            if matches!(op, BinaryOp::Eq | BinaryOp::Ne)
+            if !matches!(op, BinaryOp::And | BinaryOp::Or)
                 && let (Ok(lhs), Ok(rhs)) = (
                     check(left, signature, None),
                     check(right, right_signature, None),
                 )
-                && equality::needs_types(&lhs, &rhs)
+                && needs_operand_types(*op, &lhs, &rhs)
             {
                 *number_types = Some(Box::new((lhs, rhs)));
             }
@@ -3364,15 +3364,14 @@ fn check_node(
                 signature
             };
             let rhs = check_node(right, rhs_signature, child)?;
-            let qualified =
-                matches!(op, BinaryOp::Eq | BinaryOp::Ne) && equality::needs_types(&lhs, &rhs);
+            let qualified = needs_operand_types(*op, &lhs, &rhs);
             if number_types
                 .as_deref()
                 .is_some_and(|(l, r)| !qualified || *l != lhs || *r != rhs)
                 || (matches!(pass, CheckPass::Package(_)) && qualified && number_types.is_none())
             {
                 return Err(fail(String::from(
-                    "the equality operand types do not match their expressions",
+                    "the binary operand types do not match their expressions",
                 )));
             }
             binary_type(*op, &lhs, &rhs)
@@ -4288,6 +4287,17 @@ fn join_types(left: &DataType, right: &DataType) -> DataType {
     }
 }
 
+fn needs_operand_types(op: BinaryOp, lhs: &DataType, rhs: &DataType) -> bool {
+    match op {
+        BinaryOp::Eq | BinaryOp::Ne => equality::needs_types(lhs, rhs),
+        BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => {
+            matches!((lhs, rhs), (DataType::Float(_), DataType::Float(_)))
+                && numeric(lhs, rhs) == Some(DataType::FLOAT)
+        }
+        _ => false,
+    }
+}
+
 fn binary_type(op: BinaryOp, lhs: &DataType, rhs: &DataType) -> Option<DataType> {
     use BinaryOp::{Add, And, Div, Eq, Ge, Gt, Le, Lt, Mul, Ne, Or, Rem, Sub};
     if matches!(lhs, DataType::Variant) || matches!(rhs, DataType::Variant) {
@@ -4749,6 +4759,25 @@ fn eval_binary(
         };
     }
     if let Some((lt, rt)) = number_types {
+        if !matches!(op, Eq | Ne) {
+            let lhs = concrete(eval_expr(left, bindings)?, bindings)?;
+            let rhs = concrete(eval_expr(right, bindings)?, bindings)?;
+            let (EvalValue::Double(a), EvalValue::Double(b)) = (lhs, rhs) else {
+                return Err(fault(String::from(
+                    "binary32 arithmetic requires two floats",
+                )));
+            };
+            let (a, b) = (a as f32, b as f32);
+            let result = match op {
+                Add => a + b,
+                Sub => a - b,
+                Mul => a * b,
+                Div => a / b,
+                Rem => a % b,
+                _ => return Err(fault(String::from("invalid binary32 operation"))),
+            };
+            return Ok(EvalValue::Double(f64::from(result)));
+        }
         // Select the schema of each retained branch before consuming its
         // value: a fixed decimal and a number have the same payload tags.
         let lhs = materialize_deep(eval_expr(left, bindings)?, bindings, true)?;
@@ -5320,20 +5349,18 @@ mod tests {
                 .contains("can fail")
         );
         let guarded = after_is(&sig, "wide is float");
-        for (source, scope) in [
-            ("string((x / (5.0 as float)) as float)", &sig),
-            ("string(wide as float)", &guarded),
-        ] {
-            let tree = compile(source, scope).unwrap();
-            assert_eq!(rederive_type(&tree.root, &sig), Some(DataType::Text));
-            assert!(
-                matches!(
-                    eval(&tree, &values).unwrap_err().kind,
-                    ErrorKind::Narrowing(_)
-                ),
-                "{source}"
-            );
-        }
+        let computed = compile("string((x / (5.0 as float)) as float)", &sig).unwrap();
+        assert_eq!(rederive_type(&computed.root, &sig), Some(DataType::Text));
+        assert_eq!(
+            eval(&computed, &values).unwrap(),
+            EvalValue::Text("0.1".into())
+        );
+        let guarded = compile("string(wide as float)", &guarded).unwrap();
+        assert_eq!(rederive_type(&guarded.root, &sig), Some(DataType::Text));
+        assert!(matches!(
+            eval(&guarded, &values).unwrap_err().kind,
+            ErrorKind::Narrowing(_)
+        ));
         let width = compile("string(x)", &sig).unwrap();
         assert_eq!(
             rederive_type(&width.root, &Signature::new().with("x", DataType::DOUBLE)),

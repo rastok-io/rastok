@@ -2195,11 +2195,11 @@ fn expr_from(tree: &Cbor) -> Result<expr::Expr, DecodeError> {
             let (op, number_types) = match operator {
                 Cbor::Uint(op) => (binop_from(*op)?, None),
                 Cbor::Array(parts) => match parts.as_slice() {
-                    [Cbor::Uint(op @ (6 | 7)), l, r] => (
+                    [Cbor::Uint(op @ 1..=7), l, r] => (
                         binop_from(*op)?,
                         Some(alloc::boxed::Box::new((type_from(l)?, type_from(r)?))),
                     ),
-                    _ => return Err(err("equality operand types")),
+                    _ => return Err(err("binary operand types")),
                 },
                 _ => return Err(err("binary op")),
             };
