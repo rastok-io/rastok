@@ -32,6 +32,7 @@ pub fn supports_type(ty: &DataType) -> bool {
             | DataType::Decimal(_)
             | DataType::Number
             | DataType::Text
+            | DataType::BoundedText(_)
             | DataType::Enum(_)
             | DataType::Temporal(TemporalType::Timestamp {
                 zone: TimeZone::Utc,
@@ -47,7 +48,6 @@ pub fn supports_type(ty: &DataType) -> bool {
                     && union.branches().iter().all(supported)
             }
             DataType::Float(_)
-            | DataType::MediaType
             | DataType::Bytes(_)
             | DataType::Temporal(_)
             | DataType::Uuid
@@ -450,12 +450,7 @@ mod tests {
 
     #[test]
     fn unsupported_encodings_are_not_inferred_from_strings_or_numbers() {
-        for ty in [
-            DataType::BYTES,
-            DataType::Uuid,
-            DataType::FLOAT,
-            DataType::MediaType,
-        ] {
+        for ty in [DataType::BYTES, DataType::Uuid, DataType::FLOAT] {
             assert!(!supports_type(&record(vec![("x", ty.clone())])));
             assert!(deserialize(&ty, Value::Text(String::from("guess"))).is_err());
         }

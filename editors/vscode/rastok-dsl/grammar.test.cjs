@@ -55,7 +55,7 @@ test("annotations, Retry and idempotence reflect the executable language", () =>
 
 test("the source type vocabulary, lifecycle and unsigned literals are covered", () => {
   const matches = (word, scope) => grammar.patterns.some(rule => rule.match && rule.name === scope && new RegExp(rule.match).test(word));
-  for (const word of ["string", "long", "double", "number", "date", "time", "uuid", "timestamp_ntz", "table"]) {
+  for (const word of ["string", "long", "double", "sbyte", "byte", "short", "ushort", "ulong", "half", "date", "time", "uuid", "timestamp_ntz", "table"]) {
     assert.ok(matches(word, "storage.type.rkg"), word);
   }
   for (const word of ["text", "list", "tuple"]) assert.equal(matches(word, "storage.type.rkg"), false, `${word} is not a built-in source type`);

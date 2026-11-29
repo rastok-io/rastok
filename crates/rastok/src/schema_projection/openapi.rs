@@ -215,6 +215,10 @@ fn project_string(map: &BTreeMap<String, Value>, path: &str) -> Result<DataType,
             .map(DataType::Enum)
             .map_err(|error| type_error(&symbols_path, error));
     }
+    if let Some(max) = map.get("maxLength") {
+        ensure_only_annotations(map, path, &["type", "maxLength", "nullable"])?;
+        return super::as_u32(max, &field_path(path, "maxLength")).map(DataType::BoundedText);
+    }
     ensure_only_annotations(map, path, &["type", "format", "nullable"])?;
     let format = map
         .get("format")
@@ -228,7 +232,7 @@ fn project_string(map: &BTreeMap<String, Value>, path: &str) -> Result<DataType,
         )),
         Some("date-time") => DataType::TIMESTAMP,
         Some("binary" | "byte") => DataType::BYTES,
-        Some("media-type") => DataType::MediaType,
+        Some("media-type") => DataType::Text,
         Some(other) => {
             return Err(ProjectionError::new(
                 field_path(path, "format"),
@@ -440,7 +444,7 @@ mod tests {
             panic!("Payment is a struct")
         };
         assert_eq!(payment.fields()[0].name(), "amount");
-        assert_eq!(payment.fields()[1].ty(), &DataType::MediaType);
+        assert_eq!(payment.fields()[1].ty(), &DataType::Text);
 
         let optional = document.replace(
             "\"required\":[\"amount\",\"content_type\"]",

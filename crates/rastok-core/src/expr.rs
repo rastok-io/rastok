@@ -820,7 +820,6 @@ fn builtin_type(name: &str) -> Option<DataType> {
         "double" => DataType::DOUBLE,
         "decimal" => DataType::Number,
         "string" => DataType::Text,
-        "media_type" => DataType::MediaType,
         "duration" => DataType::DURATION,
         "timestamp" => DataType::TIMESTAMP,
         "variant" => DataType::Variant,
@@ -1129,9 +1128,6 @@ pub enum Function {
     /// standard JSON number at its WRITTEN scale (D-2026-08-13-1);
     /// the integer fold applies to the written scale.
     Decimal,
-    /// `media_type("application/json")` — canonical open Internet media
-    /// type; ranges such as `*/*` are deliberately a different future type.
-    MediaType,
     /// Final-member presence. The parser lowers `has(object.member)` to
     /// `[object, literal-member-name]`, never a potentially failing read.
     Has,
@@ -1164,7 +1160,6 @@ impl Function {
                 | Self::Duration
                 | Self::Timestamp
                 | Self::Decimal
-                | Self::MediaType
         )
     }
 }
@@ -1177,7 +1172,6 @@ impl fmt::Display for Function {
             Self::Timestamp => "timestamp",
             Self::Size => "size",
             Self::Decimal => "decimal",
-            Self::MediaType => "media_type",
             Self::Has => "has",
             Self::String => "string",
             Self::Member => ".",
@@ -1289,7 +1283,7 @@ fn compile_contextual(
         if let Expr::Call { function, args } = node
             && matches!(
                 function,
-                Function::Duration | Function::Timestamp | Function::Decimal | Function::MediaType
+                Function::Duration | Function::Timestamp | Function::Decimal
             )
             && let [arg] = args.as_slice()
         {
@@ -3419,6 +3413,16 @@ impl<'a> ExprParser<'_, 'a> {
             self.expect(&Tok::Gt, "`>`")?;
             return Ok(NarrowTarget::Type(Box::new(NarrowType::new(ty))));
         }
+        if name == "string" && self.eat(&Tok::LParen) {
+            let Some(Tok::Int(n)) = self.bump().map(|t| &t.tok) else {
+                return Err(self.fail("expected a nonnegative character limit"));
+            };
+            let max = u32::try_from(*n).map_err(|_| self.fail("invalid character limit"))?;
+            self.expect(&Tok::RParen, "`)`")?;
+            return Ok(NarrowTarget::Type(Box::new(NarrowType::new(
+                DataType::BoundedText(max),
+            ))));
+        }
         if name == "decimal" && self.eat(&Tok::LParen) {
             let Some(Tok::Int(p)) = self.bump().map(|t| &t.tok) else {
                 return Err(self.fail("expected decimal precision"));
@@ -3616,7 +3620,6 @@ impl<'a> ExprParser<'_, 'a> {
             "timestamp" => Function::Timestamp,
             "size" => Function::Size,
             "decimal" => Function::Decimal,
-            "media_type" => Function::MediaType,
             "has" => Function::Has,
             "string" => Function::String,
             "env" => {
@@ -4592,7 +4595,7 @@ fn check_function(
                 return Err(fail(format!("`.{function}()` takes one string argument")));
             }
             args.iter().try_for_each(|arg| {
-                if check_node(arg, signature, child)? == DataType::Text {
+                if check_node(arg, signature, child)?.is_assignable_to(&DataType::Text) {
                     Ok(())
                 } else {
                     Err(fail(format!(
@@ -4647,7 +4650,7 @@ fn check_function(
                 });
             }
             for arg in args {
-                if check_node(arg, signature, child)? != DataType::Text {
+                if !check_node(arg, signature, child)?.is_assignable_to(&DataType::Text) {
                     return Err(Diagnostic {
                         kind: DiagnosticKind::AssetCall,
                         message: String::from("`asset` arguments must be strings"),
@@ -4657,34 +4660,34 @@ fn check_function(
             }
             Ok(DataType::BYTES)
         }
-        Function::Duration | Function::Timestamp | Function::Decimal | Function::MediaType => {
-            (|| {
-                if args.len() != 1 {
-                    return Err(fail(String::from("this function takes one argument")));
+        Function::Duration | Function::Timestamp | Function::Decimal => (|| {
+            if args.len() != 1 {
+                return Err(fail(String::from("this function takes one argument")));
+            }
+            let arg = check_node(&args[0], signature, child)?;
+            if !matches!(
+                arg,
+                DataType::Text | DataType::BoundedText(_) | DataType::Variant
+            ) {
+                return Err(fail(String::from("the argument must be a string")));
+            }
+            let result = match function {
+                Function::Duration => DataType::DURATION,
+                Function::Decimal => DataType::Number,
+                _ => DataType::TIMESTAMP,
+            };
+            let empty = BTreeMap::new();
+            let bindings = signature.constants.as_deref().unwrap_or(&empty);
+            if is_plan_constant(&args[0], bindings) {
+                if text.is_none() && !signature.diagnostic_recovery {
+                    let value = eval_expr(&args[0], bindings).map_err(|e| fail(e.message))?;
+                    apply_function(function, args, &[value]).map_err(|e| fail(e.message))?;
                 }
-                let arg = check_node(&args[0], signature, child)?;
-                if !matches!(arg, DataType::Text | DataType::Variant) {
-                    return Err(fail(String::from("the argument must be a string")));
-                }
-                let result = match function {
-                    Function::Duration => DataType::DURATION,
-                    Function::Decimal => DataType::Number,
-                    Function::MediaType => DataType::MediaType,
-                    _ => DataType::TIMESTAMP,
-                };
-                let empty = BTreeMap::new();
-                let bindings = signature.constants.as_deref().unwrap_or(&empty);
-                if is_plan_constant(&args[0], bindings) {
-                    if text.is_none() && !signature.diagnostic_recovery {
-                        let value = eval_expr(&args[0], bindings).map_err(|e| fail(e.message))?;
-                        apply_function(function, args, &[value]).map_err(|e| fail(e.message))?;
-                    }
-                    Ok(result)
-                } else {
-                    nullable_result(result).map_err(fail)
-                }
-            })()
-        }
+                Ok(result)
+            } else {
+                nullable_result(result).map_err(fail)
+            }
+        })(),
         Function::String => {
             // A string rendered as a string retains its type. Check the
             // innermost operand once, without stacking one frame per render.
@@ -4718,7 +4721,7 @@ fn check_function(
             use crate::datatype::{TemporalType, TimeZone};
             match ty {
                 DataType::Text
-                | DataType::MediaType
+                | DataType::BoundedText(_)
                 | DataType::Bool
                 | DataType::Integer(_)
                 | DataType::Decimal(_)
@@ -4750,6 +4753,7 @@ fn check_function(
             let arg = check_node(&args[0], signature, child)?;
             match arg {
                 DataType::Text
+                | DataType::BoundedText(_)
                 | DataType::Bytes(_)
                 | DataType::Array(_)
                 | DataType::Map(_)
@@ -5036,13 +5040,13 @@ fn binary_type(op: BinaryOp, lhs: &DataType, rhs: &DataType) -> Option<DataType>
         Eq | Ne => equality_compatible(lhs, rhs).then_some(DataType::Bool),
         Lt | Le | Gt | Ge => {
             let comparable = numeric(lhs, rhs).is_some()
-                || (lhs == rhs
-                    && (lhs == &DataType::Text
-                        || lhs == &DataType::DURATION
-                        || lhs == &DataType::TIMESTAMP));
+                || (lhs.is_assignable_to(&DataType::Text) && rhs.is_assignable_to(&DataType::Text))
+                || (lhs == rhs && (lhs == &DataType::DURATION || lhs == &DataType::TIMESTAMP));
             comparable.then_some(DataType::Bool)
         }
-        Add if lhs == &DataType::Text && rhs == &DataType::Text => Some(DataType::Text),
+        Add if lhs.is_assignable_to(&DataType::Text) && rhs.is_assignable_to(&DataType::Text) => {
+            Some(DataType::Text)
+        }
         Add if lhs == &DataType::DURATION && rhs == &DataType::DURATION => Some(DataType::DURATION),
         Add if (lhs == &DataType::TIMESTAMP && rhs == &DataType::DURATION)
             || (lhs == &DataType::DURATION && rhs == &DataType::TIMESTAMP) =>
@@ -5601,7 +5605,7 @@ fn apply_runtime_function(
     let result = apply_function(function, args, values);
     if matches!(
         function,
-        Function::Timestamp | Function::Duration | Function::Decimal | Function::MediaType
+        Function::Timestamp | Function::Duration | Function::Decimal
     ) && matches!(values, [EvalValue::Text(_)])
     {
         // Evaluating the argument has already succeeded. Only a malformed
@@ -5670,15 +5674,6 @@ fn apply_function(
                     "the text is not an exact decimal: {reason}"
                 ))),
             }
-        }
-        (Function::MediaType, [EvalValue::Text(text)]) => {
-            crate::datatype::canonical_media_type(text)
-                .map(EvalValue::Text)
-                .map_err(|reason| {
-                    fault(alloc::format!(
-                        "the text is not a concrete media type: {reason}"
-                    ))
-                })
         }
         (Function::Size, [EvalValue::Text(text)]) => {
             Ok(EvalValue::Int(text.chars().count() as i64))
@@ -6216,7 +6211,7 @@ mod tests {
         for (ty, value, expected) in [
             (DataType::Text, EvalValue::Text("as is".into()), "as is"),
             (
-                DataType::MediaType,
+                DataType::CONTENT_TYPE,
                 EvalValue::Text("image/png".into()),
                 "image/png",
             ),

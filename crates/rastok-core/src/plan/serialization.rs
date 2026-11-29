@@ -885,7 +885,7 @@ fn expr_tree(expr: &expr::Expr) -> Cbor {
                 expr::Function::Timestamp => 2,
                 expr::Function::Size => 3,
                 expr::Function::Decimal => 4,
-                expr::Function::MediaType => 6,
+
                 expr::Function::Has => 7,
                 expr::Function::String => 8,
                 expr::Function::Member => 9,
@@ -1403,13 +1403,13 @@ pub(crate) fn deepest_level(plan: &ExecutionPlan) -> usize {
                 DataType::Integer(_)
                 | DataType::Float(_)
                 | DataType::Decimal(_)
+                | DataType::BoundedText(_)
                 | DataType::Bytes(_)
                 | DataType::Temporal(_) => max = max.max(level + 1),
                 DataType::Null
                 | DataType::Bool
                 | DataType::Number
                 | DataType::Text
-                | DataType::MediaType
                 | DataType::Uuid
                 | DataType::Variant => max = max.max(level),
             },
@@ -1507,6 +1507,7 @@ fn data_type_level(ty: &DataType) -> usize {
             DataType::Integer(_)
             | DataType::Float(_)
             | DataType::Decimal(_)
+            | DataType::BoundedText(_)
             | DataType::Bytes(_)
             | DataType::Temporal(_) => max = max.max(level + 1),
             DataType::Struct(structure) => {
@@ -1556,7 +1557,6 @@ fn data_type_level(ty: &DataType) -> usize {
             | DataType::Bool
             | DataType::Number
             | DataType::Text
-            | DataType::MediaType
             | DataType::Uuid
             | DataType::Variant => max = max.max(level),
         }
@@ -2236,7 +2236,7 @@ fn expr_from(tree: &Cbor) -> Result<expr::Expr, DecodeError> {
                 3 => expr::Function::Size,
                 4 => expr::Function::Decimal,
                 5 => expr::Function::Asset,
-                6 => expr::Function::MediaType,
+
                 7 => expr::Function::Has,
                 8 => expr::Function::String,
                 9 => expr::Function::Member,
@@ -3761,7 +3761,10 @@ mod tests {
             ),
             (DataType::Number, Cbor::Uint(6)),
             (DataType::Text, Cbor::Uint(7)),
-            (DataType::MediaType, Cbor::Uint(18)),
+            (
+                DataType::BoundedText(255),
+                Cbor::Array(vec![Cbor::Uint(7), Cbor::Uint(255)]),
+            ),
             (
                 DataType::BYTES,
                 Cbor::Array(vec![Cbor::Uint(8), Cbor::Null]),
@@ -4005,10 +4008,6 @@ mod tests {
                     name: text("Failed"),
                     payload: Box::new(DataType::Struct(payload)),
                 }),
-            },
-            expr::Expr::Call {
-                function: expr::Function::MediaType,
-                args: vec![expr::Expr::Literal(Value::Text(text("application/json")))],
             },
             expr::Expr::Call {
                 function: expr::Function::Has,

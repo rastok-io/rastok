@@ -188,7 +188,7 @@ All four HTTP-derived sheets expose the same two configuration attributes:
 
 ```rastok
 headers = {
-  content_type = media_type("application/json")
+  content_type = "application/json"
 }
 custom_headers = {
   "X-Trace-Id": ["one"]
@@ -196,7 +196,7 @@ custom_headers = {
 ```
 
 `headers` is a sparse typed struct. Its current field is
-`content_type: media_type`; future well-known fields join only with their own
+`content_type: string(255)`; future well-known fields join only with their own
 logical type. `custom_headers` is `map<string,array<string>>`, preserving an
 author's conventional HTTP casing at the source boundary and explicit field
 line order. Before an external open, names normalize to lowercase and values
@@ -206,10 +206,10 @@ authorization/idempotency machinery, hop-by-hop or WebSocket protocol fields,
 and typed `Content-Type`) refuse. `Accept` remains custom until Rastok owns a
 distinct media-range/quality type.
 
-`media_type` is open. Tooling offers a completion catalogue for common
+Media types use ordinary strings. Tooling offers a completion catalogue for common
 `application/*`, `text/*` and image values, but any canonical concrete media
 type is admitted; the catalogue is not an enum and never gates compilation.
-There is no parallel `mime_type` spelling.
+The complete field, including parameters, has a limit of 255 characters.
 
 ### 3.1 `HttpServer` — inbound HTTP, two modes
 
@@ -220,7 +220,7 @@ There is no parallel `mime_type` spelling.
 | Exchange | call — one admitted request, at most one protocol response, one typed request-lifecycle `exit` |
 | Ports | `out: T` decoded request; `in: T` graph response in `respond`; `exit: HttpServerExit`; no implicit `err` |
 | Payload type | required `codec`: `json → variant`, `string → string`, `bytes → bytes`; one complete body is one value |
-| Populates | canonical `meta.ext.content_type: media_type`, lossless `http_headers`, `http_method`, `http_uri`, `http_version`; a response carries `http_status` when applicable |
+| Populates | canonical `meta.ext.content_type: string(255)`, lossless `http_headers`, `http_method`, `http_uri`, `http_version`; a response carries `http_status` when applicable |
 | behavior | `deterministic` (pre-declared); no repetition guarantee for this inbound/event profile |
 | Attributes | common: `listen: string` required (instance), `path: string = "/"` (plan), required `codec` (plan), `max_body: ByteSize = "8MiB"` (plan), optional typed `headers` and open `custom_headers` plus `auth_bearer: string` (instance), optional paired `tls_certificate`/`tls_private_key: bytes` (instance), ordered `versions = ["http/3", "http/2", "http/1.1"]` (plan), `zero_rtt = disabled` (plan); `mode = ack` default, while `respond` adds optional invocation `correlate` and required positive instance `timeout` |
 | Correlator | mode `respond`: **default = lineage** (`origin_id == R.id`) — valid on join-free return paths ONLY. **A return path crossing a root-mixing join ⇒ explicit `correlate` required (compile error otherwise)**: the join output inherits the TRIGGER's origin, creating a race. The author carries the token (`meta.app.request_id = meta.sys.id`) and attributes it through joins with the explicit-attribution rule; matching = correlate-value == the open request's root id. An orphan response (no open request — it already expired, the 504 went out) is **discarded-and-journaled** (the call-closed rule's cousin). |
@@ -279,7 +279,7 @@ request.
 | Exchange | call — one request, response outputs, one typed call `exit` |
 | Ports | `in: T` request body, `out: T` every usable response body including non-2xx, `exit: HttpClientExit`; no implicit `err` |
 | Payload type | required `codec`: `json → variant`, `string → string`, `bytes → bytes`; no line delimiter is added |
-| Populates | response canonical `meta.ext.content_type: media_type` when valid, lossless `http_headers`, `http_status: int`, and `http_version` |
+| Populates | response canonical `meta.ext.content_type: string(255)` when valid, lossless `http_headers`, `http_status: int`, and `http_version` |
 | idempotent / behavior | `idempotent: bool = false`; `behavior` required; both plan-evaluated |
 | Attributes | required invocation `url: string` (M1.8 A4 additionally admits the exact boot reference `env("NAME")`); invocation `method: string = "GET"`, optional typed `headers`, open `custom_headers`, `auth_bearer` (A4 admits only `secret("logical/path")` at boot), `idempotency_key`; required plan `codec`; plan `max_body: ByteSize = "8MiB"` bounds request and response bodies; required positive instance `timeout`; optional instance `tls_ca`, plus paired `tls_certificate`/`tls_private_key`; ordered plan `versions = ["http/3", "http/2", "http/1.1"]`; `zero_rtt = disabled` |
 | Correlator | protocol-native: HTTP request ↔ response |

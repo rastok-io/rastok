@@ -24,6 +24,9 @@ use core::fmt;
 
 pub use crate::value::Value;
 
+/// Maximum characters in the complete external content type, including parameters.
+pub const CONTENT_TYPE_MAX_CHARS: u32 = 255;
+
 /// The closed domains of the journal's identity recipes (`envelope.md` §2).
 /// Explicit discriminants are the wire bytes; declaration order has no meaning.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

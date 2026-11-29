@@ -726,15 +726,15 @@ fn completion_for(
                 ));
             };
             let mut ext = Namespace::new();
-            if let Some(content_type) = headers
-                .get("content-type")
-                .and_then(|values| match values.as_slice() {
-                    [only] => Some(only),
-                    _ => None,
-                })
-                .and_then(|value| String::from_utf8(value.clone()).ok())
-                .and_then(|value| crate::datatype::canonical_media_type(&value).ok())
-            {
+            let Ok(content_type) =
+                crate::connector::drivers::http_shared::received_content_type(&headers)
+            else {
+                return Some((
+                    Completion::http_client_exit(HttpClientExit::DecodeFailed),
+                    0,
+                ));
+            };
+            if let Some(content_type) = content_type {
                 ext.insert(
                     String::from("content_type"),
                     MetaValue::Scalar(Scalar::Text(content_type)),
@@ -1862,6 +1862,47 @@ graph bounded_request : App {
                     matches!(terminal.data.materialized_value(), Some(Value::TaggedUnion(value)) if value.case == expected),
                     "status {status}: {terminal:?}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn a_received_content_type_keeps_all_parameters_or_refuses_the_response() {
+        let request = request(String::from("https://example.test/value"), b"request");
+        for (length, accepted) in [(255, true), (256, false)] {
+            let prefix = "text/plain; note=";
+            let field = format!("{prefix}{}", "a".repeat(length - prefix.len()));
+            for version in [HttpVersion::Http1, HttpVersion::Http2, HttpVersion::Http3] {
+                let headers = BTreeMap::from([(
+                    String::from("content-type"),
+                    vec![field.as_bytes().to_vec()],
+                )]);
+                let outputs = completion_for(
+                    CallResult::Response {
+                        status: 200,
+                        version,
+                        headers,
+                        body: b"ok".to_vec(),
+                    },
+                    &request,
+                    None,
+                    rastok_core::json::DeserializationPolicy::Strict,
+                )
+                .unwrap()
+                .0
+                .into_outputs();
+                if accepted {
+                    assert_eq!(
+                        outputs[0].ext.get("content_type"),
+                        Some(&MetaValue::Scalar(Scalar::Text(field.clone())))
+                    );
+                } else {
+                    assert_eq!(outputs.len(), 1);
+                    assert_eq!(
+                        outputs[0].data,
+                        Data::materialized(HttpClientExit::DecodeFailed.into_value())
+                    );
+                }
             }
         }
     }

@@ -68,7 +68,7 @@ pub const STANDARD_EXT_FIELDS: &[&str] = &[
 #[must_use]
 pub fn standard_ext_field_type(field: &str) -> Option<DataType> {
     match field {
-        "content_type" => Some(DataType::MediaType),
+        "content_type" => Some(DataType::CONTENT_TYPE),
         "http_method"
         | "http_uri"
         | "http_version"
@@ -140,7 +140,7 @@ pub fn typed_http_headers_type_holds(ty: &DataType) -> bool {
         return false;
     };
     structure.fields().iter().all(|field| match field.name() {
-        "content_type" => field.ty() == &DataType::MediaType,
+        "content_type" => field.ty().is_assignable_to(&DataType::CONTENT_TYPE),
         _ => false,
     })
 }
@@ -152,7 +152,7 @@ pub fn typed_http_headers_value_holds(value: &crate::value::Value) -> bool {
         return false;
     };
     fields.iter().all(|(name, value)| match name.as_str() {
-        "content_type" => DataType::MediaType.accepts(value),
+        "content_type" => matches!(value, crate::value::Value::Text(s) if crate::datatype::canonical_media_type(s).is_ok()),
         _ => false,
     })
 }
@@ -265,7 +265,9 @@ pub fn canonical_request_headers(
                 result.insert(
                     String::from("content-type"),
                     crate::value::Value::Array(alloc::vec![crate::value::Value::Bytes(
-                        value.as_bytes().to_vec(),
+                        crate::datatype::canonical_media_type(value)
+                            .ok()?
+                            .into_bytes(),
                     )]),
                 );
             }

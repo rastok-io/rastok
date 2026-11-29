@@ -62,6 +62,71 @@ fn byte_array_literals_construct_the_same_buffer_as_a_binary_frontend() {
 }
 
 #[test]
+fn the_reserved_content_type_checks_mime_at_the_writer_not_on_all_strings() {
+    let catalog = ContractCatalog::try_m0().unwrap();
+    let source = r#"graph app : App { input in: string(255); output out: string
+      operator stamp { input in: string(255); output out: string; on in {
+        out = { data = data; meta.ext.content_type = data }
+      } }
+      in -> stamp -> out
+    }
+    lab test {
+      scenario valid {
+        app.in = "Text/Plain; Charset=UTF-8"
+        expect app.out == { data = "Text/Plain; Charset=UTF-8"; meta.ext.content_type = "text/plain; charset=UTF-8" }
+      }
+      scenario invalid {
+        app.in = "not a media type"
+        expect app.out
+      }
+    }"#;
+    let compiled = compile(&[source], &catalog).unwrap();
+    let (plan, hash) =
+        rastok::plan::decode(&rastok::plan::encode(&compiled.plan, &compiled.hash)).unwrap();
+    let runs = rastok::lab::run_program(
+        &plan,
+        hash,
+        rastok::plan::GraphVersion(1),
+        &compiled.labs[0],
+        None,
+    );
+    assert!(runs[0].report.passed(), "{:?}", runs[0].report);
+    assert!(!runs[1].report.passed());
+    assert!(format!("{:?}", runs[1].report.failures).contains("meta.ext.content_type"));
+    for invalid in [
+        "not a media type".to_string(),
+        format!("text/plain; note={}", "a".repeat(239)),
+    ] {
+        let written = source.replace(
+            "meta.ext.content_type = data",
+            &format!("meta.ext.content_type = {invalid:?}"),
+        );
+        let refused = compile(&[&written], &catalog).unwrap_err();
+        assert!(
+            refused
+                .diagnostics()
+                .iter()
+                .any(|d| d.code().as_str() == "E-PORT-TYPE"
+                    && d.message().contains("meta.ext.content_type")),
+            "{refused:?}"
+        );
+    }
+    let ordinary = compile(
+        &[include_str!("fixtures/language_0_2/bounded-strings.rkg")],
+        &catalog,
+    )
+    .unwrap();
+    let runs = rastok::lab::run_program(
+        &ordinary.plan,
+        ordinary.hash,
+        rastok::plan::GraphVersion(1),
+        &ordinary.labs[0],
+        None,
+    );
+    assert!(runs[0].report.passed(), "{:?}", runs[0].report);
+}
+
+#[test]
 fn scalar_rendering_folds_constants_and_preserves_dynamic_width_on_transport() {
     use rastok::expr::{Expr, Function};
     use rastok::plan::{Dispatch, DispatchStep, EmitValue, NodeKind};
@@ -1302,8 +1367,8 @@ fn base64_with_a_content_type_is_whole_payload() {
     .expect("a valid plan");
     assert_eq!(
         compilation.hash.to_string(),
-        "ee1dab9e3c3fd1924534c5709983f4e4d7c0d80140760f55520ebeafb3262f36",
-        "typing the frontend content type is one declared H4.1 identity move"
+        "ea22f40b866723eb30fae85cca9258539a670f5a660d72a70267e04499b6dbc0",
+        "the reserved string(255) type is part of the frontend emission identity"
     );
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
@@ -1866,7 +1931,7 @@ fn a_non_meta_typed_app_write_refuses_or_converts() {
     )
     .expect("array<scalar> is legal meta");
     // …and an explicitly dynamic value cannot silently enter the precise
-    // `media_type` field. The metadata and port gates use the same
+    // reserved content-type field. The metadata and port gates use the same
     // assignability relation,
     // and ports, so the refusal is static rather than a runtime surprise.
     let source = "graph g : App {\n  input in: variant\n  operator o {\n    on in { out = { data = \"x\", meta.ext.content_type = data } }\n  }\n  in -> o -> out\n}\n";

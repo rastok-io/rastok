@@ -966,8 +966,8 @@ pub enum ScalarType {
     FixedBytes(u32),
     /// `string`
     Text,
-    /// `media_type`
-    MediaType,
+    /// `string(max)` counts Unicode scalar values.
+    BoundedText(u32),
     /// `null`
     Null,
     /// `decimal(p, s)`

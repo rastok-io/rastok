@@ -486,7 +486,7 @@ decoder execution path. The active raw/ccbor handling above is built into core.
 
 ### 5.2 `meta.ext.content_type` — the payload-coupling invariant
 
-`content_type: media_type?` is the standard reserved `ext` field: the FULL
+`content_type: string(255)?` is the standard reserved `ext` field: the FULL
 external Content-Type (parameters included), written by inbound
 connectors, by the whole-payload constructors (`asset`, `base64` —
 D-2026-08-10-5), or by a handler. It is coupled to the payload, not
@@ -504,11 +504,15 @@ connector's configuration, else `application/octet-stream`; a
 codec/content-type contradiction is a typed boundary outcome, never a silently
 false header.
 
-The value is one canonical concrete media type, not arbitrary text and not an
-HTTP media range. A boundary parses it through the same `media_type` authority
-used by the expression constructor. A malformed peer `Content-Type` remains
-available byte-for-byte in `meta.ext.http_headers`, but does not fabricate the
-typed `content_type` leaf.
+The whole field, parameters included, must fit 255 Unicode scalar values
+and be a concrete MIME type. The compiler refuses an invalid literal;
+writing an invalid computed value faults before the emission is committed.
+MIME validation applies to this reserved field, not to other strings.
+A field over the bound refuses delivery: HttpClient reports `DecodeFailed`
+and HttpServer returns HTTP 400 before admission. A malformed or repeated
+Content-Type within the bound does not set `meta.ext.content_type`: the
+body is delivered and `meta.ext.http_headers` keeps the raw values. No
+field is truncated.
 
 ### 5.3 `meta.ext.session_id` — logical boundary-session correlation
 
@@ -537,7 +541,7 @@ D-2026-08-25-2 reserves the following optional leaves alongside
 
 | Leaf | Logical type | Meaning |
 |---|---|---|
-| `content_type` | `media_type` | canonical concrete Content-Type including parameters; absent when a peer spelling is invalid |
+| `content_type` | `string(255)` | Complete concrete Content-Type including parameters. An overlong field refuses delivery. |
 | `http_headers` | `map<string,array<array<byte>>>` | lossless fields; non-empty lowercase ASCII token names and value arrays, repeated values in wire order, no HTTP/2-3 pseudo-fields |
 | `http_method` | `string` | admitted request method |
 | `http_uri` | `string` | admitted or selected request URI under the contract |

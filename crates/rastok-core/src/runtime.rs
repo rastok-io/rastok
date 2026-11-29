@@ -2032,10 +2032,10 @@ fn emitted_content(
                     envelope::WriteTarget::Ext(field) => {
                         // Explicit writes come LAST in the atomic
                         // order — they win over the derivation. The
-                        // standard fields keep their implicit `text` contract
+                        // standard fields keep their implicit type contract
                         // even through a `variant` expression; sheet fields
                         // answer to their declared types.
-                        let converted = to_meta_value(&value)?;
+                        let converted = to_ext_meta_value(field, &value)?;
                         let ty = crate::plan::standard_ext_field_type(field).or_else(|| {
                             plan.ext_schema
                                 .iter()
@@ -2890,6 +2890,25 @@ fn from_meta_value(value: &MetaValue) -> Value {
 pub fn meta_conforms(value: &MetaValue, ty: &DataType) -> bool {
     let materialized = from_meta_value(value);
     materialized.check_consistency().is_ok() && ty.accepts(&materialized)
+}
+
+/// A write to the reserved external content type must contain one complete
+/// concrete media type. An ordinary string of the same width has no MIME rule.
+///
+/// # Errors
+/// Refuses invalid or overlong content types and unsupported metadata values.
+pub fn to_ext_meta_value(field: &str, value: &Value) -> Result<MetaValue, Fault> {
+    if field == "content_type" {
+        let Value::Text(text) = value else {
+            return Err(Fault::Unrepresentable(String::from(
+                "meta.ext.content_type requires a string",
+            )));
+        };
+        let canonical = crate::datatype::canonical_media_type(text)
+            .map_err(|e| Fault::Unrepresentable(format!("meta.ext.content_type: {e}")))?;
+        return Ok(MetaValue::Scalar(Scalar::Text(canonical)));
+    }
+    to_meta_value(value)
 }
 
 /// Converts a core value into a metadata leaf — the physical half of

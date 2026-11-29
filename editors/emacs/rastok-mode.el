@@ -93,7 +93,7 @@ Recompute the buffer so an edited opener cannot leave stale reader state."
         (types '("struct" "union" "enum" "map" "array" "table" "bool" "int"
                  "sbyte" "byte" "short" "ushort" "uint" "long" "ulong" "half" "float" "double" "decimal" "string"
                  "variant" "date" "time" "uuid" "timestamp"
-                 "timestamp_ntz" "duration" "media_type"))
+                 "timestamp_ntz" "duration"))
         (keywords '("on" "start" "where" "within" "last" "match" "nothing"
                     "stop" "expect" "advance" "crash" "after" "restart"
                     "origin" "is" "as" "in")))
@@ -112,7 +112,7 @@ Recompute the buffer so an edited opener cannot leave stale reader state."
       (,(regexp-opt keywords 'symbols) . font-lock-keyword-face)
       ("\\(\\_<decimal\\_>\\)[ \t]*(\\s-*[0-9]+[ \t]*," (1 font-lock-type-face))
       (,(concat "\\(" (regexp-opt '("env" "secret" "asset" "duration" "timestamp"
-                                    "decimal" "media_type" "size" "has" "now") 'symbols)
+                                    "decimal" "size" "has" "now") 'symbols)
                 "\\)[ \t]*(") (1 font-lock-function-name-face))
       (,(regexp-opt types 'symbols) . font-lock-type-face)
       (,(regexp-opt '("true" "false" "null") 'symbols) . font-lock-constant-face)

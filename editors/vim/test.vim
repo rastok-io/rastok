@@ -37,7 +37,7 @@ call s:Group(3, 'hello', 'rastokString')
 call s:Group(4, 'nothing', 'rastokKeyword')
 call s:Group(5, 'App', 'rastokExtension')
 
-for word in ['struct', 'union', 'enum', 'map', 'array', 'table', 'bool', 'int', 'long', 'uint', 'float', 'double', 'number', 'decimal', 'string', 'bytes', 'variant', 'date', 'time', 'uuid', 'timestamp', 'timestamp_ntz', 'duration', 'media_type']
+for word in ['struct', 'union', 'enum', 'map', 'array', 'table', 'bool', 'int', 'long', 'uint', 'float', 'double', 'sbyte', 'byte', 'short', 'ushort', 'ulong', 'half', 'decimal', 'string', 'variant', 'date', 'time', 'uuid', 'timestamp', 'timestamp_ntz', 'duration']
   call s:Buffer(['input request: ' . word])
   call s:Group(1, word, 'rastokType')
 endfor

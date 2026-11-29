@@ -16,7 +16,7 @@ use crate::value::{Value, ValueDefect, ValueKind, ValuePathSegment, map_key_labe
 
 pub(crate) mod numeric;
 
-/// Stable refusal returned by the open `media_type` logical scalar.
+/// Refusal from the HTTP media-type parser, independent of the string type.
 ///
 /// Third-party parser details deliberately do not cross the core boundary:
 /// callers only need to distinguish malformed syntax, wildcard ranges and a
@@ -28,6 +28,8 @@ pub enum MediaTypeError {
     Invalid,
     /// `*/*` and subtype wildcards are media ranges, not concrete media types.
     Wildcard,
+    /// The complete Content-Type, parameters included, exceeds its character limit.
+    TooLong,
     /// The same case-insensitive parameter name was written twice.
     DuplicateParameter(String),
 }
@@ -36,6 +38,11 @@ impl fmt::Display for MediaTypeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Invalid => f.write_str("invalid media type"),
+            Self::TooLong => write!(
+                f,
+                "the complete Content-Type exceeds {} characters",
+                crate::envelope::CONTENT_TYPE_MAX_CHARS
+            ),
             Self::Wildcard => f.write_str("a media range is not a concrete media type"),
             Self::DuplicateParameter(name) => {
                 write!(f, "media-type parameter `{name}` appears twice")
@@ -59,6 +66,10 @@ impl core::error::Error for MediaTypeError {}
 /// Returns a stable [`MediaTypeError`] for malformed syntax, a wildcard range
 /// or a duplicate parameter.
 pub fn canonical_media_type(text: &str) -> Result<String, MediaTypeError> {
+    let max = crate::envelope::CONTENT_TYPE_MAX_CHARS as usize;
+    if text.len() > max && text.chars().count() > max {
+        return Err(MediaTypeError::TooLong);
+    }
     let text = text.trim_matches(|character: char| character.is_ascii_whitespace());
     let parsed = MediaType::parse(text).map_err(|_| MediaTypeError::Invalid)?;
     if parsed.ty.as_str() == "*" || parsed.subty.as_str() == "*" {
@@ -86,6 +97,9 @@ pub fn canonical_media_type(text: &str) -> Result<String, MediaTypeError> {
         canonical.push_str(&name);
         canonical.push('=');
         canonical.push_str(&value);
+    }
+    if canonical.len() > max && canonical.chars().count() > max {
+        return Err(MediaTypeError::TooLong);
     }
     Ok(canonical)
 }
@@ -742,8 +756,8 @@ pub enum DataType {
     Number,
     /// UTF-8 text.
     Text,
-    /// Canonical concrete Internet media type carried by UTF-8 text.
-    MediaType,
+    /// UTF-8 text with at most this many Unicode scalar values.
+    BoundedText(u32),
     /// Variable or fixed bytes.
     Bytes(BinaryType),
     /// Canonical temporal family.
@@ -979,7 +993,7 @@ enum TypeOrderKey<'a> {
     Decimal(&'a DecimalType),
     Number,
     Text,
-    MediaType,
+    BoundedText(u32),
     Bytes(&'a BinaryType),
     Temporal(&'a TemporalType),
     Uuid,
@@ -1039,6 +1053,8 @@ impl DataType {
 
     /// Variable opaque bytes.
     pub const BYTES: Self = Self::Bytes(BinaryType::Variable);
+    /// Type of the complete external Content-Type field, parameters included.
+    pub const CONTENT_TYPE: Self = Self::BoundedText(crate::envelope::CONTENT_TYPE_MAX_CHARS);
     /// Nanosecond duration, the friendly default.
     pub const DURATION: Self = Self::Temporal(TemporalType::Duration(TimeUnit::Nanosecond));
     /// Nanosecond UTC timestamp, the friendly default.
@@ -1056,7 +1072,7 @@ impl DataType {
             Self::Decimal(decimal) => TypeOrderKey::Decimal(decimal),
             Self::Number => TypeOrderKey::Number,
             Self::Text => TypeOrderKey::Text,
-            Self::MediaType => TypeOrderKey::MediaType,
+            Self::BoundedText(max) => TypeOrderKey::BoundedText(*max),
             Self::Bytes(binary) => TypeOrderKey::Bytes(binary),
             Self::Temporal(temporal) => TypeOrderKey::Temporal(temporal),
             Self::Uuid => TypeOrderKey::Uuid,
@@ -1125,10 +1141,11 @@ impl DataType {
         match (self, target) {
             (Self::Integer(a), Self::Integer(b)) => integer_assignable(*a, *b).then_some(Existing),
             (Self::Integer(_) | Self::Decimal(_), Self::Number)
-            | (Self::MediaType, Self::Text)
+            | (Self::BoundedText(_), Self::Text)
             | (Self::Bytes(BinaryType::Fixed(_)), Self::Bytes(BinaryType::Variable)) => {
                 Some(Existing)
             }
+            (Self::BoundedText(a), Self::BoundedText(b)) => (a <= b).then_some(Existing),
             (Self::Float(a), Self::Float(b)) => (a.bits() <= b.bits()).then_some(Existing),
             (Self::Integer(IntegerType::Signed(w) | IntegerType::Unsigned(w)), Self::Float(f)) => {
                 let bits =
@@ -1616,11 +1633,6 @@ impl DataType {
                     })
                 }
             }
-            (Self::MediaType, Value::Text(value)) => canonical_media_type(&value)
-                .map(Value::Text)
-                .map_err(|_| NarrowingFailure::NoMatch {
-                    target: Box::new(self.clone()),
-                }),
             (Self::TaggedUnion(_), value @ Value::TaggedUnion(_)) => {
                 if self.accepts(&value) {
                     Ok(value)
@@ -1792,11 +1804,17 @@ impl DataType {
             (Self::Bool, Value::Bool(_))
             | (Self::Text, Value::Text(_))
             | (Self::Null, Value::Null) => None,
-            (Self::MediaType, Value::Text(text)) => {
-                if canonical_media_type(text).as_deref() == Ok(text.as_str()) {
+            (Self::BoundedText(max), Value::Text(text)) => {
+                if text.len() <= *max as usize || text.chars().count() <= *max as usize {
                     None
                 } else {
-                    refusal(name, path, self, value, ConformanceReason::InvalidMediaType)
+                    refusal(
+                        name,
+                        path,
+                        self,
+                        value,
+                        ConformanceReason::StringTooLong { max: *max },
+                    )
                 }
             }
             (Self::Temporal(TemporalType::Date(unit)), Value::Date(days)) => {
@@ -2054,7 +2072,7 @@ impl DataType {
                 | Self::Integer(_)
                 | Self::Decimal(_)
                 | Self::Text
-                | Self::MediaType
+                | Self::BoundedText(_)
                 | Self::Bytes(_)
                 | Self::Temporal(TemporalType::Date(_))
                 | Self::Temporal(TemporalType::Time(_))
@@ -2101,7 +2119,8 @@ impl DataType {
             | (Self::Number, Self::Integer(_) | Self::Decimal(_))
             | (Self::Integer(_) | Self::Decimal(_), Self::Number) => true,
             (Self::Float(_), Self::Float(_)) => true,
-            (Self::MediaType, Self::Text) | (Self::Text, Self::MediaType) => true,
+            (Self::BoundedText(_), Self::Text | Self::BoundedText(_))
+            | (Self::Text, Self::BoundedText(_)) => true,
             (Self::Decimal(left), Self::Decimal(right)) => left.scale() == right.scale(),
             (Self::Temporal(TemporalType::Date(_)), Self::Temporal(TemporalType::Date(_)))
             | (Self::Temporal(TemporalType::Time(_)), Self::Temporal(TemporalType::Time(_)))
@@ -2511,7 +2530,7 @@ impl fmt::Display for DataType {
             }
             Self::Number => f.write_str("decimal"),
             Self::Text => f.write_str("string"),
-            Self::MediaType => f.write_str("media_type"),
+            Self::BoundedText(max) => write!(f, "string({max})"),
             Self::Bytes(BinaryType::Variable) => f.write_str("array<byte>"),
             Self::Bytes(BinaryType::Fixed(length)) => write!(f, "array<byte,{}>", length.get()),
             &Self::DURATION => f.write_str("duration"),
@@ -2575,8 +2594,11 @@ pub enum ConformanceReason {
     MalformedValue(ValueDefect),
     /// The value category cannot inhabit the declared type.
     TypeMismatch,
-    /// A text carrier is not the canonical spelling of a concrete media type.
-    InvalidMediaType,
+    /// A string has more Unicode scalar values than its declaration permits.
+    StringTooLong {
+        /// Declared character limit.
+        max: u32,
+    },
     /// A signed integer lies outside the declared width.
     SignedIntegerOutOfRange {
         /// Offending value.
@@ -2687,8 +2709,8 @@ impl fmt::Display for ConformanceViolation {
                 "` is declared {}; a {} cannot enter it",
                 self.expected, self.found
             ),
-            ConformanceReason::InvalidMediaType => {
-                write!(f, "` is not a canonical concrete media type")
+            ConformanceReason::StringTooLong { max } => {
+                write!(f, "` exceeds the limit of {max} characters")
             }
             ConformanceReason::SignedIntegerOutOfRange { bits, .. } => {
                 write!(f, "` contains a value outside the int{bits} range")
@@ -2853,8 +2875,12 @@ mod tests {
                 DataType::Float(FloatType::Binary16),
                 DataType::Float(FloatType::Binary64),
             ),
-            (DataType::Text, DataType::MediaType),
-            (DataType::MediaType, DataType::Bytes(BinaryType::Variable)),
+            (DataType::Text, DataType::BoundedText(0)),
+            (DataType::BoundedText(0), DataType::BoundedText(1)),
+            (
+                DataType::BoundedText(1),
+                DataType::Bytes(BinaryType::Variable),
+            ),
             (
                 DataType::Bytes(BinaryType::Variable),
                 DataType::Bytes(BinaryType::Fixed(
@@ -3517,16 +3543,9 @@ mod tests {
             Ok(String::from("application/problem+json; charset=UTF-8"))
         );
         assert_eq!(
-            DataType::MediaType.narrow(
-                Value::Text(String::from("application/vnd.example+json")),
-                None,
-            ),
-            Ok(Value::Text(String::from("application/vnd.example+json")))
+            canonical_media_type("image/*"),
+            Err(MediaTypeError::Wildcard)
         );
-        assert!(matches!(
-            DataType::MediaType.narrow(Value::Text(String::from("image/*")), None),
-            Err(NarrowingFailure::NoMatch { .. })
-        ));
         assert_eq!(
             canonical_media_type("text/plain; charset=utf-8; CHARSET=ascii"),
             Err(MediaTypeError::DuplicateParameter(String::from("charset")))
@@ -3535,9 +3554,19 @@ mod tests {
             canonical_media_type("not a media type"),
             Err(MediaTypeError::Invalid)
         );
-        assert!(DataType::MediaType.is_assignable_to(&DataType::Text));
-        assert!(!DataType::Text.is_assignable_to(&DataType::MediaType));
-        assert!(DataType::MediaType.is_canonical_key());
+    }
+
+    #[test]
+    fn bounded_strings_count_characters_and_preserve_their_spelling() {
+        let a = DataType::BoundedText(1);
+        let b = DataType::BoundedText(2);
+        assert!(a.is_assignable_to(&b) && b.is_assignable_to(&DataType::Text));
+        assert!(!b.is_assignable_to(&a) && !DataType::Text.is_assignable_to(&b));
+        assert!(a.is_canonical_key());
+        for (text, fits) in [("", true), ("🍐", true), ("e\u{301}", false)] {
+            let v = Value::Text(String::from(text));
+            assert_eq!(a.narrow(v.clone(), None).ok(), fits.then_some(v));
+        }
     }
 
     #[test]

@@ -19,6 +19,13 @@ The binary spelling is `array<byte>` or `array<byte,N>`. Both keep the
 compact representation. The `bytes` codec keeps its name. JSON still
 refuses binary data, even when a schema declares the byte array.
 
+`string(max)` bounds the complete string in Unicode scalar values. The
+`media_type` type and constructor are retired. The reserved external
+Content-Type is `string(255)` including parameters, not arbitrary MIME:
+check validates literals, the writer validates computed values, and an
+overlong incoming header refuses delivery. This replaces the logical
+scalar from D-2026-08-10-4, not the field's payload coupling.
+
 ## D-2026-11-29-1: Widen numeric values only when nothing is lost
 
 The same assignability relation applies at ports, bindings and inside

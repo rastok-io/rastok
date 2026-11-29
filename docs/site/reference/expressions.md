@@ -117,7 +117,6 @@ and list elements may contain an empty map.
 | `timestamp(string)` | `timestamp?` for runtime input | RFC 3339 UTC spelling ending in `Z`; an unsupported offset or invalid date yields null |
 | `decimal(string)` | `decimal?` for runtime input | Exact decimal at its written scale, with no binary-float conversion |
 | `string(x)` | `string` | Renders a string, media type, bool, integer, exact number, float, UTC timestamp, duration or enum symbol. Narrow optional and variant values first. |
-| `media_type(string)` | `media_type?` for runtime input | Concrete media type; malformed syntax, duplicates and wildcard ranges do not produce a value |
 | `asset(path)` or `asset(path, content_type)` | `array<byte>` | Build-time file contents; the second argument is for a whole-payload position and sets its content type |
 | `env(name)` | Boot reference | Admitted at the HttpClient URL setting, resolved by the deployment profile |
 | `secret(name)` | Boot reference | Admitted at HttpClient `auth_bearer`; no raw secret value in graph data |

@@ -5,8 +5,8 @@
 > [`DataType`](types.md). A Connector may implement a strict subset, but it may
 > not reinterpret or weaken a refusal. Library iteration order and physical
 > container layout never become type identity. The current plan package transports
-> every resulting logical type and union discriminant, including the open
-> `media_type` scalar, alongside instance ownership. B9
+> every resulting logical type and union discriminant, including the bound
+> of `string(max)`, alongside instance ownership. B9
 > implements the adapters in `rastok::schema_projection` and pins their reverse
 > projections, physical union mappings and refusal corpus.
 
@@ -110,7 +110,9 @@ value is mapped to a declared case before its payload is checked.
 
 Standard reverse JSON Schema projection succeeds only for distinctions the
 2020-12 vocabularies can express exactly. Inclusive integer bounds preserve
-fixed integer widths. Decimal scale, temporal units/timezones, opaque bytes,
+fixed integer widths. `maxLength` preserves the bound on `string(max)`.
+Avro and Arrow return `LossyProjection` at the bounded string's path,
+including inside a record or collection. Decimal scale, temporal units/timezones, opaque bytes,
 UUID semantics and tagged discriminants require a separately registered
 target profile; no such extension vocabulary is part of V1. Without one the
 adapter returns `UnsupportedTarget` rather than lying with plain `number`,
@@ -207,8 +209,8 @@ The admitted schema subset is deliberately exact:
   `["null", T]` type form become `T?`;
 - `integer` requires `int32` or `int64`; `number` is exact `decimal` unless
   `float` or `double` is explicit;
-- strings project to `string`, `uuid`, `date`, `timestamp`, `bytes`, or the
-  Rastok extension format `media-type` → `media_type`;
+- strings project to `string`, `uuid`, `date`, `timestamp` or `array<byte>`;
+  `maxLength` maps to `string(max)`, and the `media-type` format maps to `string`;
 - an object is either a closed struct whose complete property set is required,
   or a pure `map<string,V>`. Optional-field absence, open structs, mixed named
   and additional fields, directional `readOnly`/`writeOnly` shapes, uncarried

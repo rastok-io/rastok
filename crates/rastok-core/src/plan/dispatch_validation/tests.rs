@@ -549,7 +549,7 @@ fn contextual_constructors_are_checked_field_by_field_not_by_their_claimed_root(
     let ty = DataType::Struct(
         StructType::new(vec![
             TypeField::new("count", DataType::LONG),
-            TypeField::new("mime", DataType::MediaType),
+            TypeField::new("mime", DataType::CONTENT_TYPE),
         ])
         .unwrap(),
     );

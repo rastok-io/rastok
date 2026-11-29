@@ -460,7 +460,6 @@ pub(super) fn tokens(
                         | "long"
                         | "double"
                         | "number"
-                        | "media_type"
                         | "null"
                         | "date"
                         | "timestamp_ntz"

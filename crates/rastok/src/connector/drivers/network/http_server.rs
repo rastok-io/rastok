@@ -1209,12 +1209,21 @@ async fn dispatch_http3_request(
     let Some(reference) = next_reference(&references) else {
         return Err(());
     };
-    let ext = http_request_metadata(
+    let Ok(ext) = http_request_metadata(
         request.headers,
         request.method,
         request.path,
         HttpVersion::Http3,
-    );
+    ) else {
+        return responses
+            .send(Http3Response {
+                connection,
+                stream,
+                response: simple_response(StatusCode::BAD_REQUEST),
+            })
+            .await
+            .map_err(|_| ());
+    };
     let proposal = PendingIngress {
         handle: reference,
         proposal: IngressProposal {
@@ -1673,12 +1682,14 @@ async fn handle_request(
     let Some(reference) = next_reference(&references) else {
         return Ok(simple_response(StatusCode::SERVICE_UNAVAILABLE));
     };
-    let ext = http_request_metadata(
+    let Ok(ext) = http_request_metadata(
         headers,
         parts.method.as_str().to_string(),
         parts.uri.to_string(),
         version,
-    );
+    ) else {
+        return Ok(simple_response(StatusCode::BAD_REQUEST));
+    };
     let proposal = PendingIngress {
         handle: reference,
         proposal: IngressProposal {
@@ -1745,16 +1756,10 @@ fn http_request_metadata(
     method: String,
     uri: String,
     version: HttpVersion,
-) -> Namespace {
+) -> Result<Namespace, crate::connector::drivers::http_shared::ContentTypeTooLong> {
     let mut ext = Namespace::new();
-    if let Some(content_type) = headers
-        .get("content-type")
-        .and_then(|values| match values.as_slice() {
-            [only] => Some(only),
-            _ => None,
-        })
-        .and_then(|value| String::from_utf8(value.clone()).ok())
-        .and_then(|value| crate::datatype::canonical_media_type(&value).ok())
+    if let Some(content_type) =
+        crate::connector::drivers::http_shared::received_content_type(&headers)?
     {
         ext.insert(
             String::from("content_type"),
@@ -1787,7 +1792,7 @@ fn http_request_metadata(
         String::from("http_version"),
         MetaValue::Scalar(Scalar::Text(String::from(version.observation()))),
     );
-    ext
+    Ok(ext)
 }
 
 fn next_reference(references: &AtomicU64) -> Option<IngressProposalHandle> {
@@ -2193,9 +2198,10 @@ graph api : App {
 
     fn spawn_raw_http1(
         address: SocketAddr,
-        headers: &'static str,
+        headers: &str,
         body: &'static str,
     ) -> Receiver<Result<ObservedResponse, String>> {
+        let headers = headers.to_owned();
         let (sent, received) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let result = (|| -> Result<ObservedResponse, String> {
@@ -2588,6 +2594,49 @@ graph api : App {
                 }
             }
         });
+    }
+
+    #[test]
+    fn an_overlong_content_type_refuses_the_request_before_admission() {
+        let plan = server_plan_with("string", "");
+        let node = crate::node::Path::new(["server"]).unwrap();
+        let mut server = HttpServer::try_bind(&plan, &[node], HttpServerConfig::default()).unwrap();
+        let value = format!("text/plain; note={}", "a".repeat(239));
+        assert_eq!(value.len(), 256);
+        let response = spawn_raw_http1(
+            server.local_addresses()[0],
+            &format!("Content-Type: {value}\r\n"),
+            "ok",
+        );
+        assert_eq!(
+            response
+                .recv_timeout(Duration::from_secs(3))
+                .unwrap()
+                .unwrap()
+                .status,
+            400
+        );
+        assert!(server.poll_proposal().is_none());
+    }
+
+    #[test]
+    fn short_invalid_and_multiple_content_types_keep_the_raw_request_headers() {
+        for values in [
+            vec![b"invalid MIME".to_vec()],
+            vec![b"text/plain".to_vec(), b"application/json".to_vec()],
+        ] {
+            let headers = BTreeMap::from([(String::from("content-type"), values.clone())]);
+            let ext = http_request_metadata(headers, "POST".into(), "/".into(), HttpVersion::Http1)
+                .expect("the metadata does not refuse the delivery");
+            assert!(!ext.contains_key("content_type"));
+            assert_eq!(
+                ext.get("http_headers"),
+                Some(&MetaValue::Map(BTreeMap::from([(
+                    String::from("content-type"),
+                    values.into_iter().map(Scalar::Bytes).collect()
+                )])))
+            );
+        }
     }
 
     #[test]
