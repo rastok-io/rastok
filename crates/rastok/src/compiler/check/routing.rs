@@ -839,6 +839,13 @@ impl Checker<'_, '_> {
         if let Some(arm) = fallback {
             let destinations = self.route_destinations(&arm.destination, graph, arm.span)?;
             self.validate_route_types(&source, &destinations, graph, arm.span, Some(&remaining))?;
+            if let EdgeCaseSet::Fallback(span) = arm.cases
+                && let Some(warning) = catchall::warning(graph, &source, None, span, |case| {
+                    remaining.iter().any(|name| name == case)
+                })
+            {
+                self.bag.push(warning);
+            }
             arms.push(RouteArm {
                 cases: remaining,
                 destinations,

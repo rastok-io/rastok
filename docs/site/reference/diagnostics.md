@@ -124,7 +124,17 @@ Independent plan validation can also surface these semantic refusals.
 |---|---|---|---|
 | `W-EMPTY-INSTANCE` | A keyed `persistent` Operator can take a branch from its initial state that writes no state and does not stop. A join is checked when it fires. Without a deadline, the empty instance never closes on its own. | Add `stop` to that branch, or give the instance a delay with `idle`, `age`, or `slot`. | “`dossier` can open an instance that retains nothing on `note`” |
 
+### Lost-answer warnings
+
 ### Join warnings
+
+| Code | When it fires | What the author changes | Example message excerpt |
+|---|---|---|---|
+| `W-MATCH-CATCHALL` | A wildcard on a finite outbound Call's terminal, or in the first handler receiving it, accepts a lost-answer case that no arm names. | Name each listed case, grouped or separately, even when its destination stays the same. | “the answer may have been lost while the operation succeeded” |
+
+The warning points to the written `_`. The `source` field names the terminal,
+`owner` names the Connector or receiving Operator, and `case` lists the
+unnamed cases. Check still succeeds. See [When the answer is lost](../guide/10-when-the-answer-is-lost.md).
 
 | Code | When it fires | What the author changes | Example message excerpt |
 |---|---|---|---|

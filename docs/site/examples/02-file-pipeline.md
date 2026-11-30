@@ -140,13 +140,13 @@ PASS files.empty
 PASS files.utf8
 PASS files.directory
 FAIL files.single_byte
-     expect app.bytes_read == 1  (file-pipeline.rkg:76)
+     expect app.bytes_read == 1  (file-pipeline.rkg:84)
      nothing observed
      expected 1 matching delivery on app.bytes_read, but observed 0
-     expect write_file.in where size(data) == 1  (file-pipeline.rkg:77)
+     expect write_file.in where size(data) == 1  (file-pipeline.rkg:85)
      nothing observed
      where size(data) == 1 is false for 0 of 0 deliveries; count 0, expected 1
-     expect app.empty == nothing  (file-pipeline.rkg:78)
+     expect app.empty == nothing  (file-pipeline.rkg:86)
      observed app.empty: true
      expected no deliveries on app.empty, but observed 1
      golden divergence: record 7: emissions(23)[0][0]; expected "bytes_read"; got "empty"; cause: TRANSACTION "inspect" · trigger "p:in" · cause_id absent

@@ -9,6 +9,7 @@
 
 mod annotation_arguments;
 mod birth;
+mod catchall;
 mod dispatch;
 mod extensions;
 mod loop_control;
@@ -184,6 +185,8 @@ pub const E_LOOP_TERMINAL: Code = Code::new("E-LOOP-TERMINAL");
 pub const E_LOOP_CARDINALITY: Code = Code::new("E-LOOP-CARDINALITY");
 /// An authored Again can repeat a visible Call without an idempotence guarantee.
 pub const W_LOOP_REPEAT: Code = Code::new("W-LOOP-REPEAT");
+/// A wildcard handles a Call terminal that does not prove whether the operation happened.
+pub const W_MATCH_CATCHALL: Code = Code::new("W-MATCH-CATCHALL");
 /// A Retry policy value or contribution contradicts its Contract.
 pub const E_RETRY: Code = Code::new("E-RETRY");
 /// A second Operator handler names the same activation.
@@ -607,6 +610,8 @@ struct Checker<'bag, 'registry> {
     /// metadata schema has been sealed. That makes `meta.app.<leaf>` precise
     /// without a second type system or a runtime-only guess.
     pending_instances: Vec<PendingInstance>,
+    /// Authored handler wildcards, before closed dispatch expands them into named cases.
+    handler_remainders: BTreeMap<Endpoint, catchall::Remainder>,
     /// Invocation-bound Connector attributes are checked after the complete
     /// application metadata schema and owner-instance key types are known.
     /// The delay is checker-local: the expression still enters HIR identity
@@ -716,6 +721,7 @@ impl<'bag, 'registry> Checker<'bag, 'registry> {
             type_stack: Vec::new(),
             reported_annotation_refusals: BTreeSet::new(),
             pending_instances: Vec::new(),
+            handler_remainders: BTreeMap::new(),
             pending_connector_attributes: Vec::new(),
             declared_outputs: BTreeSet::new(),
             unit_constants: BTreeMap::new(),
@@ -2256,6 +2262,9 @@ impl Checker<'_, '_> {
                         .with_field("case", case),
                 );
                 continue;
+            }
+            for rule in &resolved.rules {
+                self.check_handler_remainders(rule, &graph);
             }
             graph.routes.extend(resolved.rules);
             for candidate in resolved.edges {

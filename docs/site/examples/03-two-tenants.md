@@ -134,15 +134,15 @@ rastok simulate examples/keyed-retry.rkg --compare examples/traces/two-tenants
 
 ```text
 FAIL ui_tour.two_tenants
-     expect app.done where data.tenant == "alice"  (keyed-retry.rkg:91)
+     expect app.done where data.tenant == "alice"  (keyed-retry.rkg:92)
      nothing observed
      where data.tenant == "alice" is false for 0 of 0 deliveries; count 0, expected 1
-     expect answer.in where data is Answer && data.tenant == "alice"  (keyed-retry.rkg:92)
+     expect answer.in where data is Answer && data.tenant == "alice"  (keyed-retry.rkg:93)
      nothing observed
      where data is Answer && data.tenant == "alice" is false for 0 of 0 deliveries; count 0, expected 1
-     golden divergence: record 6: retry_protocol(43) . parent_id(2)[0][4]; expected e0091a67cd4992a8…(32 bytes); got 8783e6cca4a7d30f…(32 bytes); cause: TRANSACTION "model" · trigger "l:retry" · cause_id f3df1105112054d3…(16 bytes)
+     golden divergence: record 6: retry_protocol(43) . parent_id(2)[0][4]; expected c751058a3ed0253b…(32 bytes); got e51e9d1b3c6e62b5…(32 bytes); cause: TRANSACTION "model" · trigger "l:retry" · cause_id f3df1105112054d3…(16 bytes)
 FAIL ui_tour.lifetime
-     golden divergence: record 6: retry_protocol(43) . parent_id(2)[0][4]; expected e0091a67cd4992a8…(32 bytes); got 8783e6cca4a7d30f…(32 bytes); cause: TRANSACTION "model" · trigger "l:retry" · cause_id f3df1105112054d3…(16 bytes)
+     golden divergence: record 6: retry_protocol(43) . parent_id(2)[0][4]; expected c751058a3ed0253b…(32 bytes); got e51e9d1b3c6e62b5…(32 bytes); cause: TRANSACTION "model" · trigger "l:retry" · cause_id f3df1105112054d3…(16 bytes)
 2 scenario(s), 2 failed
 ```
 

@@ -316,6 +316,13 @@ limit on either fixed workload does not merge.
 | 4c, primitive types and lossless JSON reads | 973,960 (+1,936) | 85,020 (0) | 1,043,464 (+1,904) | 69,700 (0) |
 | 4c review, bounded string literals in union branches and collections | 973,944 (-16) | 85,020 (0) | 1,043,448 (-16) | 69,700 (0) |
 | 4c review, bounded literal map keys | 974,168 (+224) | 85,020 (0) | 1,043,680 (+232) | 69,700 (0) |
+| 5, Process exit symbols and the lost-answer advisory | 974,168 (0) | 85,020 (0) | 1,043,680 (0) | 69,700 (0) |
+
+At gate 5 the regenerated Echo and three-attempt Retry packages both returned
+`SPIKE_OK`. Under the 1 MiB code limit the margins are 74,408 B and 4,896 B,
+respectively. Neither the new enum spelling nor the host-only advisory grew
+the images. The [identity inventory](language-0.2-identity.md#process-exit-symbols-and-sensitivity-levels)
+records the package hash changes separately from those measurements.
 
 Gate 4c: Echo retained 67 records and Retry retained 17 after recovery.
 Both returned `SPIKE_OK` with their gate 4b package hashes. Code headroom

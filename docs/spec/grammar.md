@@ -510,6 +510,7 @@ complete tagged value:
 request.exit -> match {
   Completed                  -> nothing
   TimeoutExpired | DnsFailed -> retry
+  DecodeFailed | ProtocolFailed | BodyTooLarge | OutcomeUnknown -> failed
   _                          -> failed
 }
 ```

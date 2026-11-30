@@ -310,7 +310,7 @@ fn guide_chapters_have_a_checked_learning_path() {
         .map(|entry| entry.unwrap().path())
         .collect();
     chapters.sort();
-    assert_eq!(chapters.len(), 9);
+    assert_eq!(chapters.len(), 10);
     let mut orders = std::collections::BTreeSet::new();
     for (index, path) in chapters.iter().enumerate() {
         let (front, body) = markdown(path);

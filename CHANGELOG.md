@@ -19,6 +19,11 @@ carry their own number. Every changelog entry states them.
 
 ## Unreleased
 
+`check` reports `W-MATCH-CATCHALL` when an unnamed lost-answer case reaches
+a wildcard on a finite outbound Call's terminal route or in the first
+handler receiving it directly. Naming the cases documents the decision.
+The warning neither rejects the program nor changes its plan.
+
 Enum symbols use PascalCase. A Process reports `OutputOverflow.reason` as
 `Budget` or `Capacity`; JSON preserves that spelling. Declaring `ProcessExit`
 in a graph changes its semantic hash even if no handler reads the reason.

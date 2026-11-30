@@ -65,19 +65,56 @@ fn assert_status(output: &Output, expected: i32) {
 }
 
 #[track_caller]
-fn assert_check_passes(file: &str) {
+fn checked(file: &str) -> Output {
     let output = cli(&["check", file]);
     assert_status(&output, 0);
     assert!(stdout(&output).starts_with("ok: "), "{output:?}");
-    assert!(stderr(&output).is_empty(), "{output:?}");
+    output
+}
+
+const PROCESS_UNCERTAIN: &str =
+    "CaptureFailed|DecodeFailed|OutcomeUnknown|OutputOverflow|TimeoutExpired";
+const HTTP_UNCERTAIN: &str =
+    "BodyTooLarge|DecodeFailed|OutcomeUnknown|ProtocolFailed|TimeoutExpired";
+
+#[track_caller]
+fn assert_only_catchall(report: &str, source: &str, cases: &str) {
+    assert!(!report.trim_end().contains("\n\n"), "{report}");
+    let message = report.lines().next().unwrap_or_default();
+    let named = cases.replace('|', "`, `");
+    assert!(
+        message.starts_with("warning[W-MATCH-CATCHALL]: "),
+        "{report}"
+    );
+    assert!(message.contains(&format!("`{source}`")), "{report}");
+    assert!(
+        message.contains(&format!("also receives `{named}`")),
+        "{report}"
+    );
+    for field in [
+        format!("  = source: {source}"),
+        format!("  = case: {cases}"),
+    ] {
+        assert!(report.lines().any(|line| line == field), "{report}");
+    }
 }
 
 #[track_caller]
 fn assert_scenarios_pass(file: &str, scenarios: &[&str]) {
-    assert_check_passes(file);
+    assert_passing_scenarios(file, scenarios, None);
+}
+
+#[track_caller]
+fn assert_passing_scenarios(file: &str, scenarios: &[&str], catchall: Option<(&str, &str)>) {
+    let checked = checked(file);
+    if let Some((source, cases)) = catchall {
+        assert_only_catchall(stderr(&checked), source, cases);
+    } else {
+        assert!(stderr(&checked).is_empty(), "{checked:?}");
+    }
     let output = cli(&["simulate", file]);
     assert_status(&output, 0);
-    assert!(stderr(&output).is_empty(), "{output:?}");
+    assert_eq!(stderr(&output), stderr(&checked));
     let mut expected = String::new();
     for scenario in scenarios {
         expected.push_str(&format!("PASS {scenario}\n"));
@@ -215,10 +252,15 @@ fn r176_a_known_timestamp_in_a_json_request_refuses_at_check() {
 #[test]
 fn r176_a_variant_request_still_fails_dynamically_with_decode_failed() {
     let file = "R-176-date-through-a-variant.rkg";
-    assert_check_passes(file);
+    let checked = checked(file);
+    assert_only_catchall(
+        stderr(&checked),
+        "orders.exit",
+        "BodyTooLarge|OutcomeUnknown|ProtocolFailed",
+    );
     let output = cli(&["simulate", file]);
     assert_status(&output, 1);
-    assert!(stderr(&output).is_empty(), "{output:?}");
+    assert_eq!(stderr(&output), stderr(&checked));
     assert_eq!(
         stdout(&output),
         concat!(
@@ -266,23 +308,28 @@ fn r164_one_advance_and_four_advances_deliver_session_replies_at_the_same_instan
 
 #[test]
 fn r164_one_advance_and_four_advances_deliver_the_same_mock_replies() {
-    assert_scenarios_pass(
+    assert_passing_scenarios(
         "R-164-advance-and-fake.rkg",
         &[
             "r164.four_samples_in_one_advance",
             "r164.the_same_four_samples_in_four_advances",
         ],
+        Some((
+            "sensor.exit",
+            "BodyTooLarge|DecodeFailed|OutcomeUnknown|ProtocolFailed",
+        )),
     );
 }
 
 #[test]
 fn r088_a_retry_mock_observes_the_opening_time_of_its_attempt() {
-    assert_scenarios_pass(
+    assert_passing_scenarios(
         "R-088-stale-now-in-a-fake.rkg",
         &[
             "r088.the_scenario_stops_on_the_attempt",
             "r088.the_attempt_falls_inside_one_advance",
         ],
+        Some(("job.exit", PROCESS_UNCERTAIN)),
     );
 }
 
@@ -306,9 +353,10 @@ fn r166_a_websocket_server_mock_is_a_named_deferral() {
 
 #[test]
 fn r092_an_exit_expectation_observes_each_retry_attempt() {
-    assert_scenarios_pass(
+    assert_passing_scenarios(
         "R-092-expect-on-exit.rkg",
         &["r092.an_expectation_on_exit_sees_every_attempt"],
+        Some(("job.exit", PROCESS_UNCERTAIN)),
     );
 }
 
@@ -326,7 +374,7 @@ fn r139_mock_secrets_require_a_profile_and_name_missing_environment_values() {
         .expect("simulate with the synthetic deployment profile");
 
     assert_status(&missing_profile, 1);
-    assert!(stderr(&missing_profile).is_empty(), "{missing_profile:?}");
+    assert_only_catchall(stderr(&missing_profile), "agent.exit", HTTP_UNCERTAIN);
     for detail in [
         "AGENT_TOKEN",
         "agent.auth_bearer",
@@ -344,11 +392,12 @@ fn r139_mock_secrets_require_a_profile_and_name_missing_environment_values() {
         stdout(&missing_environment).is_empty(),
         "{missing_environment:?}"
     );
-    assert!(stderr(&missing_environment).contains(
-        "secret `AGENT_TOKEN`: the environment variable `R139_TOKEN` named by the deployment profile is not set"
-    ), "{missing_environment:?}");
+    assert_eq!(
+        stderr(&missing_environment),
+        "error: secret `AGENT_TOKEN`: the environment variable `R139_TOKEN` named by the deployment profile is not set\n"
+    );
     assert_status(&supplied, 0);
-    assert!(stderr(&supplied).is_empty(), "{supplied:?}");
+    assert_eq!(stderr(&supplied), stderr(&missing_profile));
     assert_eq!(
         stdout(&supplied),
         "PASS r139.a_fake_stands_for_the_connector\n1 scenario(s), 0 failed\n"
@@ -647,18 +696,26 @@ fn r169_a_join_bound_without_an_instance_key_does_not_prove_pairing() {
 }
 
 #[track_caller]
-fn simulate_join_with_only_birth_warning(file: &str, owner: &str, trigger: &str) -> Output {
-    let checked = cli(&["check", file]);
-    assert_status(&checked, 0);
-    assert!(stdout(&checked).starts_with("ok: "));
-    let warning = stderr(&checked);
+fn simulate_join_with_birth_warning(
+    file: &str,
+    owner: &str,
+    trigger: &str,
+    catchall: Option<(&str, &str)>,
+) -> Output {
+    let checked = checked(file);
+    let report = stderr(&checked);
+    let mut warnings = report.trim_end().split("\n\n");
+    let warning = warnings.next().unwrap_or_default();
+    if let Some((source, cases)) = catchall {
+        assert_only_catchall(warnings.next().unwrap_or_default(), source, cases);
+    }
+    assert!(
+        warnings.next().is_none(),
+        "unexpected diagnostic:\n{report}"
+    );
     assert!(
         warning.starts_with("warning[W-EMPTY-INSTANCE]:"),
         "{warning}"
-    );
-    assert!(
-        !warning.trim_end().contains("\n\n"),
-        "unexpected additional diagnostic:\n{warning}"
     );
     for field in [
         format!("  = owner: {owner}"),
@@ -671,16 +728,17 @@ fn simulate_join_with_only_birth_warning(file: &str, owner: &str, trigger: &str)
         "{warning}"
     );
     let simulated = cli(&["simulate", file]);
-    assert_eq!(stderr(&simulated), warning);
+    assert_eq!(stderr(&simulated), report);
     simulated
 }
 
 #[test]
 fn r169_a_keyed_and_bounded_join_is_accepted_without_a_pairing_warning() {
-    let output = simulate_join_with_only_birth_warning(
+    let output = simulate_join_with_birth_warning(
         "R-169-join-keyed-and-bounded.rkg",
         "pair",
         "(body, exit)",
+        Some(("catalog.exit", HTTP_UNCERTAIN)),
     );
     assert_status(&output, 0);
     assert_eq!(
@@ -948,7 +1006,7 @@ fn r081_eof_does_not_wait_for_a_pending_deadline_alone() {
 #[test]
 fn r181_a_join_bound_alone_still_does_not_close_its_instance() {
     let file = "R-181-open-instance.rkg";
-    let output = simulate_join_with_only_birth_warning(file, "decide", "(request, decision)");
+    let output = simulate_join_with_birth_warning(file, "decide", "(request, decision)", None);
     assert_status(&output, 1);
     assert_eq!(
         stdout(&output),

@@ -116,6 +116,9 @@ attribute. See `docs/spec/retry.md`, `docs/spec/effects-and-sagas.md` and the
 
 ## Next
 
+If a partner may have acted before its response disappeared, read
+[When the answer is lost](10-when-the-answer-is-lost.md).
+
 Continue with [Privacy, secrets and measurements](08-privacy-secrets-and-measurements.md). Practice the distinction
 in [Countdown](../examples/07-countdown.md) and
 [Webhook to partner](../examples/04-webhook-to-partner.md): identify the

@@ -1162,7 +1162,7 @@ impl Checker<'_, '_> {
     }
 }
 
-fn connector_call_semantics(node: &Node) -> Option<crate::connector::CallSemantics> {
+pub(super) fn connector_call_semantics(node: &Node) -> Option<crate::connector::CallSemantics> {
     let NodeSemantics::Connector {
         contract,
         roles,

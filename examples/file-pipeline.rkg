@@ -34,8 +34,16 @@ graph file_pipeline : App {
   inspect.bytes_read -> bytes_read
   inspect.empty -> empty
   write_file.out -> nothing
-  read_file.exit -> match { Completed -> nothing; _ -> failed }
-  write_file.exit -> match { Completed -> nothing; _ -> failed }
+  read_file.exit -> match {
+    Completed -> nothing
+    AtomicReplaceUnavailable | InvalidPath | IoFailed | NotAFile | NotFound
+      | OutcomeUnknown | PermissionDenied | ReadLimitExceeded | TimeoutExpired -> failed
+  }
+  write_file.exit -> match {
+    Completed -> nothing
+    AtomicReplaceUnavailable | InvalidPath | IoFailed | NotAFile | NotFound
+      | OutcomeUnknown | PermissionDenied | ReadLimitExceeded | TimeoutExpired -> failed
+  }
 }
 
 lab files {

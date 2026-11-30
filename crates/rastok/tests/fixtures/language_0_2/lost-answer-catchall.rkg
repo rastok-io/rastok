@@ -1,0 +1,66 @@
+type Booking = struct { ref: string, room: string }
+type Outcome = union { Booked { ref: string }, Failed { ref: string } }
+graph app : App {
+  input in: Booking
+  output out: Outcome
+  operator send {
+    input in: Booking
+    output out: variant
+    on in {
+      val body = { ref = data.ref; room = data.room }
+      val wire = body as variant
+      out = { meta.app.ref = data.ref; data = wire }
+    }
+  }
+  connector book : HttpClient {
+    url = "https://hotel.example.test/bookings"
+    method = "POST"
+    codec = json
+    timeout = duration("5s")
+    behavior = deterministic
+  }
+  operator settle {
+    input in: HttpClientExit
+    output out: Outcome
+    on in match {
+      data is Completed && data.status == 201 => out = Booked { ref = meta.app.ref as string }
+      _ => out = Failed { ref = meta.app.ref as string }
+    }
+  }
+  in -> send -> book
+  book.out -> nothing
+  book.exit -> settle
+  settle.out -> out
+}
+lab r142 {
+  mock book {
+    on in where data is Booking && data.room == "slow" { out = nothing }
+    on in where data is Booking && data.room == "offline" { exit = DnsFailed {} }
+    on in where data is Booking && data.room == "taken" {
+      out = { error = "room already taken" }
+      exit = Completed { status = 409 }
+    }
+    on in {
+      out = { ok = true }
+      exit = Completed { status = 201 }
+    }
+  }
+  scenario an_answered_booking_is_booked {
+    app.in = { ref = "r-1"; room = "sea view" }
+    expect app.out == Booked { ref = "r-1" }
+  }
+  scenario a_refused_booking_failed {
+    app.in = { ref = "r-2"; room = "taken" }
+    expect app.out == Failed { ref = "r-2" }
+  }
+  scenario a_booking_that_never_left_failed {
+    app.in = { ref = "r-3"; room = "offline" }
+    expect app.out == Failed { ref = "r-3" }
+  }
+  scenario a_lost_answer_ends_failed {
+    app.in = { ref = "r-4"; room = "slow" }
+    expect 1 book.in
+    advance duration("6s")
+    expect app.out == Failed { ref = "r-4" }
+  }
+}
