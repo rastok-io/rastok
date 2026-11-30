@@ -35,8 +35,9 @@ references and duplicate orders within a section. Empty strings and empty lists 
 meet a required field. No field is optional in the following tables.
 
 General contains `index.md` (Overview, order 1), `getting-started.md`
-(Getting Started, order 2) and `debugger.md` (The debugger, a guided tour,
-order 3). The site appends AI Agents after these pages. The eight runnable
+(Getting Started, order 2), `debugger.md` (The debugger, a guided tour,
+order 3) and `migration.md` (Migrating from 0.1 to 0.2, order 4).
+The site appends AI Agents after these pages. The eight runnable
 example pages live in `examples/`.
 
 The User Guide lives in `guide/`, between General and Examples in the site

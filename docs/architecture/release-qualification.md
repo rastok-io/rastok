@@ -321,6 +321,13 @@ limit on either fixed workload does not merge.
 | 1-interne, Rust string and lifetime names | 974,652 (+208) | 85,020 (0) | 1,044,164 (+208) | 69,700 (0) |
 | 1-interne review, source notation in diagnostics | 974,416 (-236) | 85,020 (0) | 1,043,876 (-288) | 69,700 (0) |
 | 1-interne second review, string helpers and refusal messages | 974,432 (+16) | 85,020 (0) | 1,043,892 (+16) | 69,700 (0) |
+| 0.2.0-alpha final candidate (1 December 2026) | 974,424 (-8) | 85,020 (0) | 1,043,884 (-8) | 69,700 (0) |
+
+The final Echo image passed the CI semantic-hash check and retained 67
+records. Retry retained 17 records through recovery. Both returned
+`SPIKE_OK`. Echo has 74,152 B of code headroom and 46,052 B of heap
+headroom; Retry has 4,692 B of code headroom and 61,372 B of heap
+headroom under the same limits.
 
 Both images returned `SPIKE_OK` in both reviews. After the second review,
 Echo has 74,144 B of code headroom and Retry has 4,684 B. The package

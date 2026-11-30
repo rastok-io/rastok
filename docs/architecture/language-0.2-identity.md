@@ -1,5 +1,46 @@
 # Language 0.2: semantic identity inventory
 
+## Release checkpoint: 0.1.1 to 0.2.0-alpha
+
+Each compiler checked its own revision of the published examples. Of 17
+sources, 15 produce plans in both versions. Eleven of those plans change
+identity; four keep their identity. The two sketches produce no plan in
+either version; their diagnostic codes are unchanged. The sections below
+give the intermediate hashes and the reason for each change.
+
+| Published program | 0.1.1-alpha | 0.2.0-alpha | Reason |
+| --- | --- | --- | --- |
+| `docs/examples/codex-websocket-gateway.rkg` | `ba7ca75e7c0e7d70225e5be125a574ee05a969090630e0d2c3a4693efd6c141e` | `83587b0126b75266ee560e1c2f1d66e852c474e4cdb59b2a2f6ffbc2054e03d6` | Process exit symbols. |
+| `docs/examples/dsl-showcase-complex.rkg` | No plan | No plan | Sketch, not an executable example. |
+| `docs/examples/expense-approval.rkg` | `ee970253d5ab95691c6165a56fd03e0fb480357147ca81afd2ea87cc1f798c94` | `3752df3ce24bfabe003ccacbe7705287108a8666a56c13303677c9b66f8bff23` | Both approval branches stop the instance; the HTTP exit carries a message. |
+| `docs/examples/teams-codex-gateway.rkg` | No plan | No plan | Sketch, not an executable example. |
+| `examples/agent-chat.rkg` | `b6871786eb9c0e1c52f0ab12816c34a357b04761b9f85dd229d015947ee65caf` | `aa16fe5ffdef10295357a693ed33001cf3c671539c3d8fe3651aef481f7b9d42` | Optional JSON reads, bounded Content-Type and Process exit symbols. |
+| `examples/agent-dialogue.rkg` | `29ccff29c4e517630244c2c2ce2ea01ce52e07a2dc2ecfd48a1c023f534bfff7` | `50fb5b004e35b5c06f9d4f10167cb957c3b65caf76b9446efe83066f45263281` | Process exit symbols. |
+| `examples/agent-gateway.rkg` | `ac6c4c2d255b18e2190c317d4714b1594ce3305770f86dc1d982c53699dc88de` | `09b7386ab91cea048faf6c0cf63cfe38a07c984f2572d85800e25c600eeb03ae` | Process exit symbols. |
+| `examples/agent-http.rkg` | `09af51bcfa63123b15fecff35ddc2c1c44a2931e05e23fdf2fa734239f18963e` | `52b765ba79b1ea25c92d5d716d0d2f3e91bcd159dd81809e858b354dcd122d2d` | Two-hour idle sessions, named exit routes and the HTTP exit message. |
+| `examples/countdown.rkg` | `5c50af9b240a4af94e8a27501f54e493943281f91dff4a167f2a5e208a6b9406` | Same hash | Unchanged plan. |
+| `examples/csv-count.rkg` | `b021342e17286a4304d07d22795f5ab9f7654fc885fe8b57ad22e90d8c5821ef` | `1c05075a1714065a23b59efddcffc9e26ecf3618ddee3760216b2944f32277ed` | Process exit symbols. |
+| `examples/echo.rkg` | `a062a5a89b3514eda407523eca54910ec81bdcbc613d93f1f7be36f903ba90a1` | `9ba2a599be4fa4586f4e5caa737849b3e343a968d38a7eb99e3aa57475e105cf` | Process exit symbols. |
+| `examples/file-pipeline.rkg` | `850c57014dd9a7240ea670306bbdef0040e96ff2d78bfebfde32938a9ef9d44d` | Same hash | The byte type keeps its compact encoding; spelling out the exit routes preserves the plan. |
+| `examples/gauge.rkg` | `0d3ad43d9fb09c8626146342f6a50d1f4c387a8de52a47a3134a408cf74cb22e` | Same hash | Unchanged plan. |
+| `examples/jsonl.rkg` | `21d029fd305c7c7612d078ef59fd22a9038a5d1c2ee04826ba0f22ba4822e33d` | `8a3319716d854843bb67ad2c3cea45747767ff808eb924f3c8f0b603cf5d64f1` | Optional JSON member reads and Process exit symbols. |
+| `examples/keyed-retry.rkg` | `a6e528bbc1a7f1ecd9cfed6773a2bba1fc6f8342350821f799b623f140309510` | `c751058a3ed0253b05373a1955404b4fe6683ecd8ba7ed98790863abfd6bfc06` | Process exit symbols. Listing the remaining exit routes preserves their meaning. |
+| `examples/sensor-alarm.rkg` | `2b7994353b59abd40ccbb012e61b97011d377c86555e575fdc7c18c8c20caf04` | Same hash | Explicit persistent lifetimes preserve the old plan. The warnings do not enter it. |
+| `examples/webhook-to-partner.rkg` | `9a9eac02bc87dbaccce163954edee0b2d2788c76749ed710258e25a52ab48a88` | `4583fb2221dac2d4c535ef23eb79b2682fb02d8aafe91e8ace4e365738c854aa` | Five-minute idle delivery instances with closing budgets, named exit routes and the HTTP exit message. |
+
+Regenerating the 31 checked-in reference traces from the candidate reproduces
+all 593 journal records and all 31 seals, byte for byte. Compared with the
+0.1.1 release, 22 whole traces are unchanged. The other nine are two HTTP
+response traces (the new exit message), two keyed Retry traces (the parent
+plan identity), and five webhook traces (the idle lifecycle and Retry
+parent identity). The gate-by-gate comparisons below identify the records.
+
+Changing the crate version from the integration build does not change a
+plan or a record. All 174 tracked sources and 79 language witnesses have
+the same check and simulation results as at `445a71d2`; all 223 generated
+trace files match. The two source-spelling witnesses retain the hashes
+listed under [Source spellings](#26-november-2026-source-spellings).
+
 ## HttpClient codec refusal messages
 
 The baseline is `dfd6b933`. The closed `HttpClientExit` union now includes

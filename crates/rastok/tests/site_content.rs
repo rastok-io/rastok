@@ -73,15 +73,14 @@ fn reference(path: &str, extension: &str) {
     );
 }
 
-#[test]
-fn lab_reference_programs_compile_and_pass_their_scenarios() {
-    let (_, body) = markdown(&root().join("docs/site/reference/lab.md"));
+fn check_documented_labs(page: &str) {
+    let (_, body) = markdown(&root().join(page));
     let catalog = rastok::connector::contract::ContractCatalog::try_m0().unwrap();
     let mut programs = 0;
     for block in body.split("```rkg\n").skip(1) {
         let source = block.split_once("\n```").expect("closed program block").0;
         let compilation = rastok::compiler::compile(&[source], &catalog)
-            .unwrap_or_else(|diagnostics| panic!("Lab reference: {diagnostics:?}"));
+            .unwrap_or_else(|diagnostics| panic!("{page}: {diagnostics:?}"));
         let mut scenarios = 0;
         for lab in &compilation.labs {
             for run in rastok::lab::run_program(
@@ -91,14 +90,55 @@ fn lab_reference_programs_compile_and_pass_their_scenarios() {
                 lab,
                 None,
             ) {
-                assert!(run.report.passed(), "Lab reference: {:?}", run.report);
+                assert!(run.report.passed(), "{page}: {:?}", run.report);
                 scenarios += 1;
             }
         }
         assert!(scenarios > 0, "each program demonstrates an executable Lab");
         programs += 1;
     }
-    assert!(programs > 0, "the reference contains a complete program");
+    assert!(programs > 0, "{page} contains a complete program");
+}
+
+#[test]
+fn lab_reference_programs_compile_and_pass_their_scenarios() {
+    check_documented_labs("docs/site/reference/lab.md");
+}
+
+#[test]
+fn migration_examples_compile_and_pass_their_scenarios() {
+    check_documented_labs("docs/site/migration.md");
+}
+
+#[test]
+fn the_httpclient_migration_quotes_the_refusal_for_the_old_mock() {
+    let (_, page) = markdown(&root().join("docs/site/migration.md"));
+    let source = r#"graph app : App {
+      input in: string
+      connector peer : HttpClient {
+        url = "https://peer.example.test/"
+        timeout = duration("1s")
+        codec = string; behavior = deterministic
+      }
+      in -> peer
+      peer.out -> nothing
+      peer.exit -> nothing
+    }
+    lab L { mock peer { on in { exit = DecodeFailed {} } } }"#;
+    let catalog = rastok::connector::contract::ContractCatalog::try_m0().unwrap();
+    let errors = rastok::compiler::compile(&[source], &catalog).expect_err("old mock");
+    let [diagnostic] = errors.diagnostics() else {
+        panic!("expected just the constructor refusal: {errors:?}");
+    };
+    assert_eq!(diagnostic.code().as_str(), "E-PORT-TYPE");
+    let line = format!("error[{}]: {}", diagnostic.code(), diagnostic.message());
+    assert!(page.lines().any(|quoted| quoted == line), "{line}");
+    let new_case = r#"DecodeFailed { message = "…" }"#;
+    assert!(page.lines().any(|row| row.starts_with('|')
+        && row.contains("`DecodeFailed {}`")
+        && row.contains(new_case)));
+    let migrated = source.replace("DecodeFailed {}", new_case);
+    rastok::compiler::compile(&[&migrated], &catalog).expect("migrated mock");
 }
 
 #[test]
@@ -107,6 +147,7 @@ fn public_pages_have_the_site_contract_and_existing_artifacts() {
         ("index.md", 1),
         ("getting-started.md", 2),
         ("debugger.md", 3),
+        ("migration.md", 4),
     ] {
         let (front, _) = markdown(&root().join("docs/site").join(name));
         let page: Page = serde_yaml_ng::from_str(&front).unwrap();
@@ -577,6 +618,7 @@ fn public_page_links_and_typography_are_valid() {
             "index.md",
             "getting-started.md",
             "debugger.md",
+            "migration.md",
             "guide",
             "examples",
             "reference",
