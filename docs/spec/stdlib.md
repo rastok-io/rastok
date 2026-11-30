@@ -283,10 +283,16 @@ request.
 | idempotent / behavior | `idempotent: bool = false`; `behavior` required; both plan-evaluated |
 | Attributes | required invocation `url: string` (M1.8 A4 additionally admits the exact boot reference `env("NAME")`); invocation `method: string = "GET"`, optional typed `headers`, open `custom_headers`, `auth_bearer` (A4 admits only `secret("logical/path")` at boot), `idempotency_key`; required plan `codec`; plan `max_body: ByteSize = "8MiB"` bounds request and response bodies; required positive instance `timeout`; optional instance `tls_ca`, plus paired `tls_certificate`/`tls_private_key`; ordered plan `versions = ["http/3", "http/2", "http/1.1"]`; `zero_rtt = disabled` |
 | Correlator | protocol-native: HTTP request ↔ response |
-| Outcome cases | `Completed { status: int }`, `ServerError { status: int }`, `DnsFailed`, `ConnectFailed`, `TlsFailed`, `ProtocolFailed`, `TimeoutExpired`, `BodyTooLarge { limit: ulong }`, `DecodeFailed`, `OutcomeUnknown` |
+| Outcome cases | `Completed { status: int }`, `ServerError { status: int }`, `DnsFailed`, `ConnectFailed`, `TlsFailed`, `ProtocolFailed`, `TimeoutExpired`, `BodyTooLarge { limit: ulong }`, `DecodeFailed { message: string }`, `OutcomeUnknown` |
 | Application profile | outbound finite Call and Loop-admissible; exactly one request `in`, exactly one `out` iff the exit is `Completed` or `ServerError`, then exactly one terminal `exit`; terminal visibility is the conservative [C1 table](../architecture/retry-c1-algebra.md) |
 | Instances | singleton by default; the common Node attribute `instance.key` may key the Connector |
 | Journal / sim | method, resolved URL, canonical ordinary headers, exact body, idempotency material and a logical bearer `SecretName` seal before EGRESS open; physical bearer bytes are fixed by the run header and overlaid only in the real Driver; the contract-specific Lab twin scripts only the post-open outcome |
+
+`DecodeFailed.message` distinguishes a request that could not be encoded
+from a response that could not be read. It identifies the offending declared
+member and the expected type or codec. When the whole body is unreadable it
+names the port instead. It never includes the rejected value, body, or a
+key supplied by the peer. Neither refusal delivers a partial value on `out`.
 
 The hosted H4 Driver attempts declared versions in order, skipping backends
 not compiled into the runtime. It may fall back only before request bytes can

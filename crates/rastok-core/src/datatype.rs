@@ -2786,19 +2786,30 @@ pub struct ConformanceViolation {
     pub reason: ConformanceReason,
 }
 
+impl ConformanceViolation {
+    /// Declared path for a diagnostic. Dynamic map keys and case names are
+    /// data, not schema labels, and must not appear in a journaled message.
+    pub fn display_path(&self) -> impl fmt::Display + '_ {
+        fmt::from_fn(|f| {
+            f.write_str(&self.name)?;
+            for segment in &self.path {
+                match segment {
+                    ValuePathSegment::Field(name) => write!(f, ".{name}")?,
+                    ValuePathSegment::Index(index) => write!(f, "[{index}]")?,
+                    ValuePathSegment::MapKey(_) => f.write_str("<key>")?,
+                    ValuePathSegment::MapValue(_) => f.write_str("[*]")?,
+                    ValuePathSegment::UnionBranch(branch) => write!(f, "<branch:{branch}>")?,
+                    ValuePathSegment::TaggedField { field, .. } => write!(f, "<case>.{field}")?,
+                }
+            }
+            Ok(())
+        })
+    }
+}
+
 impl fmt::Display for ConformanceViolation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "`{}", self.name)?;
-        for segment in &self.path {
-            match segment {
-                ValuePathSegment::Field(name) => write!(f, ".{name}")?,
-                ValuePathSegment::Index(index) => write!(f, "[{index}]")?,
-                ValuePathSegment::MapKey(_) => f.write_str("<key>")?,
-                ValuePathSegment::MapValue(_) => f.write_str("[*]")?,
-                ValuePathSegment::UnionBranch(branch) => write!(f, "<branch:{branch}>")?,
-                ValuePathSegment::TaggedField { field, .. } => write!(f, "<case>.{field}")?,
-            }
-        }
+        write!(f, "`{}", self.display_path())?;
         match &self.reason {
             ConformanceReason::MalformedValue(defect) => {
                 write!(f, "` is not a valid materialized value: {defect}")

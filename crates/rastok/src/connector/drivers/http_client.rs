@@ -79,16 +79,16 @@ pub(crate) struct HttpClientRequestSettings {
     response_types: BTreeMap<crate::node::Path, crate::datatype::DataType>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq)]
 pub(crate) enum HttpRequestRejection {
-    DecodeFailed,
+    DecodeFailed(String),
     BodyTooLarge { limit: u64 },
 }
 
 impl HttpRequestRejection {
     pub(crate) fn completion(self) -> Completion {
         Completion::http_client_exit(match self {
-            Self::DecodeFailed => HttpClientExit::DecodeFailed,
+            Self::DecodeFailed(message) => HttpClientExit::DecodeFailed { message },
             Self::BodyTooLarge { limit } => HttpClientExit::BodyTooLarge { limit },
         })
     }
@@ -241,7 +241,9 @@ impl HttpClientRequestSettings {
     ) -> Result<String, HttpRequestRejection> {
         match self.value(connector, spec, resolved, name) {
             Some(Value::Text(value)) => Ok(value),
-            _ => Err(HttpRequestRejection::DecodeFailed),
+            _ => Err(HttpRequestRejection::DecodeFailed(format!(
+                "request setting `{name}` expects string"
+            ))),
         }
     }
 
@@ -251,22 +253,37 @@ impl HttpClientRequestSettings {
         data: &Data,
         resolved: &BTreeMap<String, Value>,
     ) -> Result<PreparedRequest, HttpRequestRejection> {
-        let spec = self
-            .specs
-            .get(connector)
-            .ok_or(HttpRequestRejection::DecodeFailed)?;
-        let codec = match spec.attribute("codec") {
-            Some(AttrSetting::Word(codec)) => codec.as_str(),
-            _ => return Err(HttpRequestRejection::DecodeFailed),
-        };
-        let body = crate::connector::stdlib::network_payload_bytes(codec, data)
-            .map_err(|_| HttpRequestRejection::DecodeFailed)?;
-        let max_body = match spec.attribute("max_body") {
-            Some(AttrSetting::Value(Value::Text(value))) => {
-                crate::connector::byte_size(value).ok_or(HttpRequestRejection::DecodeFailed)?
+        let spec = self.specs.get(connector).ok_or_else(|| {
+            HttpRequestRejection::DecodeFailed("request expects a bound HttpClient".into())
+        })?;
+        let (codec, expected) = match spec.attribute("codec") {
+            Some(AttrSetting::Word(word)) if word == "json" => ("json", "a JSON-encodable variant"),
+            Some(AttrSetting::Word(word)) if word == "string" => ("string", "string"),
+            Some(AttrSetting::Word(word)) if word == "bytes" => ("bytes", "array<byte>"),
+            _ => {
+                return Err(HttpRequestRejection::DecodeFailed(
+                    "request `codec` expects bytes, json or string".into(),
+                ));
             }
-            _ => return Err(HttpRequestRejection::DecodeFailed),
         };
+        // These three writers report only representation and type failures.
+        // In particular, the JSON request pin has no declared member schema:
+        // a key from a dynamic object must not become part of the reason.
+        let body =
+            crate::connector::stdlib::network_payload_bytes(codec, data).map_err(|reason| {
+                HttpRequestRejection::DecodeFailed(format!(
+                    "request `in` expects {expected}: {reason}"
+                ))
+            })?;
+        let max_body = match spec.attribute("max_body") {
+            Some(AttrSetting::Value(Value::Text(value))) => crate::connector::byte_size(value),
+            _ => None,
+        }
+        .ok_or_else(|| {
+            HttpRequestRejection::DecodeFailed(
+                "request `max_body` expects a byte-size string".into(),
+            )
+        })?;
         if u64::try_from(body.len()).map_or(true, |length| length > max_body) {
             return Err(HttpRequestRejection::BodyTooLarge { limit: max_body });
         }
@@ -277,7 +294,12 @@ impl HttpClientRequestSettings {
             .value(connector, spec, resolved, "custom_headers")
             .unwrap_or_else(|| Value::Map(BTreeMap::new()));
         let headers = crate::plan::canonical_request_headers(&typed_headers, &custom_headers)
-            .ok_or(HttpRequestRejection::DecodeFailed)?;
+            .ok_or_else(|| {
+                HttpRequestRejection::DecodeFailed(
+                    "request `headers` and `custom_headers` must satisfy the HTTP header types"
+                        .into(),
+                )
+            })?;
         let request = Value::Struct(vec![
             (
                 String::from("auth_bearer"),

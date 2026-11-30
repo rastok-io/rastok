@@ -248,7 +248,9 @@ fn every_network_exit_projection_inhabits_its_closed_union() {
         HttpClientExit::ProtocolFailed,
         HttpClientExit::TimeoutExpired,
         HttpClientExit::BodyTooLarge { limit: 42 },
-        HttpClientExit::DecodeFailed,
+        HttpClientExit::DecodeFailed {
+            message: String::from("response `out` expects JSON"),
+        },
         HttpClientExit::OutcomeUnknown,
     ] {
         let value = exit.into_value();

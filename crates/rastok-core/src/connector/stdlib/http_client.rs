@@ -33,13 +33,16 @@ pub fn http_client_exit_type() -> Result<DataType, TypeError> {
         empty_case("ProtocolFailed")?,
         empty_case("TimeoutExpired")?,
         body_too_large,
-        empty_case("DecodeFailed")?,
+        TaggedCase::new(
+            "DecodeFailed",
+            StructType::new(alloc::vec![TypeField::new("message", DataType::Text)])?
+        )?,
         empty_case("OutcomeUnknown")?,
     ])?))
 }
 
 /// Portable terminal facts of one outbound HTTP call.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HttpClientExit {
     /// A usable response outside 500–599. Non-2xx is not a transport failure.
     Completed {
@@ -66,8 +69,11 @@ pub enum HttpClientExit {
         /// Declared body limit.
         limit: u64,
     },
-    /// A complete body did not inhabit the selected codec.
-    DecodeFailed,
+    /// A request cannot be encoded or a response cannot be decoded.
+    DecodeFailed {
+        /// Declared location and expectation, without rejected data.
+        message: String,
+    },
     /// Cancellation settled without a portable terminal observation.
     OutcomeUnknown,
 }
@@ -106,7 +112,10 @@ impl HttpClientExit {
                 "BodyTooLarge",
                 alloc::vec![(String::from("limit"), Value::Uint(limit))],
             ),
-            Self::DecodeFailed => tagged_value("DecodeFailed", Vec::new()),
+            Self::DecodeFailed { message } => tagged_value(
+                "DecodeFailed",
+                alloc::vec![(String::from("message"), Value::Text(message))],
+            ),
             Self::OutcomeUnknown => tagged_value("OutcomeUnknown", Vec::new()),
         }
     }

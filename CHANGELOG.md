@@ -19,6 +19,16 @@ carry their own number. Every changelog entry states them.
 
 ## Unreleased
 
+HttpClient's `DecodeFailed` terminal now carries `message: string`. A
+request that cannot be encoded names its input and codec; a response
+that cannot be read names the output or the rejected declared member
+and what was expected. Neither message copies the rejected value.
+Supply the message in Lab mocks and exact expectations; a case test such
+as `data is DecodeFailed` still works. This changes `std/http-client@1`
+in place; the other standard Contracts do not change. The
+[identity inventory](docs/architecture/language-0.2-identity.md#httpclient-codec-refusal-messages)
+lists the affected plan hashes and causal traces.
+
 The debugger header shows the completed scenario's Lab verdict. Select the
 first failed expectation to inspect the transition where it was checked.
 

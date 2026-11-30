@@ -24,6 +24,14 @@ does not create a second port. It changes what you can conclude from the case:
 - **The runtime closes the Call without observing its end.** `OutcomeUnknown`
   preserves that uncertainty. Recovery does not silently send the request again.
 
+An outbound [HttpClient](../reference/connectors/http-client.md) can also produce
+`DecodeFailed` before sending a request that does not fit its codec.
+Read `data.message` after testing `data is DecodeFailed`: a request refusal
+names the input, while an unreadable response names the output or the
+declared field that did not fit. The message explains the refusal without
+copying the value. It is not a receipt: a partner may already have acted
+before sending an unreadable response.
+
 ## Three responses to the same timeout
 
 Choose what is safe for this particular operation. These choices can go

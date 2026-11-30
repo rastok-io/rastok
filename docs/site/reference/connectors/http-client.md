@@ -48,7 +48,7 @@ Calls on one instance are serialized; [queue time counts toward `timeout`](../ex
 | `BodyTooLarge` | `{ limit: ulong }` | outcome_unknown |
 | `Completed` | `{ status: int }` | after_effect |
 | `ConnectFailed` | Empty | before_effect |
-| `DecodeFailed` | Empty | outcome_unknown |
+| `DecodeFailed` | `{ message: string }` | outcome_unknown |
 | `DnsFailed` | Empty | before_effect |
 | `OutcomeUnknown` | Empty | outcome_unknown |
 | `ProtocolFailed` | Empty | outcome_unknown |
@@ -62,11 +62,16 @@ With `codec = json`, `rastok check` refuses a producer whose resolved type
 contains a [value without a JSON form](../types.md#json-request-values), using
 `E-TYPE-INVALID`. A `variant` producer is checked at execution instead: an
 unencodable request ends the Call with `DecodeFailed` before it is sent.
+Its message names `in` and the required codec representation. The JSON
+input is a `variant`; its object keys are not declared field names.
 
 For a typed JSON **response**, a `timestamp` field reads a UTC string such
 as `"2026-01-05T08:30:00.25Z"`. A `timestamp?` also admits `null`.
 An invalid or offset date ends the Call with `DecodeFailed` and no `out`
-delivery. To inspect the original value, receive it as a string or leave
+delivery. In a `data is DecodeFailed` branch, `data.message` identifies
+the response field and what it expected. If the body is not JSON it names
+`out` instead. The message contains neither the rejected value nor a
+peer-supplied map key. To inspect the original value, receive it as a string or leave
 the response untyped.
 
 A request URL can include a numeric identifier: `url = "https://example.test/jobs/" + string(data.id)`.

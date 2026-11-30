@@ -66,7 +66,9 @@ output, status, usage and error.
 The `model` [HttpClient](../reference/connectors/http-client.md) refines its existing port with `output out: ModelResponse`.
 Under `codec = json` and `json_profile = projected`, deserialization keeps
 declared members, omits additional members and turns an absent nullable
-member into null. A member with the wrong type still produces `DecodeFailed`.
+member into null. A member with the wrong type produces `DecodeFailed`;
+its `message` names the field and the expected type without copying the
+received value.
 Ordinary structs and strict JSON deserialization remain closed.
 
 `request` carries `session` and `job` into META. `explain_usage` emits an

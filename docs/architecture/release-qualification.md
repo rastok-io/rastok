@@ -317,6 +317,11 @@ limit on either fixed workload does not merge.
 | 4c review, bounded string literals in union branches and collections | 973,944 (-16) | 85,020 (0) | 1,043,448 (-16) | 69,700 (0) |
 | 4c review, bounded literal map keys | 974,168 (+224) | 85,020 (0) | 1,043,680 (+232) | 69,700 (0) |
 | 5, Process exit symbols and the lost-answer advisory | 974,168 (0) | 85,020 (0) | 1,043,680 (0) | 69,700 (0) |
+| 3-pilote, HttpClient codec refusal messages | 974,444 (+276) | 85,020 (0) | 1,043,956 (+276) | 69,700 (0) |
+
+Both images returned `SPIKE_OK` with unchanged package hashes at the
+HttpClient change. Echo has 74,132 B of code headroom; Retry has 4,620 B.
+The peak heaps are unchanged, including Retry recovery.
 
 At gate 5 the regenerated Echo and three-attempt Retry packages both returned
 `SPIKE_OK`. Under the 1 MiB code limit the margins are 74,408 B and 4,896 B,

@@ -685,6 +685,69 @@ async fn execute_call(
     CallResult::Exit(last)
 }
 
+fn decode_response_body(
+    codec: &str,
+    body: Vec<u8>,
+    response_type: Option<&crate::datatype::DataType>,
+    profile: rastok_core::json::DeserializationPolicy,
+) -> Result<Data, String> {
+    let Some(ty) = response_type else {
+        return decode_body(codec, body).ok_or_else(|| {
+            match codec {
+                "json" => "response `out` expects one representable JSON value",
+                "string" => "response `out` expects a UTF-8 string",
+                _ => "response `out` expects a supported body codec",
+            }
+            .into()
+        });
+    };
+    // Parser errors can quote tokens or duplicate keys. Until a complete
+    // document exists there is no trusted schema member to name.
+    let invalid_document = || format!("response `out` expects a complete JSON document for {ty}");
+    let text = core::str::from_utf8(&body).map_err(|_| invalid_document())?;
+    let (value, used) =
+        rastok_core::json::parse_schema_value(text).map_err(|_| invalid_document())?;
+    if !text[used..]
+        .bytes()
+        .all(|b| matches!(b, b' ' | b'\t' | b'\r' | b'\n'))
+    {
+        return Err(invalid_document());
+    }
+    // Keep numeric tokens exact until each field's type is known.
+    rastok_core::json::deserialize_with_policy(ty, value, profile)
+        .map(Data::materialized)
+        .map_err(|mut violation| {
+            use crate::datatype::{ConformanceReason, DataType};
+            use crate::value::ValueKind;
+            violation.name = "out".into();
+            let path = violation.display_path();
+            let expected = &violation.expected;
+            match (&violation.reason, expected, violation.found) {
+                (ConformanceReason::MissingField(name), DataType::Struct(record), _)
+                    if let Some(field) =
+                        record.fields().iter().find(|field| field.name() == name) =>
+                {
+                    format!(
+                        "response `{path}.{name}` expects {}; required member is missing",
+                        field.ty()
+                    )
+                }
+                (ConformanceReason::TypeMismatch, &DataType::TIMESTAMP, ValueKind::Text) => {
+                    format!("response `{path}` expects timestamp as an RFC 3339 UTC string")
+                }
+                (
+                    ConformanceReason::TypeMismatch,
+                    DataType::Integer(_),
+                    ValueKind::Number | ValueKind::Double | ValueKind::Decimal,
+                ) => format!("response `{path}` expects {expected}; the number does not fit"),
+                (ConformanceReason::TypeMismatch, _, found) => {
+                    format!("response `{path}` expects {expected}; received {found}")
+                }
+                _ => format!("response: {violation} (expected {expected})"),
+            }
+        })
+}
+
 fn completion_for(
     result: CallResult,
     request: &HttpRequest,
@@ -708,35 +771,27 @@ fn completion_for(
                     0,
                 ));
             };
-            let decoded = if let Some(ty) = response_type {
-                // Keep the numeric token exact until its field's type is known.
-                core::str::from_utf8(&body).ok().and_then(|text| {
-                    let (value, used) = rastok_core::json::parse_schema_value(text).ok()?;
-                    if !text[used..]
-                        .bytes()
-                        .all(|b| matches!(b, b' ' | b'\t' | b'\r' | b'\n'))
-                    {
-                        return None;
-                    }
-                    rastok_core::json::deserialize_with_policy(ty, value, json_profile)
-                        .ok()
-                        .map(Data::materialized)
-                })
-            } else {
-                decode_body(&request.codec, body)
-            };
-            let Some(data) = decoded else {
-                return Some((
-                    Completion::http_client_exit(HttpClientExit::DecodeFailed),
-                    0,
-                ));
+            let data = match decode_response_body(&request.codec, body, response_type, json_profile)
+            {
+                Ok(data) => data,
+                Err(message) => {
+                    return Some((
+                        Completion::http_client_exit(HttpClientExit::DecodeFailed { message }),
+                        0,
+                    ));
+                }
             };
             let mut ext = Namespace::new();
             let Ok(content_type) =
                 crate::connector::drivers::http_shared::received_content_type(&headers)
             else {
                 return Some((
-                    Completion::http_client_exit(HttpClientExit::DecodeFailed),
+                    Completion::http_client_exit(HttpClientExit::DecodeFailed {
+                        message: format!(
+                            "response `meta.ext.content_type` exceeds string({})",
+                            crate::envelope::CONTENT_TYPE_MAX_CHARS
+                        ),
+                    }),
                     0,
                 ));
             };
@@ -1872,6 +1927,159 @@ graph bounded_request : App {
         }
     }
 
+    fn refusal_message(completion: Completion) -> String {
+        let outputs = completion.into_outputs();
+        assert_eq!(outputs.len(), 1, "a codec refusal has no partial output");
+        let Some(Value::TaggedUnion(exit)) = outputs[0].data.materialized_value() else {
+            panic!("expected a terminal case");
+        };
+        assert_eq!(exit.case, "DecodeFailed");
+        let [(name, Value::Text(message))] = exit.payload.as_slice() else {
+            panic!("DecodeFailed must carry exactly one string reason");
+        };
+        assert_eq!(name, "message");
+        message.clone()
+    }
+
+    fn response_refusal(schema: Option<&crate::datatype::DataType>, body: &[u8]) -> String {
+        let mut request = request(String::from("https://example.test"), b"");
+        request.codec = String::from("json");
+        let (completion, _) = completion_for(
+            CallResult::Response {
+                status: 500,
+                version: HttpVersion::Http1,
+                headers: BTreeMap::new(),
+                body: body.to_vec(),
+            },
+            &request,
+            schema,
+            rastok_core::json::DeserializationPolicy::Strict,
+        )
+        .unwrap();
+        refusal_message(completion)
+    }
+
+    fn response_field(name: &str, ty: crate::datatype::DataType) -> crate::datatype::DataType {
+        use crate::datatype::{DataType, StructType, TypeField};
+        DataType::Struct(StructType::new(vec![TypeField::new(name, ty)]).unwrap())
+    }
+
+    #[test]
+    fn decode_reason_for_wrong_type_names_the_declared_member_not_peer_keys_or_values() {
+        use crate::datatype::DataType;
+        let schema = response_field(
+            "rows",
+            DataType::text_map(response_field("active", DataType::Bool)),
+        );
+        let message = response_refusal(
+            Some(&schema),
+            br#"{"rows":{"private-key":{"active":"private-value"}}}"#,
+        );
+        assert!(
+            message.contains("out.rows[*].active") && message.contains("bool"),
+            "{message}"
+        );
+        assert!(!message.contains("private-key") && !message.contains("private-value"));
+    }
+
+    #[test]
+    fn decode_reason_for_an_out_of_range_integer_names_its_width_not_the_integer() {
+        let schema = response_field("quantity", crate::datatype::DataType::SHORT);
+        let message = response_refusal(Some(&schema), br#"{"quantity":963741}"#);
+        assert!(
+            message.contains("out.quantity") && message.contains("short"),
+            "{message}"
+        );
+        assert!(!message.contains("963741"));
+    }
+
+    #[test]
+    fn a_missing_member_is_named_by_the_schema_but_an_extra_key_is_never_named() {
+        use crate::datatype::DataType;
+        let schema = response_field("row", response_field("ok", DataType::Bool));
+        let missing = response_refusal(Some(&schema), br#"{"row":{"private-key":true}}"#);
+        assert!(missing.contains("out.row.ok") && missing.contains("bool"));
+        let extra = response_refusal(
+            Some(&schema),
+            br#"{"row":{"ok":true,"private-key":"private-value"}}"#,
+        );
+        assert!(
+            extra.contains("out.row")
+                && extra.contains("undeclared field")
+                && extra.contains("struct")
+        );
+        for message in [missing, extra] {
+            assert!(!message.contains("private-key") && !message.contains("private-value"));
+        }
+    }
+
+    #[test]
+    fn decode_reason_for_a_malformed_date_names_the_timestamp_not_the_text() {
+        let schema = response_field("due", crate::datatype::DataType::TIMESTAMP);
+        let message = response_refusal(Some(&schema), br#"{"due":"private-calendar-entry"}"#);
+        assert!(
+            message.contains("out.due") && message.contains("timestamp"),
+            "{message}"
+        );
+        assert!(!message.contains("private-calendar-entry"));
+    }
+
+    #[test]
+    fn decode_reason_for_invalid_json_names_the_body_not_the_parser_input() {
+        let schema = response_field("due", crate::datatype::DataType::TIMESTAMP);
+        for ty in [None, Some(&schema)] {
+            for body in [
+                b"private-body".as_slice(),
+                br#"{"private-key":1,"private-key":2}"#,
+                br#"{} private-body"#,
+                b"private-body\xff",
+            ] {
+                let message = response_refusal(ty, body);
+                assert!(
+                    message.contains("response")
+                        && message.contains("out")
+                        && message.contains("JSON"),
+                    "{message}"
+                );
+                assert!(!message.contains("private-body") && !message.contains("private-key"));
+            }
+        }
+    }
+
+    #[test]
+    fn decode_reason_for_an_unencodable_request_names_the_input_and_codec_not_its_data() {
+        let source = r#"graph app : App {
+          connector client : HttpClient {
+            url = "https://example.test"; codec = json; timeout = duration("1s"); behavior = deterministic
+          }
+          in -> client -> out
+          client.exit -> nothing
+        }"#;
+        let built = crate::compiler::compile(
+            &[source],
+            &crate::connector::contract::ContractCatalog::try_m0().unwrap(),
+        )
+        .unwrap();
+        let path = crate::node::Path::new(["client"]).unwrap();
+        let bound = HttpClientRequestSettings::try_bind_with_boot(
+            &built.plan,
+            std::slice::from_ref(&path),
+            &crate::deployment::BootBindings::empty(),
+        )
+        .unwrap();
+        let data = Data::materialized(Value::Map(BTreeMap::from([(
+            "private-key".into(),
+            Value::Bytes(b"private-content".to_vec()),
+        )])));
+        let rejection = bound.prepare(&path, &data, &BTreeMap::new()).unwrap_err();
+        let message = refusal_message(rejection.completion());
+        assert!(
+            message.contains("request") && message.contains("in") && message.contains("JSON"),
+            "{message}"
+        );
+        assert!(!message.contains("private-key") && !message.contains("private-content"));
+    }
+
     #[test]
     fn a_received_content_type_keeps_all_parameters_or_refuses_the_response() {
         let request = request(String::from("https://example.test/value"), b"request");
@@ -1906,7 +2114,13 @@ graph bounded_request : App {
                     assert_eq!(outputs.len(), 1);
                     assert_eq!(
                         outputs[0].data,
-                        Data::materialized(HttpClientExit::DecodeFailed.into_value())
+                        Data::materialized(
+                            HttpClientExit::DecodeFailed {
+                                message: "response `meta.ext.content_type` exceeds string(255)"
+                                    .into(),
+                            }
+                            .into_value()
+                        )
                     );
                 }
             }
@@ -2023,7 +2237,12 @@ graph bounded_request : App {
                 assert_eq!(outputs.len(), 1);
                 assert_eq!(
                     outputs[0].data,
-                    Data::materialized(HttpClientExit::DecodeFailed.into_value())
+                    Data::materialized(
+                        HttpClientExit::DecodeFailed {
+                            message: "response `out` expects one representable JSON value".into(),
+                        }
+                        .into_value()
+                    )
                 );
             }
         }

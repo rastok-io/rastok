@@ -236,6 +236,14 @@ the whole body: the Call ends in the existing `DecodeFailed` case, with no
 `out` delivery, just as for an integer outside its declared width. An author
 who needs to inspect the rejected text can receive it without converting it.
 
+**The refusal says why.** On `std/http-client@1`, `DecodeFailed` carries
+`message: string` for both directions. It names the request or response,
+the declared path and what was expected, not the rejected value. An invalid
+document has no readable member, so the path is the body port itself. The
+message is ordinary terminal data and can enter the journal. A dynamic map
+key or undeclared member name must not disclose input through that path.
+Process already carries a message in its own `DecodeFailed` case.
+
 This changes neither the request writer nor the six standard Contract ids.
 Bytes, floats, other temporal types and tagged unions still have no response
 profile. A timestamp, duration or null may also be an entire payload inside
