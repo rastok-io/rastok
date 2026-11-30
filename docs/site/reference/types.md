@@ -29,9 +29,9 @@ binds a `decimal`, while `val seven = 7u` binds a `uint`.
 | `decimal(p,s)` | Exact decimal128 coefficient and scale; precision `1..38`, scale `-38..38` | Carrying, schema projection and equality; exact conversion from integers or `decimal`; no arithmetic or ordering, and narrowing never rounds |
 
 An unsigned literal chooses the first width that holds it: `7u` is `uint`,
-`4294967296u` is `ulong`. There is no separate `ulong` suffix. Write `int`, not
-`int32`, and `half`, not `float16`. Without context, a floating literal uses
-`double`. Where a `float` is expected, `0.1` and
+`4294967296u` is `ulong`. There is no separate `ulong` suffix.
+Write `int`, not `int32`, and `half`, not `float16`. Without context, a
+floating literal uses `double`. Where a `float` is expected, `0.1` and
 `4.099999904632568359375` both fit: the first keeps its displayed value,
 the second is exactly representable. A literal may also fit `double` by
 either rule and then fit `float` exactly: `0.10000000149011612` fits
@@ -123,7 +123,7 @@ collection values and Lab assertions; a union with several non-null branches
 does not select an enum for a bare symbol.
 
 In the logical model, map keys admit booleans, fixed-width integers, strings,
-media types, bytes, decimals, dates, times, timestamps, durations, UUIDs and enum symbols.
+byte arrays, fixed-scale decimals, dates, times, timestamps, durations, UUIDs and enum symbols.
 Floats, `decimal`, null, intervals, dynamic values and composite keys refuse.
 Instance keys additionally admit closed structs of valid key leaves.
 
@@ -251,8 +251,8 @@ number. Output uses an unquoted number.
 
 | Source or direction | Projection or refusal |
 |---|---|
-| Null, boolean, int, long, float, double, bytes, string | Matching logical scalar; integers retain 32/64-bit widths |
-| Fixed, record, array, string-keyed map, enum | Fixed bytes, closed struct, array, string-keyed map, enum |
+| Null, boolean, int, long, float, double, bytes, string | Matching types; Avro bytes gives `array<byte>` and integers retain 32/64-bit widths |
+| Fixed, record, array, string-keyed map, enum | `array<byte,N>`, closed struct, array, string-keyed map, enum |
 | Decimal logical type | Decimal128, precision up to 38, `0 <= scale <= precision`; fixed storage must fit |
 | Date, time, timestamp and local-timestamp logical types | Matching date/time constructors, including zone-free timestamps |
 | Duration; UUID | `interval(month_day_millis_unsigned)`; `uuid` |
@@ -268,8 +268,8 @@ number. Output uses an unquoted number.
 | Source or direction | Projection or refusal |
 |---|---|
 | Integers, floats, decimal128 | Width, sign, precision and signed scale preserved |
-| Binary, large binary, binary view; UTF-8 variants | Bytes; string |
-| Fixed binary; list variants; fixed list | Fixed bytes; variable array; fixed array |
+| Binary, large binary, binary view; UTF-8 variants | `array<byte>`; `string` |
+| Fixed binary; list variants; fixed list | `array<byte,N>`; variable array; fixed array |
 | Date, time, timestamp, duration, interval | Unit and zone preserved |
 | Struct, nullable field, map | Closed struct, optional field, canonical-key map |
 | Dictionary or run-end encoding | Decoded logical value type |
@@ -289,9 +289,9 @@ untouched. `--check` reports a missing or stale generated file without writing.
 |---|---|
 | Local component reference | Expanded alias; cycles give `RecursiveSchema` |
 | 3.0 `nullable: true`; 3.1 type array with null | `T?` |
-| Integer format `int32` or `int64` | Corresponding signed width; unbounded integer gives `LossyProjection` |
-| Number, number format float/double | exact `decimal`, binary32/binary64 |
-| String, uuid, date, date-time, binary/byte, media-type formats | Text, UUID, date, timestamp, bytes, media type |
+| Integer format `int32` or `int64` | `int` or `long`, respectively; unbounded integer gives `LossyProjection` |
+| Number, number format float/double | `decimal`, `float` or `double`, respectively |
+| String, uuid, date, date-time, binary/byte, media-type formats | `string`, `uuid`, `date`, `timestamp`, `array<byte>`, `string`, respectively |
 | Fully required closed object; pure additional-property map | Closed struct; `map<string,V>` |
 | Disjoint `oneOf` | Structural union |
 | Optional fields, open/mixed object or required map keys | `LossyProjection` |

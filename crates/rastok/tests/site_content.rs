@@ -451,27 +451,95 @@ fn connector_reference_pages_have_checked_declarations() {
     }
 }
 
-#[test]
-fn public_page_links_and_typography_are_valid() {
-    let mut paths = vec![
-        root().join("docs/site/index.md"),
-        root().join("docs/site/getting-started.md"),
-        root().join("docs/site/debugger.md"),
-    ];
-    let mut directories = ["guide", "examples", "reference"]
-        .map(|directory| root().join("docs/site").join(directory))
-        .to_vec();
-    while let Some(directory) = directories.pop() {
-        for entry in std::fs::read_dir(directory).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                directories.push(path);
-            } else if path.extension().is_some_and(|extension| extension == "md") {
-                paths.push(path);
-            }
+fn markdown_files(mut pending: Vec<PathBuf>) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    while let Some(path) = pending.pop() {
+        if path.is_dir() {
+            pending.extend(
+                std::fs::read_dir(path)
+                    .unwrap()
+                    .map(|entry| entry.unwrap().path()),
+            );
+        } else if path.extension().is_some_and(|extension| extension == "md") {
+            paths.push(path);
         }
     }
     paths.sort();
+    paths
+}
+
+#[test]
+fn reference_uses_source_type_names() {
+    let mut stale = Vec::new();
+    for path in markdown_files(vec![root().join("docs/site/reference")]) {
+        let page = std::fs::read_to_string(&path).unwrap();
+        let mut projection = false;
+        for (index, line) in page.lines().enumerate() {
+            if line.starts_with('#') {
+                projection = path.ends_with("types.md")
+                    && ["### JSON Schema", "### Avro", "### Arrow", "### OpenAPI"]
+                        .iter()
+                        .any(|heading| line.starts_with(heading));
+            }
+            // A projection's first column speaks the source schema's language.
+            let source_types = if projection {
+                line.strip_prefix('|')
+                    .and_then(|row| row.split_once(" | "))
+                    .map_or(line, |(_, result)| result)
+            } else {
+                line
+            };
+            let mut spans = source_types.split('`').peekable();
+            let mut previous = "";
+            while let (Some(before), Some(code)) = (spans.next(), spans.next()) {
+                let codec = matches!(code, "codec = bytes" | "err_codec = bytes")
+                    || (matches!(previous, "codec" | "err_codec") && before.trim() == "|")
+                    || (code == "bytes"
+                        && (before.trim_end().ends_with("codec")
+                            || spans.peek().is_some_and(|text| {
+                                text.starts_with(" codec") || text.starts_with(" connector codec")
+                            })));
+                let obsolete = code
+                    .split('"')
+                    .step_by(2)
+                    .flat_map(|unquoted| {
+                        unquoted
+                            .split(|c: char| !c.is_ascii_alphanumeric() && !matches!(c, '_' | '.'))
+                    })
+                    .any(|word| match word {
+                        "bytes" => !codec,
+                        "int32" | "int64" | "uint64" | "number" | "media_type" => true,
+                        _ => false,
+                    });
+                if obsolete && !before.trim_end().ends_with(", not") {
+                    stale.push(format!("{}:{}: `{code}`", path.display(), index + 1));
+                }
+                previous = code;
+            }
+        }
+    }
+    assert!(
+        stale.is_empty(),
+        "obsolete Reference types:\n{}",
+        stale.join("\n")
+    );
+}
+
+#[test]
+fn public_page_links_and_typography_are_valid() {
+    let site = root().join("docs/site");
+    let paths = markdown_files(
+        [
+            "index.md",
+            "getting-started.md",
+            "debugger.md",
+            "guide",
+            "examples",
+            "reference",
+        ]
+        .map(|entry| site.join(entry))
+        .to_vec(),
+    );
     let checkout = root().canonicalize().unwrap();
     for path in paths {
         let (front, body) = markdown(&path);
