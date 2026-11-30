@@ -115,6 +115,16 @@ remaining independent visual and manual installation work stays explicit above.
 Every result section below is dated; the live table and the human-review
 identity ledger take precedence for the current format.
 
+### Debugger captures, 30 November 2026
+
+At 1352 × 760, `node tools/debugger-guide-capture.cjs` captures
+`webhook.timeout_then_success` at transition 20 with seven numbered regions.
+The guide also captures the generated starter's selection, hover and failed
+assertion at transition 5. `node tools/debugger-tour-capture.cjs` records the
+same webhook at transitions 0, 20 and 34 and produces the 30-second animated
+PNG. Both commands write to `RASTOK_UI_ASSETS`. These captures do not replace
+the independent visual review.
+
 ## Current representation qualification — 7 October
 
 Package 20 and recording 4 are blessed once against the committed inventory.
