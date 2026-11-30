@@ -546,6 +546,10 @@ append a record or modify the live machine.
   assertion evaluator, not a second definition of success. Unsupported comparison
   shapes retain the assertion and envelope evidence, without an invented field
   diff. Unknown predicate evaluation is unknown, never zero matches.
+  When the scenario is complete, the header states its verdict: passed with
+  the number of expectations, or failed with the first failing expectation,
+  which it selects on activation. The verdict is the Lab's own report, never a
+  second definition of success.
 - **Keyboard.** Left/right select transitions, `n` advances one transition, `a`
   one authored action, Space toggles Play/Pause, Enter opens the selected
   envelope, Escape dismisses an overlay/selection, and `/` opens node/port/id

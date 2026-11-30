@@ -106,7 +106,13 @@ graph are two views of the same selected transition.
 
 In the starter, change only `app.in = "world"` to `app.in = "monde"`, leaving
 the expectation unchanged. Open the changed program and choose Finish. The
-Assertion tab shows the authored expectation, its observation window and the
+header shows the Lab's verdict. A pass includes the number of expectations;
+on failure, click the first failed expectation to open its recorded
+transition in Assertion. It may not be the last action. If only the
+reference trace differs, the header reports that instead: no expectation
+failed. Return live takes you back to the completed scenario.
+
+The Assertion tab shows the authored expectation, its observation window and the
 observed value beside the expected value. Here the Operator produced
 `"Hello, monde"`, not `"Hello, world"`.
 

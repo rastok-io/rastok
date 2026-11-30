@@ -26,7 +26,7 @@ mod explanation;
 mod hover;
 mod retry;
 mod source;
-pub use expectation::expectation_json;
+pub use expectation::{expectation_json, scenario_verdict_json};
 
 /// Physical controller state, outside every semantic identity recipe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

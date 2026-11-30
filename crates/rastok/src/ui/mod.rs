@@ -31,7 +31,7 @@ mod view;
 
 pub use view::{
     ActivityView, ExecutionState, FaultView, SnapshotInput, expectation_json,
-    scenario_definition_json, scenario_injection_json, snapshot,
+    scenario_definition_json, scenario_injection_json, scenario_verdict_json, snapshot,
 };
 
 const INDEX_HTML: &str = include_str!("index.html");

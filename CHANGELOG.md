@@ -19,6 +19,9 @@ carry their own number. Every changelog entry states them.
 
 ## Unreleased
 
+The debugger header shows the completed scenario's Lab verdict. Select the
+first failed expectation to inspect the transition where it was checked.
+
 `check` reports `W-MATCH-CATCHALL` when an unnamed lost-answer case reaches
 a wildcard on a finite outbound Call's terminal route or in the first
 handler receiving it directly. Naming the cases documents the decision.

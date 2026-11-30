@@ -82,6 +82,10 @@ select, input, textarea { min-width: 0; padding: 3px 5px; background: var(--surf
 .icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
 
 .app-bar { flex: 0 0 auto; position: sticky; top: 0; z-index: 20; height: 61px; border-bottom: 1px solid var(--hairline-strong); background: var(--surface-soft); color: var(--text); }
+.app-bar:has(#scenario-verdict:not([hidden])) { height: auto; }
+#scenario-verdict { display: flex; align-items: baseline; gap: 8px; padding: 4px 12px; border-top: 1px solid var(--hairline); border-inline-start: 3px solid var(--boundary); background: var(--boundary-soft); font-size: 12px; }
+#scenario-verdict.failed { background: var(--danger-soft); border-inline-start-color: var(--danger); }
+#first-failed-expectation { min-width: 0; padding: 0 2px; border: 0; background: transparent; color: inherit; font: 12px var(--mono); text-decoration: underline; overflow-wrap: anywhere; text-align: left; }
 .toolbar-row { display: flex; height: 32px; align-items: stretch; border-bottom: 1px solid var(--hairline); }
 .brand-block, .transport, .bar-status { display: flex; align-items: center; min-width: 0; }
 .brand-block { flex: 0 0 auto; padding: 0 6px 0 10px; gap: 4px; border-right: 1px solid var(--hairline); }

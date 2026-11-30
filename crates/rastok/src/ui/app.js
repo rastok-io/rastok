@@ -1066,6 +1066,21 @@ function renderFault(fault) {
 }
 
 function renderScenario(scenario, enabled) {
+  const verdict = enabled && scenario?.current?.verdict;
+  const banner = document.querySelector("#scenario-verdict");
+  banner.hidden = !verdict;
+  if (verdict) {
+    banner.classList.toggle("failed", !verdict.passed);
+    const count = verdict.expectation_count;
+    const first = verdict.first_failed;
+    const result = verdict.passed
+      ? (count == null ? "passed" : `passed · ${count} expectation${count === 1 ? "" : "s"}`)
+      : (!first && scenario.current.golden_failures.length ? "failed · reference trace" : "failed");
+    text("scenario-verdict-summary", `Scenario ${result}`);
+    const button = document.querySelector("#first-failed-expectation");
+    button.hidden = !first;
+    button.textContent = first ? first.source || `Expectation at action ${first.action_index + 1}` : "";
+  }
   if (!enabled || !scenario) return;
   const current = scenario.current || {};
   const next = current.next_action ? `next: ${current.next_action}` : "no remaining action";
@@ -3059,6 +3074,17 @@ document.querySelector("#show-older").addEventListener("click", () => {
   if (currentSnapshot) renderRelatedPanels(currentSnapshot);
 });
 document.querySelector("#scenario-status").addEventListener("click", inspectScenarioDefinition);
+document.querySelector("#first-failed-expectation").addEventListener("click", async () => {
+  const first = currentSnapshot?.scenario?.current?.verdict?.first_failed;
+  if (!first) return;
+  const session = currentSnapshot.timeline.session;
+  const frame = timelineFrames(session).find(frame => frame.action === first.action_index + 1);
+  if (!frame) { setCommandStatus("The assertion transition is unavailable."); return; }
+  pausePresentation();
+  try {
+    if (await showBoundary(session, frame.boundary)) activateInspectorTab("assertion", true);
+  } catch (error) { showViewError(error); }
+});
 async function selectScenario(simulation, scenario) {
   try {
     viewRequest += 1;
