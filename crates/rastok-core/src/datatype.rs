@@ -523,6 +523,17 @@ impl MapType {
     pub const fn value(&self) -> &DataType {
         &self.value
     }
+
+    pub(crate) fn with_value(&self, value: DataType) -> Self {
+        Self {
+            key: self.key.clone(),
+            value: Box::new(value),
+        }
+    }
+}
+
+pub(crate) fn string_fits(text: &str, max: u32) -> bool {
+    text.len() <= max as usize || text.chars().count() <= max as usize
 }
 
 /// Homogeneous ordered collection type.
@@ -1875,7 +1886,7 @@ impl DataType {
             | (Self::Text, Value::Text(_))
             | (Self::Null, Value::Null) => None,
             (Self::BoundedText(max), Value::Text(text)) => {
-                if text.len() <= *max as usize || text.chars().count() <= *max as usize {
+                if string_fits(text, *max) {
                     None
                 } else {
                     refusal(
@@ -2008,8 +2019,24 @@ impl DataType {
             // Its key/value types come from the destination, not a missing key.
             (Self::Map(_), Value::Map(entries)) if entries.is_empty() => None,
             (Self::Map(_), Value::KeyedMap(entries)) if entries.is_empty() => None,
-            (Self::Map(map), Value::Map(entries)) if map.key() == &Self::Text => {
+            (Self::Map(map), Value::Map(entries))
+                if matches!(map.key(), Self::Text | Self::BoundedText(_)) =>
+            {
                 for (key, item) in entries {
+                    if let Self::BoundedText(max) = map.key()
+                        && !string_fits(key, *max)
+                    {
+                        path.push(ValuePathSegment::MapKey(key.clone()));
+                        let violation = refusal(
+                            name,
+                            path,
+                            map.key(),
+                            &Value::Text(key.clone()),
+                            ConformanceReason::StringTooLong { max: *max },
+                        );
+                        path.pop();
+                        return violation;
+                    }
                     path.push(ValuePathSegment::MapValue(key.clone()));
                     let violation = map.value().check_value_type_at(name, item, path);
                     path.pop();
@@ -2019,7 +2046,9 @@ impl DataType {
                 }
                 None
             }
-            (Self::Map(map), Value::KeyedMap(entries)) if map.key() != &Self::Text => {
+            (Self::Map(map), Value::KeyedMap(entries))
+                if !matches!(map.key(), Self::Text | Self::BoundedText(_)) =>
+            {
                 for (key, item) in entries {
                     let label = map_key_label(key);
                     path.push(ValuePathSegment::MapKey(label.clone()));
@@ -3633,9 +3662,12 @@ mod tests {
         assert!(a.is_assignable_to(&b) && b.is_assignable_to(&DataType::Text));
         assert!(!b.is_assignable_to(&a) && !DataType::Text.is_assignable_to(&b));
         assert!(a.is_canonical_key());
+        let map = DataType::Map(MapType::new(a.clone(), DataType::INT).unwrap());
         for (text, fits) in [("", true), ("🍐", true), ("e\u{301}", false)] {
             let v = Value::Text(String::from(text));
             assert_eq!(a.narrow(v.clone(), None).ok(), fits.then_some(v));
+            let v = Value::Map(BTreeMap::from([(String::from(text), Value::Int(1))]));
+            assert_eq!(map.narrow(v.clone(), None).ok(), fits.then_some(v));
         }
     }
 

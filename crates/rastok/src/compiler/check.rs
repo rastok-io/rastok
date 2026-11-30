@@ -7269,8 +7269,7 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// Compiles a braced map with the expected value type, when declared.
-    /// Keys retain the expression language's text-literal semantics.
+    /// Compiles a braced map with its declared value type and string key bound.
     fn map_value_tree(
         &mut self,
         entries: &[crate::compiler::syntax::MapEntry],
@@ -7278,16 +7277,22 @@ impl Checker<'_, '_> {
         at: Span,
         expected: Option<&DataType>,
     ) -> Option<expr::Tree> {
-        let element = match expected {
-            Some(DataType::Map(map)) => Some(map.value()),
+        let map = match expected {
+            Some(DataType::Map(map)) => Some(map),
             Some(DataType::StructuralUnion(union)) => match union.branches() {
                 [DataType::Null, DataType::Map(map)] | [DataType::Map(map), DataType::Null] => {
-                    Some(map.value())
+                    Some(map)
                 }
-                _ => None,
+                branches => branches.iter().find_map(|branch| match branch {
+                    DataType::Map(map) if matches!(map.key(), DataType::BoundedText(_)) => {
+                        Some(map)
+                    }
+                    _ => None,
+                }),
             },
             _ => None,
         };
+        let element = map.map(|map| map.value());
         let mut pairs: Vec<(String, expr::Expr, DataType)> = Vec::new();
         for entry in entries {
             // ONE string semantics: the key decodes through Rastok expression —
@@ -7341,21 +7346,30 @@ impl Checker<'_, '_> {
             element,
             at,
         )?;
-        self.checked_expression_depth(
-            expr::Tree {
-                root: expr::Expr::MapLit(
-                    pairs
-                        .into_iter()
-                        .map(|(key, root, _)| (key, root))
-                        .collect(),
-                ),
-                // The empty map keeps a compiler-only element hole. The B2 plan
-                // solver recognizes the empty AST and resolves it from context;
-                // `variant` here never enters the validated table as a fallback.
-                ty: DataType::text_map(values),
+        let mut root = expr::Expr::MapLit(
+            pairs
+                .into_iter()
+                .map(|(key, root, _)| (key, root))
+                .collect(),
+        );
+        let bound = match map {
+            Some(map) => match expr::bind_bounded_map_keys(&mut root, &values, map) {
+                Ok(ty) => ty,
+                Err(max) => {
+                    self.port_type_refusal(
+                        at,
+                        "map key",
+                        map.key(),
+                        &DataType::Text,
+                        &format!("the string exceeds {max} characters"),
+                    );
+                    return None;
+                }
             },
-            at,
-        )
+            None => None,
+        };
+        let ty = bound.unwrap_or_else(|| DataType::text_map(values));
+        self.checked_expression_depth(expr::Tree { root, ty }, at)
     }
 
     fn collection_member_type<'b>(

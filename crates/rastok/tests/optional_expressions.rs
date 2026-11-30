@@ -30,6 +30,32 @@ fn bounded_string_literals_enter_nested_destinations_in_the_graph_and_lab() {
         include_str!("fixtures/language_0_2/nested-bounded-string-literals.rkg"),
         1,
     );
+    assert_roundtrip_scenarios(
+        include_str!("fixtures/language_0_2/bounded-string-map-keys.rkg"),
+        1,
+    );
+}
+
+#[test]
+fn bounded_string_map_keys_are_checked_even_when_the_values_are_not_constant() {
+    assert_roundtrip_scenarios(
+        r#"
+type Counts = map<string(3), long>
+type R = struct { counts: Counts?, n: long }
+graph app : App { input in: R; output out: Counts
+  operator count { input in: R; output out: Counts
+    on in { out = data.counts.orValue({"été": data.n}) }
+  }
+  in -> count -> out
+}
+lab L {
+  scenario supplied { app.in = { counts = {"abc": 2}; n = 1 }
+    expect app.out == {"abc": 2} }
+  scenario fallback { app.in = { counts = null; n = 1 }
+    expect app.out == {"été": 1} }
+}"#,
+        2,
+    );
 }
 
 #[test]
@@ -88,6 +114,16 @@ fn bounded_string_refusals_distinguish_an_overlong_literal_from_an_unproven_valu
     let catalog = ContractCatalog::try_m0().unwrap();
     for (target, value, reason) in [
         ("array<string(3)>", r#"["abcd"]"#, "exceeds 3 characters"),
+        (
+            "map<string(3), long>",
+            r#"{"abcd": 1}"#,
+            "exceeds 3 characters",
+        ),
+        (
+            "map<string(3), long>",
+            r#"data == "" ? {"abc": 1} : {"étés": 2}"#,
+            "exceeds 3 characters",
+        ),
         ("string(3)?", r#""abcd""#, "exceeds 3 characters"),
         ("long | string(3)", r#""abcd""#, "exceeds 3 characters"),
         ("string(3)", "data", "use `as?` and handle null"),

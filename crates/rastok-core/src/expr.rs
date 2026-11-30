@@ -27,7 +27,8 @@ use core::fmt;
 use core::ops::Range;
 
 use crate::datatype::{
-    DataType, Discriminator, IntegerType, NarrowingFailure, StructType, TaggedUnionType, TypeField,
+    DataType, Discriminator, IntegerType, MapType, NarrowingFailure, StructType, TaggedUnionType,
+    TypeField, string_fits,
 };
 use crate::value::Value;
 
@@ -1330,11 +1331,12 @@ fn resolve_declared_members(
     signature: &Signature,
     text: &str,
 ) -> Result<(), Diagnostic> {
-    if bind_string_literal(root, expected).map_err(|max| Diagnostic {
+    let too_long = |max| Diagnostic {
         kind: DiagnosticKind::StringTooLong(max),
         message: format!("the string exceeds {max} characters"),
         range: 0..text.len(),
-    })? {
+    };
+    if bind_string_literal(root, expected).map_err(too_long)? {
         return Ok(());
     }
     if let DataType::StructuralUnion(union) = expected {
@@ -1396,6 +1398,12 @@ fn resolve_declared_members(
                 members.push((value, ty));
             }
             let inferred = declared_numeric_members(members, map.value(), text)?;
+            if let Some(ty) = bind_bounded_map_keys(root, &inferred, map).map_err(too_long)? {
+                if ty.is_assignable_to(expected) && ty.changes_carrier_to(expected) {
+                    assign_member(root, &ty, expected);
+                }
+                return Ok(());
+            }
             fits && !DataType::text_map(inferred).is_assignable_to(expected)
         }
         (
@@ -1517,7 +1525,9 @@ fn has_bounded_string_member(ty: &DataType) -> bool {
     match ty {
         DataType::BoundedText(_) => true,
         DataType::Array(a) => has_bounded_string_member(a.element()),
-        DataType::Map(m) => has_bounded_string_member(m.value()),
+        DataType::Map(m) => {
+            matches!(m.key(), DataType::BoundedText(_)) || has_bounded_string_member(m.value())
+        }
         DataType::StructuralUnion(u) => u.branches().iter().any(has_bounded_string_member),
         _ => false,
     }
@@ -1546,6 +1556,30 @@ pub fn bind_string_literal(root: &mut Expr, expected: &DataType) -> Result<bool,
         )))),
     };
     Ok(true)
+}
+
+/// Proves a nonempty literal's key bound without changing its inferred value
+/// type. Any conversion of the values is a separate assignment.
+///
+/// # Errors
+/// Returns the limit exceeded by a decoded string key.
+pub fn bind_bounded_map_keys(
+    root: &mut Expr,
+    values: &DataType,
+    map: &MapType,
+) -> Result<Option<DataType>, u32> {
+    let (Expr::MapLit(entries), DataType::BoundedText(max)) = (&*root, map.key()) else {
+        return Ok(None);
+    };
+    if entries.is_empty() {
+        return Ok(None);
+    }
+    if !entries.iter().all(|(key, _)| string_fits(key, *max)) {
+        return Err(*max);
+    }
+    let ty = DataType::Map(map.with_value(values.clone()));
+    assign_member(root, &DataType::text_map(values.clone()), &ty);
+    Ok(Some(ty))
 }
 
 fn member_refusal(
@@ -4294,6 +4328,19 @@ fn check_node(
                 _ => None,
             };
             let source = check_node(expr, scope, pass.operand(witness))?;
+            // Recheck the literal's key proof from the plan itself. This does
+            // not narrow a map read from a path or claim a different value type.
+            if let (Expr::MapLit(entries), DataType::Map(from), NarrowTarget::Type(t)) =
+                (expr.as_ref(), &source, target.as_ref())
+                && !optional
+                && t.source().is_none()
+                && let DataType::Map(to) = t.ty()
+                && let DataType::BoundedText(max) = to.key()
+                && from.value() == to.value()
+                && entries.iter().all(|(key, _)| string_fits(key, *max))
+            {
+                return Ok(t.ty().clone());
+            }
             if let NarrowTarget::Type(t) = target.as_ref()
                 && let Some(claimed) = t.source()
                 && (claimed != &source
@@ -7236,6 +7283,33 @@ mod tests {
             index: Box::new(Expr::Literal(Value::Text("a".into()))),
         };
         assert_eq!(rederive_type(&dynamic, &sig), None);
+    }
+
+    #[test]
+    fn a_package_checks_a_literal_map_key_bound_without_retyping_the_values() {
+        let ty = DataType::Map(MapType::new(DataType::BoundedText(3), DataType::LONG).unwrap());
+        let sig = Signature::new()
+            .with("n", DataType::LONG)
+            .with("m", DataType::text_map(DataType::LONG));
+        let claimed = |expr| Expr::As {
+            expr: Box::new(expr),
+            target: Box::new(NarrowTarget::Type(Box::new(NarrowType::new(ty.clone())))),
+        };
+        let map = |key: &str, value| Expr::MapLit(vec![(key.into(), value)]);
+        let n = Expr::Path(vec!["n".into()]);
+        assert_eq!(
+            rederive_type(&claimed(map("été", n.clone())), &sig),
+            Some(ty.clone())
+        );
+        assert_eq!(rederive_type(&claimed(map("étés", n)), &sig), None);
+        assert_eq!(
+            rederive_type(&claimed(map("abc", Expr::Literal(Value::Bool(true)))), &sig),
+            None
+        );
+        assert_eq!(
+            rederive_type(&claimed(Expr::Path(vec!["m".into()])), &sig),
+            None
+        );
     }
 
     #[test]

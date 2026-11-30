@@ -102,8 +102,10 @@ arrays with an element other than `byte` belong to the logical model, but
 their source declarations are deferred explicitly with `E-PARSE-DEFERRED`.
 There is no built-in bare `interval` type in this subset. This restriction
 does not apply to value constructors such as `duration("2s")`.
-Source map literals have string keys only; a declared map with another key
-type admits the empty literal `{:}`, but no nonempty literal spelling yet.
+Source map literals have string keys only. For `map<string(n), V>`, each
+decoded key must fit the bound, even if its value is computed at runtime.
+A non-string key type admits the empty literal `{:}`, but no nonempty
+literal spelling yet.
 
 `timestamp` with no arguments is `timestamp(nanosecond, utc)`. A named
 timezone is identity material; the spellings `UTC`, `Etc/UTC` and
@@ -200,8 +202,9 @@ The materialized carriers are consequently smaller than the type algebra:
   An interval keeps its month/day/nanosecond components. Unit, timezone and
   external physical width remain type parameters (D-2026-10-23-2);
 - UUID carries exactly 16 network-order bytes;
-- `map<string,V>` uses the unique string-keyed form; other admitted key types use
-  canonical tagged key values. Two canonically equal keys refuse;
+- maps with `string` or `string(n)` keys use the same string-keyed form;
+  other admitted key types use canonical tagged key values. Two canonically
+  equal keys refuse;
 - enum symbols and both union discriminants remain in the value because they
   select semantic data, not merely a schema constraint.
 
