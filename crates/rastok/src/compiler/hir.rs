@@ -268,11 +268,11 @@ pub enum InstanceLifetime {
     /// Expire after this admission-silence duration.
     Idle(Const),
     /// Expire this duration after the instance starts.
-    Fixed(Const),
+    Age(Const),
     /// Admit one root delivery, then close after its work quiesces.
-    SinglePass,
+    Once,
     /// One epoch-aligned processing-time box of this duration.
-    Tumbling(Const),
+    Slot(Const),
 }
 
 /// One checked attribute.

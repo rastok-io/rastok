@@ -6,7 +6,7 @@ use crate::instance;
 use crate::journal::deadline::{Deadline, Deadlines};
 
 /// Elapsed nanoseconds within an epoch-aligned box. `every` is strictly
-/// positive, as proved by plan validation for a tumbling lifetime.
+/// positive, as proved by plan validation for a `slot` lifetime.
 ///
 /// Reduce the wide origin before adding logical time. Modular multiplication
 /// avoids narrowing civil seconds to i64 nanoseconds or requiring i128 on
@@ -100,7 +100,7 @@ pub enum Obligation {
     },
     /// One owner lifetime reached a scheduler-owned deadline. The complete
     /// instance reference is the generation fence; idle additionally compares
-    /// the causal admission id, while fixed and tumbling never move after
+    /// the causal admission id, while age and slot never move after
     /// `l:start`.
     InstanceLifetime {
         /// Plan owner whose policy scheduled the event.
@@ -139,9 +139,9 @@ pub enum InstanceDeadline {
     /// Superseded by any later admitted envelope in the same generation.
     Idle,
     /// Fixed relative to the creating `l:start`.
-    Fixed,
+    Age,
     /// Fixed at the end of the address's epoch-aligned processing-time box.
-    Tumbling,
+    Slot,
 }
 
 impl Execution<'_> {
@@ -169,7 +169,7 @@ impl Execution<'_> {
             let lifetime = &self.plan.nodes[owner.index()].instance.lifetime;
             if matches!(
                 lifetime,
-                instance::Lifetime::Persistent | instance::Lifetime::SinglePass
+                instance::Lifetime::Persistent | instance::Lifetime::Once
             ) {
                 continue;
             }
@@ -185,17 +185,17 @@ impl Execution<'_> {
                     self.now + Duration::from_nanoseconds(*after),
                     InstanceDeadline::Idle,
                 ),
-                instance::Lifetime::Fixed(after) if previous.is_none() => (
+                instance::Lifetime::Age(after) if previous.is_none() => (
                     self.now + Duration::from_nanoseconds(*after),
-                    InstanceDeadline::Fixed,
+                    InstanceDeadline::Age,
                 ),
-                instance::Lifetime::Tumbling(every) if previous.is_none() => (
+                instance::Lifetime::Slot(every) if previous.is_none() => (
                     self.now
                         + Duration::from_nanoseconds(
                             *every
                                 - time_box_elapsed(self.origin, self.now, *every).as_nanoseconds(),
                         ),
-                    InstanceDeadline::Tumbling,
+                    InstanceDeadline::Slot,
                 ),
                 _ => continue,
             };

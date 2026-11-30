@@ -827,9 +827,9 @@ fn lower_instance(
     let lifetime = match &policy.lifetime {
         InstanceLifetime::Persistent => instance::Lifetime::Persistent,
         InstanceLifetime::Idle(value) => instance::Lifetime::Idle(duration(value)?),
-        InstanceLifetime::Fixed(value) => instance::Lifetime::Fixed(duration(value)?),
-        InstanceLifetime::SinglePass => instance::Lifetime::SinglePass,
-        InstanceLifetime::Tumbling(value) => instance::Lifetime::Tumbling(duration(value)?),
+        InstanceLifetime::Age(value) => instance::Lifetime::Age(duration(value)?),
+        InstanceLifetime::Once => instance::Lifetime::Once,
+        InstanceLifetime::Slot(value) => instance::Lifetime::Slot(duration(value)?),
     };
     Ok(instance::InstanceSpec {
         key: policy
@@ -1902,12 +1902,12 @@ impl Writer<'_> {
                 self.tag(2);
                 self.tree(&value.tree);
             }
-            InstanceLifetime::Fixed(value) => {
+            InstanceLifetime::Age(value) => {
                 self.tag(3);
                 self.tree(&value.tree);
             }
-            InstanceLifetime::SinglePass => self.tag(4),
-            InstanceLifetime::Tumbling(value) => {
+            InstanceLifetime::Once => self.tag(4),
+            InstanceLifetime::Slot(value) => {
                 self.tag(5);
                 self.tree(&value.tree);
             }

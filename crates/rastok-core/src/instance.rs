@@ -11,7 +11,7 @@
 //! ```text
 //! app / sessions                       static scope path (the Node that declared `instance = { … }`)
 //!   [sessions: key = "alice"]          segment: the selected key
-//!   [sessions: box = 2026-09-24T10:00] segment: the processing-time box, tumbling lifetime only
+//!   [sessions: box = 2026-09-24T10:00] segment: the processing-time box, `slot` lifetime only
 //!   [dialogue: key = 42]               segment: a nested keyed Node
 //! ```
 //!
@@ -148,7 +148,7 @@ impl core::error::Error for IdentityError {}
 /// ```text
 /// app / sessions                       static scope path (the Node that declared `instance = { … }`)
 ///   [sessions: key = "alice"]          segment: the selected key
-///   [sessions: box = 2026-09-24T10:00] segment: the processing-time box, tumbling lifetime only
+///   [sessions: box = 2026-09-24T10:00] segment: the processing-time box, `slot` lifetime only
 ///   [dialogue: key = 42]               segment: a nested keyed Node
 /// ```
 ///
@@ -453,11 +453,11 @@ pub enum Lifetime {
     /// Expire after this many nanoseconds without activity.
     Idle(i64),
     /// Expire this many nanoseconds after `l:start`.
-    Fixed(i64),
+    Age(i64),
     /// Admit one root delivery, then close after its work quiesces.
-    SinglePass,
+    Once,
     /// Epoch-aligned processing-time boxes of this many nanoseconds.
-    Tumbling(i64),
+    Slot(i64),
 }
 
 /// Runtime state for one selected instance generation. Its instance-scoped

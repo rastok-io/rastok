@@ -2633,10 +2633,10 @@ fn owners_well_formed(plan: &ExecutionPlan) -> Result<(), PlanValidationError> {
         }
 
         let duration = match owner.instance.lifetime {
-            instance::Lifetime::Persistent | instance::Lifetime::SinglePass => None,
+            instance::Lifetime::Persistent | instance::Lifetime::Once => None,
             instance::Lifetime::Idle(value)
-            | instance::Lifetime::Fixed(value)
-            | instance::Lifetime::Tumbling(value) => Some(value),
+            | instance::Lifetime::Age(value)
+            | instance::Lifetime::Slot(value) => Some(value),
         };
         if duration.is_some_and(|value| value <= 0) {
             return Err(PlanValidationError::InvalidInstanceLifetime { owner: path });

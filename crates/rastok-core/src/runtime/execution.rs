@@ -188,7 +188,7 @@ pub enum ExecutionFault {
     /// A processing-time box has already closed. Its address has no second
     /// forward generation, so retry cannot reopen or spill it.
     ClosedTimeBox {
-        /// Tumbling owner whose box is closed.
+        /// `slot` owner whose box is closed.
         owner: node::OwnerPath,
         /// Canonical start of the closed box.
         start: Timestamp,
@@ -531,9 +531,9 @@ struct InstanceCandidate {
     frames: Vec<instance::Segment>,
     values: BTreeMap<String, crate::value::Value>,
     settings: BTreeMap<String, crate::value::Value>,
-    /// Root admission claimed by a single-pass owner. Reuse is legal only for
+    /// Root admission claimed by a `once` owner. Reuse is legal only for
     /// fan-out of this exact envelope inside the same atomic preparation.
-    single_pass_root: Option<Id>,
+    once_root: Option<Id>,
 }
 
 /// A successor-generation bundle selected and journaled while its previous
@@ -910,8 +910,8 @@ pub struct Execution<'plan> {
     graph_loops: Option<Box<graph_loop::GraphLoops>>,
     /// Persistent-only plans do not inspect owner lifetimes on each route.
     has_lifetime_deadlines: bool,
-    /// A committed single-pass start creates a recoverable close obligation.
-    has_single_pass: bool,
+    /// A committed `once` start creates a recoverable close obligation.
+    has_once: bool,
     graph_version: GraphVersion,
     scheduler: Scheduler,
     state: State,
@@ -1336,14 +1336,14 @@ impl<'plan> Execution<'plan> {
                 matches!(
                     owner.instance.lifetime,
                     instance::Lifetime::Idle(_)
-                        | instance::Lifetime::Fixed(_)
-                        | instance::Lifetime::Tumbling(_)
+                        | instance::Lifetime::Age(_)
+                        | instance::Lifetime::Slot(_)
                 )
             }),
-            has_single_pass: plan
+            has_once: plan
                 .nodes
                 .iter()
-                .any(|owner| matches!(owner.instance.lifetime, instance::Lifetime::SinglePass)),
+                .any(|owner| matches!(owner.instance.lifetime, instance::Lifetime::Once)),
             graph_version,
             scheduler: Scheduler::new(WORKER_MAILBOX_CAPACITY),
             state: State::new(),
@@ -1655,7 +1655,7 @@ impl<'plan> Execution<'plan> {
             return Ok(true);
         }
         if let Some((instance, cause)) = self
-            .single_pass_close()
+            .once_close()
             .map(|(reference, cause)| (reference.clone(), cause.clone()))
         {
             self.request_close(journal, &instance, cause, None)?;
@@ -2817,7 +2817,7 @@ impl<'plan> Execution<'plan> {
     }
 
     /// Resolves one generation-fenced lifetime deadline. Only idle deadlines
-    /// are superseded by later admission; fixed and tumbling stay anchored to
+    /// are superseded by later admission; age and slot stay anchored to
     /// their creating start/box. Missing references are stale observations.
     fn expire_instance(
         &mut self,
@@ -2832,14 +2832,14 @@ impl<'plan> Execution<'plan> {
                 && matches!(instance.phase, instance::Phase::Open)
                 && match deadline {
                     InstanceDeadline::Idle => instance.last_activity.meta().sys().id() == cause,
-                    InstanceDeadline::Fixed | InstanceDeadline::Tumbling => {
+                    InstanceDeadline::Age | InstanceDeadline::Slot => {
                         instance.created_by.meta().sys().id() == cause
                     }
                 }
         });
         let Some(cause) = current.map(|instance| match deadline {
             InstanceDeadline::Idle => instance.last_activity.clone(),
-            InstanceDeadline::Fixed | InstanceDeadline::Tumbling => instance.created_by.clone(),
+            InstanceDeadline::Age | InstanceDeadline::Slot => instance.created_by.clone(),
         }) else {
             return Ok(());
         };
@@ -2915,7 +2915,7 @@ impl<'plan> Execution<'plan> {
     pub fn is_stable(&self) -> bool {
         if !self.lifecycle.is_empty()
             || self.instance_command_ready()
-            || self.single_pass_close().is_some()
+            || self.once_close().is_some()
             || self.loop_manager_ready()
             || self.retry_has_work(None)
             || !self.settled.is_empty()
@@ -2983,7 +2983,7 @@ impl<'plan> Execution<'plan> {
     pub fn has_ready_work(&self) -> bool {
         if !self.lifecycle.is_empty()
             || self.instance_command_ready()
-            || self.single_pass_close().is_some()
+            || self.once_close().is_some()
             || self.loop_manager_ready()
             || self.retry_manager_ready()
             || self.settled_inbound_calls.iter().any(|event| {
@@ -3115,15 +3115,15 @@ impl<'plan> Execution<'plan> {
                 .any(|work| work.instance == *reference)
     }
 
-    fn single_pass_close(&self) -> Option<(&instance::Generation, &Envelope)> {
-        if !self.has_single_pass {
+    fn once_close(&self) -> Option<(&instance::Generation, &Envelope)> {
+        if !self.has_once {
             return None;
         }
         self.instances.iter().find_map(|(reference, instance)| {
             (matches!(instance.phase, instance::Phase::Open)
                 && matches!(
                     self.plan.nodes[instance.owner.index()].instance.lifetime,
-                    instance::Lifetime::SinglePass
+                    instance::Lifetime::Once
                 )
                 && !self.lifecycle.iter().any(|work| {
                     work.instance == *reference && work.lifecycle == node::Lifecycle::Start
@@ -3219,7 +3219,7 @@ impl<'plan> Execution<'plan> {
     }
 
     /// Commits the close request before changing admission. Expiry and
-    /// single-pass use this path; an explicit `stop` carries the same
+    /// `once` use this path; an explicit `stop` carries the same
     /// `close_scope` in its already-committed handler transaction.
     fn request_close(
         &mut self,
@@ -3730,7 +3730,7 @@ impl<'plan> Execution<'plan> {
                     &record.state_delta,
                 );
             }
-            if matches!(owner.instance.lifetime, instance::Lifetime::SinglePass) {
+            if matches!(owner.instance.lifetime, instance::Lifetime::Once) {
                 self.request_close(journal, &work.instance, work.cause.clone(), None)?;
             }
         }
@@ -5691,7 +5691,7 @@ impl<'plan> Execution<'plan> {
         source: Option<&instance::Generation>,
         lifetime: &instance::Lifetime,
     ) -> Option<instance::Generation> {
-        if self.closing.is_empty() || matches!(lifetime, instance::Lifetime::SinglePass) {
+        if self.closing.is_empty() || matches!(lifetime, instance::Lifetime::Once) {
             return None;
         }
         let first = instance::Generation::new(address.clone(), 0);
@@ -5725,26 +5725,26 @@ impl<'plan> Execution<'plan> {
                     .unwrap_or_else(|_| unreachable!("a literal path is valid")),
                 reason: "an owner reference escaped the validated owner table",
             })?;
-        // An unkeyed non-tumbling owner keeps one address within the selected
+        // An unkeyed non-`slot` owner keeps one address within the selected
         // parent generation. This is only a measured lookup fast path: the
         // reference still carries the canonical address and journal-derived
-        // generation used everywhere else. Tumbling is excluded because
+        // generation used everywhere else. `slot` is excluded because
         // virtual time selects a distinct address; a missing live entry still
         // falls through to the journal-derived successor generation for
-        // idle/fixed/single-pass.
+        // idle/age/once.
         if owner.instance.key.is_none()
-            && !matches!(owner.instance.lifetime, instance::Lifetime::Tumbling(_))
+            && !matches!(owner.instance.lifetime, instance::Lifetime::Slot(_))
         {
             if let Some((reference, instance)) = self.instances.iter().find(|(_, instance)| {
                 instance.owner == owner_slot && instance.parent.as_ref() == parent
             }) {
                 let accepts = match &instance.phase {
                     instance::Phase::Open => {
-                        !matches!(owner.instance.lifetime, instance::Lifetime::SinglePass)
+                        !matches!(owner.instance.lifetime, instance::Lifetime::Once)
                     }
                     instance::Phase::Closing { scope, .. } => {
                         source.is_some_and(|source| self.is_within_instance(source, scope))
-                            && !matches!(owner.instance.lifetime, instance::Lifetime::SinglePass)
+                            && !matches!(owner.instance.lifetime, instance::Lifetime::Once)
                     }
                     instance::Phase::Stopping { .. } => false,
                 };
@@ -5757,8 +5757,8 @@ impl<'plan> Execution<'plan> {
             if let Some(waiting) = self.waiting.values().find(|waiting| {
                 waiting.candidate.owner == owner_slot && waiting.candidate.parent.as_ref() == parent
             }) {
-                if matches!(owner.instance.lifetime, instance::Lifetime::SinglePass)
-                    && waiting.candidate.single_pass_root != Some(envelope.meta().sys().id())
+                if matches!(owner.instance.lifetime, instance::Lifetime::Once)
+                    && waiting.candidate.once_root != Some(envelope.meta().sys().id())
                 {
                     return Err(ExecutionFault::InstanceClosing {
                         owner: owner.path.clone(),
@@ -5769,8 +5769,8 @@ impl<'plan> Execution<'plan> {
             if let Some(candidate) = candidates.values().find(|candidate| {
                 candidate.owner == owner_slot && candidate.parent.as_ref() == parent
             }) {
-                if matches!(owner.instance.lifetime, instance::Lifetime::SinglePass)
-                    && candidate.single_pass_root != Some(envelope.meta().sys().id())
+                if matches!(owner.instance.lifetime, instance::Lifetime::Once)
+                    && candidate.once_root != Some(envelope.meta().sys().id())
                 {
                     return Err(ExecutionFault::InstanceClosing {
                         owner: owner.path.clone(),
@@ -5823,7 +5823,7 @@ impl<'plan> Execution<'plan> {
             }
         };
         let time_box_start = match owner.instance.lifetime {
-            instance::Lifetime::Tumbling(every) => {
+            instance::Lifetime::Slot(every) => {
                 let start = self
                     .civil_time()
                     .and_then(|now| {
@@ -5864,11 +5864,11 @@ impl<'plan> Execution<'plan> {
         if let Some(instance) = self.instances.get(&reference) {
             let accepts = match &instance.phase {
                 instance::Phase::Open => {
-                    !matches!(owner.instance.lifetime, instance::Lifetime::SinglePass)
+                    !matches!(owner.instance.lifetime, instance::Lifetime::Once)
                 }
                 instance::Phase::Closing { scope, .. } => {
                     source.is_some_and(|source| self.is_within_instance(source, scope))
-                        && !matches!(owner.instance.lifetime, instance::Lifetime::SinglePass)
+                        && !matches!(owner.instance.lifetime, instance::Lifetime::Once)
                 }
                 instance::Phase::Stopping { .. } => false,
             };
@@ -5880,8 +5880,8 @@ impl<'plan> Execution<'plan> {
             });
         }
         if let Some(waiting) = self.waiting.get(&reference) {
-            if matches!(owner.instance.lifetime, instance::Lifetime::SinglePass)
-                && waiting.candidate.single_pass_root != Some(envelope.meta().sys().id())
+            if matches!(owner.instance.lifetime, instance::Lifetime::Once)
+                && waiting.candidate.once_root != Some(envelope.meta().sys().id())
             {
                 return Err(ExecutionFault::InstanceClosing {
                     owner: owner.path.clone(),
@@ -5890,8 +5890,8 @@ impl<'plan> Execution<'plan> {
             return Ok(waiting.candidate.reference.clone());
         }
         if let Some(candidate) = candidates.get(&reference) {
-            if matches!(owner.instance.lifetime, instance::Lifetime::SinglePass)
-                && candidate.single_pass_root != Some(envelope.meta().sys().id())
+            if matches!(owner.instance.lifetime, instance::Lifetime::Once)
+                && candidate.once_root != Some(envelope.meta().sys().id())
             {
                 return Err(ExecutionFault::InstanceClosing {
                     owner: owner.path.clone(),
@@ -5913,7 +5913,7 @@ impl<'plan> Execution<'plan> {
             frames,
             values,
             settings,
-            single_pass_root: matches!(owner.instance.lifetime, instance::Lifetime::SinglePass)
+            once_root: matches!(owner.instance.lifetime, instance::Lifetime::Once)
                 .then_some(envelope.meta().sys().id()),
         };
         candidates.insert(reference.clone(), candidate);
