@@ -588,7 +588,7 @@ fn all_four_network_contracts_cross_the_source_to_validated_plan_boundary() {
             "  in -> network -> out",
             rastok::connector::stdlib::HTTP_CLIENT_CONNECTOR_ID,
             rastok::connector::ExchangeKind::Call,
-            "434e357af935e68e8ca147e89d3e4d510af6fee33342a24ca7b927fe02a125b6",
+            "50b19e1c84b4bd0e43e0ae6af0ef55492a4ee92624a5ddb61c5a4a1403152ddf",
         ),
         (
             "HttpServer",
@@ -697,8 +697,8 @@ fn network_defaults_are_effective_before_identity() {
     let explicit = compile_one(&explicit).expect("the exact defaults compile");
     assert_eq!(
         omitted.hash.to_string(),
-        "a4fb15776c076e3d276f8cac3d04a604d9d0a5a5f725c199b8d11cd45d8642a5",
-        "the Contract/default witness stays pinned (public format 1, D-2026-11-03-4)"
+        "1df1c468c876c25f39d5614349d667ff0b9d494013d8755913551ac368640b76",
+        "the effective Contract defaults and closed terminal type stay pinned"
     );
     assert_eq!(omitted.hash, explicit.hash);
     assert_eq!(*omitted.plan, *explicit.plan);

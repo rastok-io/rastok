@@ -228,7 +228,7 @@ lab L {
     let compilation = compile(&[source], &catalog).unwrap();
     assert_eq!(
         compilation.hash.to_string(),
-        "2d1d322e5c84a94a0e8b40141a56362e59c7b1a7708629a65fd689d83d589245"
+        "9087a88ab6d88069f696a8c08ffe362b0d1a47afc3dbe1130148988ad59ce387"
     );
     let runs = rastok::lab::run_program(
         &compilation.plan,

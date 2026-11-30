@@ -102,7 +102,8 @@ lab responses {
         out = { id = "resp_without_usage"; object = "response"; output = []; status = "completed"; usage = null; error = null }
         exit = Completed { status = 200 }
       }
-      meta.app.job == "invalid" || meta.app.job == "error_body" => exit = DecodeFailed {}
+      meta.app.job == "invalid" => exit = DecodeFailed { message = "response `out.usage.total_tokens` expects ulong; received string" }
+      meta.app.job == "error_body" => exit = DecodeFailed { message = "response `out.id` expects string; required member is missing" }
       meta.app.job == "zero" => {
         out = { id = "resp_zero"; object = "response"; output = []; status = "completed"; usage = { input_tokens = 0u; output_tokens = 0u; total_tokens = 0u; input_tokens_details = null; output_tokens_details = null }; error = null }
         exit = Completed { status = 200 }
@@ -149,7 +150,7 @@ lab responses {
   }
   scenario schema_failure {
     app.in = { session = "bob"; job = "invalid"; prompt = "Hello" }
-    expect app.failed where data is DecodeFailed
+    expect app.failed where data is DecodeFailed && data.message.contains("out.usage.total_tokens")
     expect app.unknown
     expect model.out == nothing
   }
@@ -165,7 +166,7 @@ lab responses {
     expect app.failed where data is ServerError && data.status == 500
     expect model.out
     app.in = { session = "alice"; job = "error_body"; prompt = "Hello" }
-    expect app.failed where data is DecodeFailed
+    expect app.failed where data is DecodeFailed && data.message.contains("out.id")
     expect model.out == nothing
   }
 }

@@ -1,5 +1,82 @@
 # Language 0.2: semantic identity inventory
 
+## HttpClient codec refusal messages
+
+The baseline is `dfd6b933`. The closed `HttpClientExit` union now includes
+a string field in `DecodeFailed`. A plan that contains the exit type
+therefore changes identity even if it only drains the port or never
+receives that outcome. The Contract stays `std/http-client@1`; package
+format 2 and recording format 1 do not change. No package golden changes.
+
+Across 174 tracked programs, these 14 hashes changed, with the same check
+verdicts and diagnostic codes. The last six rows list the affected language
+witnesses among 79 checked. The original R-014-c mock explicitly constructs
+an empty case and now refuses with `E-PORT-TYPE`; adding the required
+message on a copy gives the hash shown and both scenarios pass.
+
+| Program | Before | After |
+| --- | --- | --- |
+| `crates/rastok/tests/fixtures/alpha_0_1_1/R-139-secret-and-fake.rkg` | `3e90b6943d84745f3f203570e5ffd3caeb47f5bbb6f8cd560e144f4560fcd649` | `627762cdd70d91d9b1a8d6935b57204168c6d2c5106d8f793927bad2bac04bd9` |
+| `crates/rastok/tests/fixtures/alpha_0_1_1/R-164-advance-and-fake.rkg` | `b2e0ffd9ad2f2c4f935b992ae153d09ca9230dcc8219db31ac374df31553efbc` | `081bd3ccb6bf06f8c0bf107e11fc10c2f85165d269d1285d134646c4a4e7c063` |
+| `crates/rastok/tests/fixtures/alpha_0_1_1/R-169-join-bounded-no-key.rkg` | `747ed38b0af5c96c8ed1ec8fdac139b81d59c921ff02e25fdcd835d4989ec27d` | `914e45e8104bfa42e3d39d17e9b6b25adbe2e12a97be3f5485e60872248c59e0` |
+| `crates/rastok/tests/fixtures/alpha_0_1_1/R-169-join-http.rkg` | `534341c7589b19cda4f2be5824cb96fdfb6457197fce8fb3e629acb00a361e63` | `30703fce52a95b0230848c181fe5ec0144e6799810b26a9ffe4d691c6ca3c9de` |
+| `crates/rastok/tests/fixtures/alpha_0_1_1/R-169-join-keyed-and-bounded.rkg` | `794575448e6cf2db15935ccad9a1ae907fd1386bdd5a876735cbf98913eb8493` | `bf9d8b90ad7dbe97cf678ba6e4637bb6093e38906a13b8bbec611bf90c8169fc` |
+| `crates/rastok/tests/fixtures/alpha_0_1_1/R-176-date-through-a-variant.rkg` | `e6d75915e38f0a9bd86abe6fa64b0a0368cf9161c33abe769e308d61e341ef65` | `3e2b219513522ae34c80d655e1fce1ab9ae43123e1f064d0a082067ee175cb92` |
+| `crates/rastok/tests/fixtures/language_0_2/lost-answer-catchall.rkg` | `262e4ed3ec5a09826e1309e7857cb72ddd35cc13bd16d225afc6376f9df54538` | `819e1e6cdc3a63a2d70c5db13ed8986819da97acbbfdbe1dd725124fc3953d97` |
+| `crates/rastok/tests/fixtures/language_0_2/lost-answer-named.rkg` | `574c29744dc2a3109c3e4ced0f1c20675202257c96690c2aa1256e47020787ee` | `bae85c85b5a1462b03aa6b6c4bc4bfe5ac57356aa151865a503d3061980e52ee` |
+| `crates/rastok/tests/fixtures/language_0_2/lost-answer-readback.rkg` | `bd445a63110dd5eec1c626670f678eb454e9f388294d0a33896ff1cf58b930be` | `7ea1fa489a0aec878721d0a47417935d9fb31a0fcddd69fbed9e88066f10b4b8` |
+| `crates/rastok/tests/fixtures/language_0_2/lost-answer-retry.rkg` | `d7ed5f3ce854bdaefd19a316a90164a9edfe2635afbddff7d181a145fb537a2c` | `e14154fe487049dbdcf893c82b5976017b968919fbfdaf72b01caba9429b06fe` |
+| `crates/rastok/tests/fixtures/ui-retry.rkg` | `745d90987c791796fdd3bf622d674601c5ae8a0ff62e87da813e752cc00cc26b` | `92e6fcb11538da82e3289010f90b990f7177724ba9cad6f0fee5cf1cdce0d67e` |
+| `docs/examples/expense-approval.rkg` | `e5b0731d4d14d3b45e65357b4d2b290d24003fbca930912e9279369cc3919cb1` | `3752df3ce24bfabe003ccacbe7705287108a8666a56c13303677c9b66f8bff23` |
+| `examples/agent-http.rkg` | `bd9ff1b913ef94b574459c6b8935bc8a141cbb6b951015107d7ca3e4c23525d5` | `52b765ba79b1ea25c92d5d716d0d2f3e91bcd159dd81809e858b354dcd122d2d` |
+| `examples/webhook-to-partner.rkg` | `1b6f18931cccf4b28c0ead16785f6972a1376c10b63789c86661994e3337382a` | `4583fb2221dac2d4c535ef23eb79b2682fb02d8aafe91e8ace4e365738c854aa` |
+| `R-014-c` | `10a04c20213bdb34eb6b7bc9f1f5038cd238bb39020e2556c618ecd832e1790c` | `312f43c65d3594e4279ba43bf2dca67aeb1dcddaa851d3f3e6a1e8c9639c1850` (migrated mock) |
+| `R-142-a` | `bd445a63110dd5eec1c626670f678eb454e9f388294d0a33896ff1cf58b930be` | `7ea1fa489a0aec878721d0a47417935d9fb31a0fcddd69fbed9e88066f10b4b8` |
+| `R-142-d` | `d7ed5f3ce854bdaefd19a316a90164a9edfe2635afbddff7d181a145fb537a2c` | `e14154fe487049dbdcf893c82b5976017b968919fbfdaf72b01caba9429b06fe` |
+| `R-142-e` | `574c29744dc2a3109c3e4ced0f1c20675202257c96690c2aa1256e47020787ee` | `bae85c85b5a1462b03aa6b6c4bc4bfe5ac57356aa151865a503d3061980e52ee` |
+| `R-142-g` | `262e4ed3ec5a09826e1309e7857cb72ddd35cc13bd16d225afc6376f9df54538` | `819e1e6cdc3a63a2d70c5db13ed8986819da97acbbfdbe1dd725124fc3953d97` |
+| `R-178-e` | `2d1d322e5c84a94a0e8b40141a56362e59c7b1a7708629a65fd689d83d589245` | `9087a88ab6d88069f696a8c08ffe362b0d1a47afc3dbe1130148988ad59ce387` |
+
+Two inline Contract test programs also pin a plan containing that exit:
+
+| HttpClient representative in `tests/contracts.rs` | Before | After |
+| --- | --- | --- |
+| TLS and headers, bytes codec | `434e357af935e68e8ca147e89d3e4d510af6fee33342a24ca7b927fe02a125b6` | `50b19e1c84b4bd0e43e0ae6af0ef55492a4ee92624a5ddb61c5a4a1403152ddf` |
+| Implicit and explicit defaults, JSON codec | `a4fb15776c076e3d276f8cac3d04a604d9d0a5a5f725c199b8d11cd45d8642a5` | `1df1c468c876c25f39d5614349d667ff0b9d494013d8755913551ac368640b76` |
+
+The eight gallery comparisons exercise 29 scenarios. Seven reference
+traces change. The table gives zero-based journal record indexes and the
+BLAKE3 seals. In the two `responses.*` traces the affected records carry
+the new message. In the five `webhook.*` traces only the Retry parent's
+plan hash changes. No record was inserted, removed or reordered, and no
+timestamp, envelope id or other field changed. The seals follow the records.
+
+| Reference trace | Changed records | Seal before | Seal after |
+| --- | --- | --- | --- |
+| `responses.http_errors.rkc` | 15, 16, 17 | `7b3107f2fe33c4ad15f6e42c7c7912e49ca6839c82a98acd325d732559dfaa33` | `fb88e5b900321d1a4dc7d66171255a0fefb04deb3ea1bccea0f2b5292b297fed` |
+| `responses.schema_failure.rkc` | 6, 7, 9 | `451fa758b3a2e61ca4566d5be0ead739b4986648d679a602d0130d54680efb9a` | `42fcaa8ba4cbb40d943e3659c9020c8fcbfe61a640dc9ab718bae2ca70ee3761` |
+| `webhook.duplicate.rkc` | 12, 38 | `c3300ec657c0478d5ca744274d7dceb7e526884ec5b04bd4b65eed47a7a83715` | `bf86f3c3b56a147ecb8eb7c50fbefa68f7861a9deab1bdbf1c2087ae0f9593a7` |
+| `webhook.http_500.rkc` | 12 | `59179bd1cc1eef9ea65082168120954103cde4252ccb1fd8c9ea3ec085911c50` | `e260e8837f6f33a07c8c3fbd948392dceec86ac2bf5e3b5574f75dfda5e98bd2` |
+| `webhook.nominal.rkc` | 12 | `a15d4e4dc320d0cbe87583bd2e4cb64132605d5516c5ed6ca5f64bb3a1542e7c` | `15ab14a07ba6e7bd0b44195b6da8f7c9aae3b23d44b36e9f508e3936aae7db48` |
+| `webhook.partner_dead.rkc` | 12 | `f1c2fab4a18ff5017ad7523fc59ad7b47390f083daeb6efae1ddba09aecd2d6c` | `9ebc89eb9e8d294b461cffa7b47ce00efdc7615ad8b5e9ae69891e561a673b56` |
+| `webhook.timeout_then_success.rkc` | 12 | `e0a0511fc6480e3b65a56b3611f4c950fb9a505bb657dca2346f7c0e616dc33a` | `b6eadd14b9d7bfe74a531d5fa23c5f0a937fcf952b3276b15a662f3d1e18ff5d` |
+
+For completeness, the following generated traces also change. The R-176
+and R-014-c traces now carry a message; the others carry the new plan hash
+in a Retry parent. R-142-d exercises the same two scenarios as the tracked
+retry fixture. Including the two scenarios of the migrated R-014-c witness,
+211 of 225 generated trace pairs are byte-identical.
+
+| Program | Scenario trace | Seal before | Seal after |
+| --- | --- | --- | --- |
+| `R-176-date-through-a-variant.rkg` | `r176.a_date_in_a_json_body.rkc` | `b9f3c3de8a6ce99c7d7a64c8ca7897d21138622e9b0da926f15b238fd78fb834` | `3a2cc819ced129a6346aae759ec0846d5999d88ef8f241fa2c434e6ce8d9ea67` |
+| `lost-answer-retry.rkg` | `key_and_retry.a_lost_answer_is_asked_again_with_the_same_key.rkc` | `b7fb4a7953b34ce6643d7b0355b11f136c21f9f8aea2f47eb7a9d27610bcad4a` | `29926cbe10144eba299e64597b2ac88f8cd05df3ea3f2dc2b5ddc9b01c1532a9` |
+| `lost-answer-retry.rkg` | `key_and_retry.a_partner_that_never_answers_ends_failed_after_three_attempts.rkc` | `1743dacfb71c55f1479421dcfa387fda19efd0257a791c3ab74a4c0a00dca3ea` | `6b9663c360dd503ce187f1d8df84cb3a6da0b6008ceb0050ede59e03a4feda76` |
+| `ui-retry.rkg` | `retained.second_attempt.rkc` | `7e6df8d249eb8daf7d1773eb72ad317d3e3bf75a75183a1d35445246d1ad930c` | `bbe502580bb682f4399d9e343b1b96aa5e5ebf9f9959b09434b3515fd460b601` |
+| `R-142-d` | `key_and_retry.a_lost_answer_is_asked_again_with_the_same_key.rkc` | `b7fb4a7953b34ce6643d7b0355b11f136c21f9f8aea2f47eb7a9d27610bcad4a` | `29926cbe10144eba299e64597b2ac88f8cd05df3ea3f2dc2b5ddc9b01c1532a9` |
+| `R-142-d` | `key_and_retry.a_partner_that_never_answers_ends_failed_after_three_attempts.rkc` | `1743dacfb71c55f1479421dcfa387fda19efd0257a791c3ab74a4c0a00dca3ea` | `6b9663c360dd503ce187f1d8df84cb3a6da0b6008ceb0050ede59e03a4feda76` |
+| `R-014-c (migrated mock)` | `L.a_malformed_date_ends_the_call_as_decode_failed.rkc` | `7bbc15fb64add45795aa158e0faad94002c724ac71592a17333688408757790c` | `baf004f7fbe9f8b913b85a9a4598e74bb3cb79324d5e2829ea2c7c0deb47aea6` |
+
 ## Process exit symbols and sensitivity levels
 
 The overflow reason in `ProcessExit` is now `Budget` or `Capacity`. Enum

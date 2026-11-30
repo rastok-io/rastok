@@ -40,7 +40,7 @@ fn a_terminal_routed_to_an_open_match_warns_at_the_authored_wildcard() {
     let compiled = checked(BOOK);
     assert_eq!(
         compiled.hash.to_string(),
-        "262e4ed3ec5a09826e1309e7857cb72ddd35cc13bd16d225afc6376f9df54538"
+        "819e1e6cdc3a63a2d70c5db13ed8986819da97acbbfdbe1dd725124fc3953d97"
     );
     let warnings = catchalls(&compiled);
     assert_eq!(warnings.len(), 1);
@@ -222,12 +222,12 @@ fn explicitly_named_lost_answers_are_distinct_from_a_retry_with_a_key() {
     let b = checked(retry);
     assert_eq!(
         a.hash.to_string(),
-        "574c29744dc2a3109c3e4ced0f1c20675202257c96690c2aa1256e47020787ee"
+        "bae85c85b5a1462b03aa6b6c4bc4bfe5ac57356aa151865a503d3061980e52ee"
     );
     assert!(catchalls(&a).is_empty());
     assert_eq!(
         b.hash.to_string(),
-        "d7ed5f3ce854bdaefd19a316a90164a9edfe2635afbddff7d181a145fb537a2c"
+        "e14154fe487049dbdcf893c82b5976017b968919fbfdaf72b01caba9429b06fe"
     );
     assert_eq!(catchalls(&b).len(), 1);
 }

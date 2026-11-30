@@ -282,7 +282,7 @@ graph app : App {
   operator ended {
     input in: HttpClientExit
     output out: string
-    on in { out = data is DecodeFailed ? "unreadable" : "ended" }
+    on in { out = data is DecodeFailed ? data.message : "ended" }
   }
   in -> rows
   rows.out -> read -> day
@@ -290,7 +290,7 @@ graph app : App {
 }
 lab L {
   mock rows {
-    on in where data == "bad" { exit = DecodeFailed {} }
+    on in where data == "bad" { exit = DecodeFailed { message = "response field out.due expects timestamp" } }
     on in {
       out = { id = "r-1"; due = timestamp("1969-07-20T20:17:40Z") }
       exit = Completed { status = 200 }
@@ -303,7 +303,7 @@ lab L {
   }
   scenario a_malformed_date_ends_the_call_as_decode_failed {
     app.in = "bad"
-    expect app.end == "unreadable"
+    expect app.end == "response field out.due expects timestamp"
     expect app.day == nothing
   }
 }
