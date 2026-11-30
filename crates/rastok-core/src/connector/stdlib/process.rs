@@ -62,7 +62,7 @@ pub fn process_attribute_site(
 pub fn process_exit_type() -> Result<DataType, TypeError> {
     let empty = || StructType::new(Vec::new());
     let optional_int = DataType::INT.optional()?;
-    let optional_text = DataType::Text.optional()?;
+    let optional_text = DataType::String.optional()?;
     let exited = TaggedCase::new(
         "Exited",
         StructType::new(alloc::vec![
@@ -72,14 +72,14 @@ pub fn process_exit_type() -> Result<DataType, TypeError> {
     )?;
     let spawn_failed = TaggedCase::new(
         "SpawnFailed",
-        StructType::new(alloc::vec![TypeField::new("message", DataType::Text)])?,
+        StructType::new(alloc::vec![TypeField::new("message", DataType::String)])?,
     )?;
     let timeout_expired = TaggedCase::new("TimeoutExpired", empty()?)?;
     let decode_failed = TaggedCase::new(
         "DecodeFailed",
         StructType::new(alloc::vec![
             TypeField::new("line", optional_text),
-            TypeField::new("message", DataType::Text),
+            TypeField::new("message", DataType::String),
         ])?,
     )?;
     let capture_failed = TaggedCase::new("CaptureFailed", empty()?)?;
@@ -184,7 +184,7 @@ impl ProcessExit {
         };
         let optional_text = |value: Option<String>| Value::StructuralUnion {
             branch: u16::from(value.is_some()),
-            value: alloc::boxed::Box::new(value.map_or(Value::Null, Value::Text)),
+            value: alloc::boxed::Box::new(value.map_or(Value::Null, Value::String)),
         };
         let (case, payload) = match self {
             Self::Exited { exit_code, signal } => (
@@ -196,14 +196,14 @@ impl ProcessExit {
             ),
             Self::SpawnFailed { message } => (
                 "SpawnFailed",
-                alloc::vec![(String::from("message"), Value::Text(message))],
+                alloc::vec![(String::from("message"), Value::String(message))],
             ),
             Self::TimeoutExpired => ("TimeoutExpired", Vec::new()),
             Self::DecodeFailed { message, line } => (
                 "DecodeFailed",
                 alloc::vec![
                     (String::from("line"), optional_text(line)),
-                    (String::from("message"), Value::Text(message)),
+                    (String::from("message"), Value::String(message)),
                 ],
             ),
             Self::CaptureFailed => ("CaptureFailed", Vec::new()),
@@ -271,7 +271,7 @@ pub const PROCESS: ConnectorContract = ConnectorContract {
                 choices: &[
                     PortTypeChoice {
                         word: "lines",
-                        ty: PortDataType::Text,
+                        ty: PortDataType::String,
                     },
                     PortTypeChoice {
                         word: "jsonl",
@@ -293,7 +293,7 @@ pub const PROCESS: ConnectorContract = ConnectorContract {
                 choices: &[
                     PortTypeChoice {
                         word: "lines",
-                        ty: PortDataType::Text,
+                        ty: PortDataType::String,
                     },
                     PortTypeChoice {
                         word: "jsonl",
@@ -315,7 +315,7 @@ pub const PROCESS: ConnectorContract = ConnectorContract {
                 choices: &[
                     PortTypeChoice {
                         word: "lines",
-                        ty: PortDataType::Text,
+                        ty: PortDataType::String,
                     },
                     PortTypeChoice {
                         word: "bytes",
@@ -336,7 +336,7 @@ pub const PROCESS: ConnectorContract = ConnectorContract {
         AttributeSpec {
             name: "args",
             presence: Presence::Defaulted(DefaultValue::Expression("[]")),
-            domain: ValueDomain::TextList,
+            domain: ValueDomain::StringList,
             latest_site: EvaluationSite::Instance,
         },
         AttributeSpec {
@@ -366,19 +366,19 @@ pub const PROCESS: ConnectorContract = ConnectorContract {
         AttributeSpec {
             name: "command",
             presence: Presence::Required,
-            domain: ValueDomain::Text,
+            domain: ValueDomain::String,
             latest_site: EvaluationSite::Instance,
         },
         AttributeSpec {
             name: "cwd",
             presence: Presence::Optional,
-            domain: ValueDomain::Text,
+            domain: ValueDomain::String,
             latest_site: EvaluationSite::Instance,
         },
         AttributeSpec {
             name: "env",
             presence: Presence::Optional,
-            domain: ValueDomain::TextMap,
+            domain: ValueDomain::StringMap,
             latest_site: EvaluationSite::Instance,
         },
     ],
@@ -491,9 +491,9 @@ pub(super) fn validate(node: &Node, spec: &ConnectorSpec) -> Result<(), PlanVali
         }
     }
     match spec.attribute("command") {
-        Some(crate::plan::AttrSetting::Value(crate::value::Value::Text(_))) => {}
+        Some(crate::plan::AttrSetting::Value(crate::value::Value::String(_))) => {}
         Some(crate::plan::AttrSetting::Expr { site, expr })
-            if *site == EvaluationSite::Instance && expr.ty == DataType::Text => {}
+            if *site == EvaluationSite::Instance && expr.ty == DataType::String => {}
         Some(_) => {
             return Err(PlanValidationError::ContractAttributeMismatch {
                 node: node.path.clone(),
@@ -511,9 +511,10 @@ pub(super) fn validate(node: &Node, spec: &ConnectorSpec) -> Result<(), PlanVali
         Some(crate::plan::AttrSetting::Value(crate::value::Value::Array(items)))
             if items
                 .iter()
-                .all(|item| matches!(item, crate::value::Value::Text(_))) => {}
+                .all(|item| matches!(item, crate::value::Value::String(_))) => {}
         Some(crate::plan::AttrSetting::Expr { site, expr })
-            if *site == EvaluationSite::Instance && expr.ty == DataType::array(DataType::Text) => {}
+            if *site == EvaluationSite::Instance
+                && expr.ty == DataType::array(DataType::String) => {}
         Some(_) => {
             return Err(PlanValidationError::ContractAttributeMismatch {
                 node: node.path.clone(),
@@ -529,9 +530,9 @@ pub(super) fn validate(node: &Node, spec: &ConnectorSpec) -> Result<(), PlanVali
     }
     if let Some(cwd) = spec.attribute("cwd") {
         let valid = match cwd {
-            crate::plan::AttrSetting::Value(crate::value::Value::Text(_)) => true,
+            crate::plan::AttrSetting::Value(crate::value::Value::String(_)) => true,
             crate::plan::AttrSetting::Expr { site, expr } => {
-                *site == EvaluationSite::Instance && expr.ty == DataType::Text
+                *site == EvaluationSite::Instance && expr.ty == DataType::String
             }
             _ => false,
         };
@@ -546,9 +547,9 @@ pub(super) fn validate(node: &Node, spec: &ConnectorSpec) -> Result<(), PlanVali
         let valid = match env {
             crate::plan::AttrSetting::Value(crate::value::Value::Map(entries)) => entries
                 .values()
-                .all(|value| matches!(value, crate::value::Value::Text(_))),
+                .all(|value| matches!(value, crate::value::Value::String(_))),
             crate::plan::AttrSetting::Expr { site, expr } => {
-                *site == EvaluationSite::Instance && expr.ty == DataType::text_map(DataType::Text)
+                *site == EvaluationSite::Instance && expr.ty == DataType::text_map(DataType::String)
             }
             _ => false,
         };
@@ -576,7 +577,7 @@ pub(super) fn validate(node: &Node, spec: &ConnectorSpec) -> Result<(), PlanVali
     }
     let size_attribute = if service { "max_frame" } else { "max_output" };
     match spec.attribute(size_attribute) {
-        Some(crate::plan::AttrSetting::Value(crate::value::Value::Text(value)))
+        Some(crate::plan::AttrSetting::Value(crate::value::Value::String(value)))
             if crate::connector::byte_size(value).is_some_and(|size| !service || size > 0) => {}
         Some(_) => {
             return Err(PlanValidationError::ContractAttributeMismatch {

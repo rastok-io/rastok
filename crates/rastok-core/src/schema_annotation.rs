@@ -659,8 +659,8 @@ pub(crate) mod tests {
             .iter()
             .map(|field| {
                 let value = match field.name() {
-                    "id" => Value::Text(id.into()),
-                    "unit" => Value::Text(unit.into()),
+                    "id" => Value::String(id.into()),
+                    "unit" => Value::String(unit.into()),
                     _ => Value::Null,
                 };
                 (
@@ -756,7 +756,7 @@ pub(crate) mod tests {
     fn paths_distinguish_fields_collections_and_union_cases() {
         let payload = StructType::new(vec![TypeField::new(
             "items",
-            DataType::array(DataType::text_map(DataType::Text)),
+            DataType::array(DataType::text_map(DataType::String)),
         )])
         .unwrap_or_else(|error| panic!("valid payload: {error}"));
         let union = TaggedUnionType::new(vec![
@@ -781,7 +781,7 @@ pub(crate) mod tests {
     fn a_path_cannot_claim_structure_the_type_does_not_have() {
         let path = SchemaPath::new(vec![SchemaPathSegment::ArrayElement]);
         let error = AnnotatedSchema::new(
-            DataType::Text,
+            DataType::String,
             AnnotationTable::new(vec![(path.clone(), sensitive(SensitivityLevel::Internal))])
                 .unwrap_or_else(|failure| panic!("valid table: {failure}")),
         );
@@ -837,7 +837,7 @@ pub(crate) mod tests {
             "http.client.request.duration",
         ] {
             assert!(schema(DataType::INT, id).is_ok());
-            for ty in [DataType::DURATION, DataType::Text, DataType::Variant] {
+            for ty in [DataType::DURATION, DataType::String, DataType::Variant] {
                 assert_eq!(
                     schema(ty, id),
                     Err(SchemaAnnotationError::IllegalAnnotationTarget {
@@ -852,7 +852,7 @@ pub(crate) mod tests {
     #[test]
     fn map_key_and_structural_union_paths_are_structural() {
         let map = DataType::Map(
-            MapType::new(DataType::Text, DataType::UINT)
+            MapType::new(DataType::String, DataType::UINT)
                 .unwrap_or_else(|error| panic!("valid map: {error}")),
         );
         let union = DataType::structural_union(vec![DataType::Null, map])
@@ -882,7 +882,7 @@ pub(crate) mod tests {
 
     #[test]
     fn empty_external_field_names_remain_addressable() {
-        let structure = StructType::new(vec![TypeField::new("", DataType::Text)])
+        let structure = StructType::new(vec![TypeField::new("", DataType::String)])
             .unwrap_or_else(|error| panic!("valid external field: {error}"));
         let path = SchemaPath::new(vec![SchemaPathSegment::Field(String::new())]);
         assert!(

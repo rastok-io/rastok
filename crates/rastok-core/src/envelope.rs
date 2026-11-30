@@ -177,7 +177,7 @@ pub enum Scalar {
     /// IEEE-754 double. Carries no `Eq`: `NaN != NaN` stands.
     Double(f64),
     /// UTF-8 text.
-    Text(String),
+    String(String),
     /// Opaque bytes.
     Bytes(Vec<u8>),
     /// An exact decimal — `unscaled × 10^(−scale)`, at most 38
@@ -810,11 +810,11 @@ mod tests {
 
     #[test]
     fn a_born_in_memory_value_never_decodes() {
-        let data = Data::materialized(Value::Text(String::from("hi")));
+        let data = Data::materialized(Value::String(String::from("hi")));
         let value = data
             .materialize_with(|_, _| unreachable!("no bytes to decode"))
             .unwrap_or_else(|_: DecodeFault| unreachable!());
-        assert_eq!(value, &Value::Text(String::from("hi")));
+        assert_eq!(value, &Value::String(String::from("hi")));
     }
 
     #[test]
@@ -829,12 +829,12 @@ mod tests {
         let mut app = Namespace::new();
         app.insert(
             String::from("session_key"),
-            MetaValue::Scalar(Scalar::Text(String::from("s-1"))),
+            MetaValue::Scalar(Scalar::String(String::from("s-1"))),
         );
         let mut ext = Namespace::new();
         ext.insert(
             String::from("content_type"),
-            MetaValue::Scalar(Scalar::Text(String::from("application/json"))),
+            MetaValue::Scalar(Scalar::String(String::from("application/json"))),
         );
         let envelope = Envelope::new(
             Meta::new(sys).with_app(app).with_ext(ext),
@@ -842,13 +842,13 @@ mod tests {
         );
         assert_eq!(
             envelope.meta().ext().get("content_type"),
-            Some(&MetaValue::Scalar(Scalar::Text(String::from(
+            Some(&MetaValue::Scalar(Scalar::String(String::from(
                 "application/json"
             ))))
         );
         assert_eq!(
             envelope.meta().app().get("session_key"),
-            Some(&MetaValue::Scalar(Scalar::Text(String::from("s-1"))))
+            Some(&MetaValue::Scalar(Scalar::String(String::from("s-1"))))
         );
         assert_eq!(envelope.data(), &Data::encoded(Encoding::Raw, *b"{}"));
     }

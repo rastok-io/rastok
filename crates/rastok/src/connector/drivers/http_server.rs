@@ -87,7 +87,7 @@ fn required_text(
     name: &str,
 ) -> Result<String, super::DriverFactoryError> {
     match static_value(spec, name)? {
-        Some(Value::Text(value)) => Ok(value),
+        Some(Value::String(value)) => Ok(value),
         _ => Err(super::DriverFactoryError::new(format!(
             "the hosted HttpServer requires a resolved string `{name}` setting"
         ))),
@@ -100,7 +100,7 @@ fn optional_text(
     name: &str,
 ) -> Result<Option<String>, super::DriverFactoryError> {
     match static_value(spec, name)? {
-        Some(Value::Text(value)) => Ok(Some(value)),
+        Some(Value::String(value)) => Ok(Some(value)),
         None => Ok(None),
         _ => Err(super::DriverFactoryError::new(format!(
             "the hosted HttpServer `{name}` setting is not text"
@@ -214,7 +214,7 @@ pub(crate) fn bind_routes(
             )));
         }
         let max_body = match static_value(spec, "max_body")? {
-            Some(Value::Text(value)) => crate::connector::byte_size(&value),
+            Some(Value::String(value)) => crate::connector::byte_size(&value),
             _ => None,
         }
         .ok_or_else(|| {
@@ -226,7 +226,7 @@ pub(crate) fn bind_routes(
             Some(Value::Array(values)) => values
                 .into_iter()
                 .map(|value| match value {
-                    Value::Text(value) | Value::Enum(value) => HttpVersion::parse(&value),
+                    Value::String(value) | Value::Enum(value) => HttpVersion::parse(&value),
                     _ => None,
                 })
                 .collect::<Option<Vec<_>>>(),
@@ -510,7 +510,7 @@ mod lab_tests {
 
         input
             .borrow_mut()
-            .offer(submission(Value::Text("accepted".into())), 1)
+            .offer(submission(Value::String("accepted".into())), 1)
             .unwrap();
         let proposed = drivers.next_inbound().unwrap().unwrap();
         assert_eq!(
@@ -535,7 +535,10 @@ mod lab_tests {
         assert!(
             input
                 .borrow_mut()
-                .offer(submission(Value::Text("cannot overwrite an ACK".into())), 2)
+                .offer(
+                    submission(Value::String("cannot overwrite an ACK".into())),
+                    2
+                )
                 .is_err()
         );
         assert_eq!(
@@ -574,7 +577,7 @@ mod lab_tests {
         for action in 0..capacity {
             input
                 .borrow_mut()
-                .offer(submission(Value::Text("queued".into())), action as u64)
+                .offer(submission(Value::String("queued".into())), action as u64)
                 .unwrap();
             assert!(matches!(
                 drivers.poll_inbound(&mut execution, &mut journal).unwrap(),
@@ -590,7 +593,7 @@ mod lab_tests {
         }
         input
             .borrow_mut()
-            .offer(submission(Value::Text("waiting".into())), capacity as u64)
+            .offer(submission(Value::String("waiting".into())), capacity as u64)
             .unwrap();
         let records_before = journal.records().len();
         let retained = drivers.next_inbound().unwrap().unwrap();
@@ -615,7 +618,7 @@ mod lab_tests {
         assert!(
             input
                 .borrow_mut()
-                .offer(submission(Value::Text("replacement".into())), 9999)
+                .offer(submission(Value::String("replacement".into())), 9999)
                 .is_err()
         );
         execution

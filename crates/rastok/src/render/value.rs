@@ -55,7 +55,7 @@ pub fn render_data(data: &Data, annotations: Option<&AnnotationTable>) -> String
         Data::Materialized(Value::Duration(nanos)) if !redacted => {
             return crate::time::Duration::from_nanoseconds(*nanos).to_string();
         }
-        Data::Materialized(Value::Text(text)) if !redacted => {
+        Data::Materialized(Value::String(text)) if !redacted => {
             return text.trim_end_matches('\n').to_string();
         }
         Data::Encoded { .. } if redacted => return json!({ "redacted": true }).to_string(),
@@ -137,7 +137,7 @@ fn value_json(
         Value::Uint(value) => json_unsigned(u128::from(*value), "uint"),
         Value::Double(value) if value.is_finite() => JsonValue::from(*value),
         Value::Double(value) => json!({ "kind": "double", "exact": value.to_string() }),
-        Value::Text(value) | Value::Enum(value) => JsonValue::String(value.clone()),
+        Value::String(value) | Value::Enum(value) => JsonValue::String(value.clone()),
         Value::Bytes(value) => json!({ "kind": "bytes", "hex": hex(value) }),
         Value::Duration(value) => json!({ "kind": "duration", "nanoseconds": value.to_string() }),
         Value::Timestamp(value) => {
@@ -320,7 +320,7 @@ mod tests {
                 scale: 2,
             },
             Value::Bytes(vec![0, 255]),
-            Value::Array(vec![Value::Text("hello".into())]),
+            Value::Array(vec![Value::String("hello".into())]),
             Value::Map(std::collections::BTreeMap::from([(
                 "key".into(),
                 Value::Int(1),
@@ -339,7 +339,7 @@ mod tests {
     #[test]
     fn terminal_text_and_raw_payloads_keep_their_line_rendering() {
         assert_eq!(
-            render_data(&Data::materialized(Value::Text("hello\n".into())), None),
+            render_data(&Data::materialized(Value::String("hello\n".into())), None),
             "hello"
         );
         let raw = Data::encoded(Encoding::Raw, b"hello\n".to_vec());
@@ -355,7 +355,7 @@ mod tests {
         )])
         .unwrap();
         for data in [
-            Data::materialized(Value::Text("private fixture".into())),
+            Data::materialized(Value::String("private fixture".into())),
             Data::encoded(Encoding::Raw, b"private fixture".to_vec()),
         ] {
             assert_eq!(

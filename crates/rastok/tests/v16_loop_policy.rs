@@ -60,7 +60,7 @@ graph app : App {
                             ("n".into(), Value::Int(n)),
                             (
                                 "private".into(),
-                                Value::Text("never-export-this-value".into()),
+                                Value::String("never-export-this-value".into()),
                             ),
                         ])),
                         ext: Namespace::new(),

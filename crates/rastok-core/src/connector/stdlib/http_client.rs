@@ -35,7 +35,7 @@ pub fn http_client_exit_type() -> Result<DataType, TypeError> {
         body_too_large,
         TaggedCase::new(
             "DecodeFailed",
-            StructType::new(alloc::vec![TypeField::new("message", DataType::Text)])?
+            StructType::new(alloc::vec![TypeField::new("message", DataType::String)])?
         )?,
         empty_case("OutcomeUnknown")?,
     ])?))
@@ -114,7 +114,7 @@ impl HttpClientExit {
             ),
             Self::DecodeFailed { message } => tagged_value(
                 "DecodeFailed",
-                alloc::vec![(String::from("message"), Value::Text(message))],
+                alloc::vec![(String::from("message"), Value::String(message))],
             ),
             Self::OutcomeUnknown => tagged_value("OutcomeUnknown", Vec::new()),
         }
@@ -157,7 +157,7 @@ pub const HTTP_CLIENT: ConnectorContract = ConnectorContract {
         AttributeSpec {
             name: "auth_bearer",
             presence: Presence::Optional,
-            domain: ValueDomain::Text,
+            domain: ValueDomain::String,
             latest_site: EvaluationSite::Invocation,
         },
         AttributeSpec {
@@ -199,7 +199,7 @@ pub const HTTP_CLIENT: ConnectorContract = ConnectorContract {
         AttributeSpec {
             name: "idempotency_key",
             presence: Presence::Optional,
-            domain: ValueDomain::Text,
+            domain: ValueDomain::String,
             latest_site: EvaluationSite::Invocation,
         },
         AttributeSpec {
@@ -211,7 +211,7 @@ pub const HTTP_CLIENT: ConnectorContract = ConnectorContract {
         AttributeSpec {
             name: "method",
             presence: Presence::Defaulted(DefaultValue::Expression(r#""GET""#)),
-            domain: ValueDomain::Text,
+            domain: ValueDomain::String,
             latest_site: EvaluationSite::Invocation,
         },
         AttributeSpec {
@@ -241,7 +241,7 @@ pub const HTTP_CLIENT: ConnectorContract = ConnectorContract {
         AttributeSpec {
             name: "url",
             presence: Presence::Required,
-            domain: ValueDomain::Text,
+            domain: ValueDomain::String,
             latest_site: EvaluationSite::Invocation,
         },
         AttributeSpec {

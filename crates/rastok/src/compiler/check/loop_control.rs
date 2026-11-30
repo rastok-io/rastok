@@ -730,7 +730,7 @@ impl Checker<'_, '_> {
         };
         let mut signature = expr::Signature::new();
         for candidate in candidates {
-            signature = signature.with(candidate.port.name(), DataType::Text);
+            signature = signature.with(candidate.port.name(), DataType::String);
         }
         let tree = if expiry {
             let SynValue::Expr(source) = &attribute.value else {

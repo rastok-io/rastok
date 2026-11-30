@@ -42,7 +42,7 @@ pub const WEBSOCKET_CLIENT: ConnectorContract = ConnectorContract {
         AttributeSpec {
             name: "auth_bearer",
             presence: Presence::Optional,
-            domain: ValueDomain::Text,
+            domain: ValueDomain::String,
             latest_site: EvaluationSite::Instance,
         },
         AttributeSpec {
@@ -84,7 +84,7 @@ pub const WEBSOCKET_CLIENT: ConnectorContract = ConnectorContract {
         AttributeSpec {
             name: "subprotocols",
             presence: Presence::Optional,
-            domain: ValueDomain::TextList,
+            domain: ValueDomain::StringList,
             latest_site: EvaluationSite::Instance,
         },
         AttributeSpec {
@@ -108,7 +108,7 @@ pub const WEBSOCKET_CLIENT: ConnectorContract = ConnectorContract {
         AttributeSpec {
             name: "url",
             presence: Presence::Required,
-            domain: ValueDomain::Text,
+            domain: ValueDomain::String,
             latest_site: EvaluationSite::Instance,
         },
         AttributeSpec {

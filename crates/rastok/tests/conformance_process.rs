@@ -234,11 +234,11 @@ fn process_fixture() -> DriverTestFixture {
             expected: vec![
                 InterleaveExpectation {
                     connector: rastok::node::Path::new(["left"]).expect("the probe path is valid"),
-                    data: Data::materialized(Value::Text(String::from("volt 231"))),
+                    data: Data::materialized(Value::String(String::from("volt 231"))),
                 },
                 InterleaveExpectation {
                     connector: rastok::node::Path::new(["right"]).expect("the probe path is valid"),
-                    data: Data::materialized(Value::Text(String::from("volt 232"))),
+                    data: Data::materialized(Value::String(String::from("volt 232"))),
                 },
             ],
         }),
@@ -425,7 +425,7 @@ impl OutboundCall for Swapper {
         self.pending.push(CallResponse {
             call_id: intent.call_id,
             completion: Completion::process(
-                vec![Data::materialized(Value::Text(echoed))],
+                vec![Data::materialized(Value::String(echoed))],
                 vec![],
                 ProcessExit::Exited {
                     exit_code: 0,
@@ -506,11 +506,11 @@ fn crossed_concurrent_replies_fail_the_battery() {
             expected: vec![
                 InterleaveExpectation {
                     connector: rastok::node::Path::new(["left"]).expect("the probe path is valid"),
-                    data: Data::materialized(Value::Text(String::from("volt 231"))),
+                    data: Data::materialized(Value::String(String::from("volt 231"))),
                 },
                 InterleaveExpectation {
                     connector: rastok::node::Path::new(["right"]).expect("the probe path is valid"),
-                    data: Data::materialized(Value::Text(String::from("volt 232"))),
+                    data: Data::materialized(Value::String(String::from("volt 232"))),
                 },
             ],
         }),

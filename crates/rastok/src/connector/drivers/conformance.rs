@@ -973,7 +973,7 @@ fn submission(text: &str) -> IngressProposal {
             port: node::Port::new("in").unwrap_or_else(|_| unreachable!("a valid port")),
             data: Data::materialized(Value::Struct(vec![(
                 String::from("text"),
-                Value::Text(String::from(text)),
+                Value::String(String::from(text)),
             )])),
             ext: Namespace::new(),
         },
@@ -1230,8 +1230,8 @@ fn interleave_battery(
         );
     }
     let data = vec![
-        (String::from("a"), Value::Text(String::from(probe.a))),
-        (String::from("b"), Value::Text(String::from(probe.b))),
+        (String::from("a"), Value::String(String::from(probe.a))),
+        (String::from("b"), Value::String(String::from(probe.b))),
     ];
     let paired = IngressProposal {
         provenance: IngressProvenance::single(

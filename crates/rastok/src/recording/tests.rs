@@ -435,7 +435,7 @@ fn repeated_envelope_ids_cannot_change_their_content() {
     };
     inbound.envelope = crate::envelope::Envelope::new(
         inbound.envelope.meta().clone(),
-        crate::envelope::Data::Materialized(crate::value::Value::Text("forged".into())),
+        crate::envelope::Data::Materialized(crate::value::Value::String("forged".into())),
     );
     assert!(matches!(
         reader.decode(&codec::encode(&changed)).map_err(Error::from),

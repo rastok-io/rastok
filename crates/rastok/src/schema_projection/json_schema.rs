@@ -186,7 +186,7 @@ fn project_value(
         )
     })?;
     match type_value {
-        Value::Text(kind) => project_typed(kind, map, path, defs, active),
+        Value::String(kind) => project_typed(kind, map, path, defs, active),
         Value::Array(kinds) => {
             ensure_no_constraints(map, path, &["type"])?;
             if kinds.is_empty() {
@@ -262,8 +262,8 @@ fn project_typed(
                     .map_err(|error| type_error(&symbols_path, error));
             }
             ensure_no_constraints(map, path, &["type", "maxLength"])?;
-            map.get("maxLength").map_or(Ok(DataType::Text), |n| {
-                as_u32(n, &field_path(path, "maxLength")).map(DataType::BoundedText)
+            map.get("maxLength").map_or(Ok(DataType::String), |n| {
+                as_u32(n, &field_path(path, "maxLength")).map(DataType::BoundedString)
             })
         }
         "integer" => {
@@ -466,7 +466,7 @@ fn project_object(
             active,
             false,
         )?;
-        return MapType::new(DataType::Text, value)
+        return MapType::new(DataType::String, value)
             .map(DataType::Map)
             .map_err(|error| type_error(path, error));
     }
@@ -526,8 +526,8 @@ fn reverse_type(ty: &DataType, path: &str, root: bool) -> Result<Value, Projecti
     let mut schema = match ty {
         DataType::Null => typed("null"),
         DataType::Bool => typed("boolean"),
-        DataType::Text => typed("string"),
-        DataType::BoundedText(max) => object([
+        DataType::String => typed("string"),
+        DataType::BoundedString(max) => object([
             (String::from("type"), text("string")),
             (String::from("maxLength"), Value::Uint(u64::from(*max))),
         ]),
@@ -548,7 +548,7 @@ fn reverse_type(ty: &DataType, path: &str, root: bool) -> Result<Value, Projecti
                         .symbols()
                         .iter()
                         .cloned()
-                        .map(Value::Text)
+                        .map(Value::String)
                         .collect(),
                 ),
             ),
@@ -573,7 +573,7 @@ fn reverse_type(ty: &DataType, path: &str, root: bool) -> Result<Value, Projecti
             }
             Value::Map(fields)
         }
-        DataType::Map(map) if map.key() == &DataType::Text => object([
+        DataType::Map(map) if map.key() == &DataType::String => object([
             (String::from("type"), text("object")),
             (String::from("properties"), object([])),
             (

@@ -244,8 +244,8 @@ fn child_and_graph_closure_preserve_the_other_tenant_and_survive_every_prefix() 
             &mut execution,
             &mut journal,
             Value::Struct(vec![
-                ("tenant".into(), Value::Text(tenant.into())),
-                ("action".into(), Value::Text(action.into())),
+                ("tenant".into(), Value::String(tenant.into())),
+                ("action".into(), Value::String(action.into())),
             ]),
         );
         execution.run_ready(&mut journal).unwrap();
@@ -268,7 +268,7 @@ fn child_and_graph_closure_preserve_the_other_tenant_and_survive_every_prefix() 
         .collect();
     assert_eq!(
         ended,
-        vec![Data::materialized(Value::Text("alice".into())); 2]
+        vec![Data::materialized(Value::String("alice".into())); 2]
     );
     let records = journal.records();
     for prefix in 0..=records.len() {
@@ -305,8 +305,8 @@ fn an_unopened_child_refuses_without_creating_it_or_committing_the_producer() {
         &mut execution,
         &mut journal,
         Value::Struct(vec![
-            ("tenant".into(), Value::Text("alice".into())),
-            ("action".into(), Value::Text("child".into())),
+            ("tenant".into(), Value::String("alice".into())),
+            ("action".into(), Value::String("child".into())),
         ]),
     );
     let error = execution.run_ready(&mut journal).unwrap_err();

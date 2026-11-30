@@ -287,7 +287,7 @@ impl Checker<'_, '_> {
         };
         let mut signature = expr::Signature::new();
         for (case, _) in call.terminal_cases() {
-            signature = signature.with(*case, DataType::Text);
+            signature = signature.with(*case, DataType::String);
         }
         let tree = match expr::compile(&source.text, &signature) {
             Ok(tree) => tree,

@@ -107,7 +107,7 @@ impl Projector {
         namespace: &str,
     ) -> Result<(), ProjectionError> {
         match schema {
-            Value::Text(kind) => {
+            Value::String(kind) => {
                 if primitive(kind).is_none()
                     && resolve_name(kind, namespace, &self.definitions).is_none()
                 {
@@ -131,7 +131,7 @@ impl Projector {
                         "an Avro schema object needs type",
                     ));
                 };
-                if let Value::Text(kind) = kind {
+                if let Value::String(kind) = kind {
                     match kind.as_str() {
                         "record" | "enum" | "fixed" => {
                             let full = definition_name(map, path, namespace)?;
@@ -227,7 +227,7 @@ impl Projector {
         namespace: &str,
     ) -> Result<DataType, ProjectionError> {
         match schema {
-            Value::Text(kind) => self.named_or_primitive(kind, path, namespace),
+            Value::String(kind) => self.named_or_primitive(kind, path, namespace),
             Value::Array(branches) => self.union(branches, path, namespace),
             Value::Map(map) => self.object(map, path, namespace),
             _ => Err(ProjectionError::new(
@@ -294,7 +294,7 @@ impl Projector {
         let kind = map.get("type").ok_or_else(|| {
             ProjectionError::new(&type_path, LossReason::InvalidSchema, "missing Avro type")
         })?;
-        let Value::Text(kind) = kind else {
+        let Value::String(kind) = kind else {
             return self.schema(kind, &type_path, namespace);
         };
         if let Some(logical) = map.get("logicalType") {
@@ -335,7 +335,7 @@ impl Projector {
                     )
                 })?;
                 MapType::new(
-                    DataType::Text,
+                    DataType::String,
                     self.schema(values, &values_path, namespace)?,
                 )
                 .map(DataType::Map)
@@ -714,7 +714,7 @@ fn primitive(kind: &str) -> Option<DataType> {
         "float" => DataType::Float(FloatType::Binary32),
         "double" => DataType::Float(FloatType::Binary64),
         "bytes" => DataType::BYTES,
-        "string" => DataType::Text,
+        "string" => DataType::String,
         _ => return None,
     })
 }
@@ -727,8 +727,8 @@ fn reverse_type(ty: &DataType, path: &str, name: &str) -> Result<Value, Projecti
         DataType::Integer(IntegerType::Signed(IntegerWidth::Bits64)) => text("long"),
         DataType::Float(FloatType::Binary32) => text("float"),
         DataType::Float(FloatType::Binary64) => text("double"),
-        DataType::Text => text("string"),
-        DataType::BoundedText(max) => {
+        DataType::String => text("string"),
+        DataType::BoundedString(max) => {
             return Err(ProjectionError::new(
                 path,
                 LossReason::LossyProjection,
@@ -762,7 +762,7 @@ fn reverse_type(ty: &DataType, path: &str, name: &str) -> Result<Value, Projecti
             (String::from("logicalType"), text("uuid")),
         ]),
         DataType::Struct(structure) => reverse_record(structure, path, name)?,
-        DataType::Map(map) if map.key() == &DataType::Text => object([
+        DataType::Map(map) if map.key() == &DataType::String => object([
             (String::from("type"), text("map")),
             (
                 String::from("values"),
@@ -798,7 +798,7 @@ fn reverse_type(ty: &DataType, path: &str, name: &str) -> Result<Value, Projecti
                         .symbols()
                         .iter()
                         .cloned()
-                        .map(Value::Text)
+                        .map(Value::String)
                         .collect(),
                 ),
             ),
@@ -996,7 +996,7 @@ fn case_name(
     definitions: &BTreeMap<String, Value>,
 ) -> Result<String, ProjectionError> {
     match schema {
-        Value::Text(name) => {
+        Value::String(name) => {
             Ok(resolve_name(name, namespace, definitions).unwrap_or_else(|| name.clone()))
         }
         Value::Map(map) => {

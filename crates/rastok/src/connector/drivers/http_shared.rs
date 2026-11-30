@@ -68,7 +68,7 @@ pub(crate) fn decode_body(codec: &str, body: Vec<u8>) -> Option<Data> {
         "bytes" => Some(Data::materialized(Value::Bytes(body))),
         "string" => String::from_utf8(body)
             .ok()
-            .map(Value::Text)
+            .map(Value::String)
             .map(Data::materialized),
         "json" => {
             let text = String::from_utf8(body).ok()?;

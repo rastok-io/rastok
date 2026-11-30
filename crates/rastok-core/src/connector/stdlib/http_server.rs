@@ -98,7 +98,7 @@ pub const HTTP_SERVER: ConnectorContract = ConnectorContract {
         AttributeSpec {
             name: "auth_bearer",
             presence: Presence::Optional,
-            domain: ValueDomain::Text,
+            domain: ValueDomain::String,
             latest_site: EvaluationSite::Instance,
         },
         AttributeSpec {
@@ -128,7 +128,7 @@ pub const HTTP_SERVER: ConnectorContract = ConnectorContract {
         AttributeSpec {
             name: "listen",
             presence: Presence::Required,
-            domain: ValueDomain::Text,
+            domain: ValueDomain::String,
             latest_site: EvaluationSite::Instance,
         },
         AttributeSpec {
@@ -140,7 +140,7 @@ pub const HTTP_SERVER: ConnectorContract = ConnectorContract {
         AttributeSpec {
             name: "path",
             presence: Presence::Defaulted(DefaultValue::Expression(r#""/""#)),
-            domain: ValueDomain::Text,
+            domain: ValueDomain::String,
             latest_site: EvaluationSite::Plan,
         },
         AttributeSpec {

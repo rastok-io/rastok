@@ -6,6 +6,54 @@ use rastok::compiler::compile;
 use rastok::connector::contract::ContractCatalog;
 
 #[test]
+fn mismatched_package_pins_keep_their_nested_diagnostic_type_names() {
+    use rastok::{datatype::DataType, node::Port, plan::PlanValidationError};
+
+    let error = PlanValidationError::MismatchedEdgePins {
+        port: Port::new("in").unwrap(),
+        expected: DataType::array(DataType::BoundedString(3)),
+        found: DataType::String,
+    };
+    assert_eq!(
+        error.to_string(),
+        "invalid plan: `in` is pinned to Array(ArrayType { element: BoundedText(3), length: None }), its source to Text"
+    );
+}
+
+#[test]
+fn a_codec_refusal_keeps_its_category_without_printing_the_string() {
+    let data = rastok::envelope::Data::materialized(rastok::value::Value::String("private".into()));
+    assert_eq!(
+        rastok::connector::stdlib::bytes_payload(&data).unwrap_err(),
+        "the bytes codec requires bytes; the request data is Text"
+    );
+}
+
+#[test]
+fn lab_diagnostic_details_keep_their_spelling_inside_collections() {
+    let source = r#"graph app : App { input in: string; output out: string; in -> out }
+lab L {
+  scenario wrong_origin { origin = "String(\"do not edit\")" }
+  scenario wrong_advance { advance ["a", "String"] }
+}"#;
+    let catalog = ContractCatalog::try_m0().unwrap();
+    let bag = compile(&[source], &catalog).unwrap_err();
+    let details: Vec<_> = bag
+        .diagnostics()
+        .iter()
+        .flat_map(|d| d.fields())
+        .filter_map(|(name, value)| (*name == "detail").then_some(value.as_str()))
+        .collect();
+    assert_eq!(
+        details,
+        [
+            r#"Text("String(\"do not edit\")")"#,
+            r#"Array([Text("a"), Text("String")])"#
+        ]
+    );
+}
+
+#[test]
 fn lifetime_names_and_one_max_preserve_the_five_numeric_kinds() {
     let source = r#"graph app : App {
   input in: string

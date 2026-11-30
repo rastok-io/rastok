@@ -90,7 +90,7 @@ fn first_non_json_type<'a>(ty: &'a DataType, path: &str) -> Option<(String, &'a 
         DataType::Bytes(_) | DataType::Temporal(_) | DataType::Uuid | DataType::TaggedUnion(_) => {
             Some((path.to_owned(), ty))
         }
-        DataType::Map(map) if map.key() != &DataType::Text => Some((path.to_owned(), ty)),
+        DataType::Map(map) if map.key() != &DataType::String => Some((path.to_owned(), ty)),
         DataType::Map(map) => first_non_json_type(map.value(), &format!("{path}[]")),
         DataType::Array(array) => first_non_json_type(array.element(), &format!("{path}[]")),
         DataType::Struct(structure) => structure.fields().iter().find_map(|field| {
@@ -111,8 +111,8 @@ fn first_non_json_type<'a>(ty: &'a DataType, path: &str) -> Option<(String, &'a 
         | DataType::Float(_)
         | DataType::Decimal(_)
         | DataType::Number
-        | DataType::Text
-        | DataType::BoundedText(_)
+        | DataType::String
+        | DataType::BoundedString(_)
         | DataType::Enum(_)
         | DataType::Variant => None,
     }

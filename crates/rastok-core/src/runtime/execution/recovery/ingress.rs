@@ -192,7 +192,7 @@ impl Execution<'_> {
                 session;
             if inbound.envelope.meta().ext().get("session_id")
                 != Some(&crate::envelope::MetaValue::Scalar(
-                    crate::envelope::Scalar::Text(reference.to_string()),
+                    crate::envelope::Scalar::String(reference.to_string()),
                 ))
             {
                 return Err(invalid(

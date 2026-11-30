@@ -108,7 +108,7 @@ pub(crate) const M0_FRONTENDS: &[FrontendContract] = &[
     },
     FrontendContract {
         name: "string",
-        reader: FrontendReader::Text,
+        reader: FrontendReader::String,
     },
     FrontendContract {
         name: "base64",
@@ -225,7 +225,7 @@ mod tests {
             registry
                 .frontend("string")
                 .map(|frontend| frontend.reader.result_type()),
-            Some(Some(crate::datatype::DataType::Text))
+            Some(Some(crate::datatype::DataType::String))
         );
         assert_eq!(registry.frontend("starlark"), None);
     }

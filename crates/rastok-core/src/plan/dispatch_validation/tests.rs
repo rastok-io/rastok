@@ -67,7 +67,7 @@ fn outcome() -> DataType {
         TaggedUnionType::new(vec![
             TaggedCase::new(
                 "Failed",
-                StructType::new(vec![TypeField::new("reason", DataType::Text)]).unwrap(),
+                StructType::new(vec![TypeField::new("reason", DataType::String)]).unwrap(),
             )
             .unwrap(),
             TaggedCase::new(
@@ -180,7 +180,7 @@ fn closed_match_members_require_the_selected_case() {
     };
     *arms[0].dispatch = Dispatch::Linear(vec![emit(Tree {
         root: Expr::Path(vec!["data".into(), "reason".into()]),
-        ty: DataType::Text,
+        ty: DataType::String,
     })]);
     *arms[1].dispatch = Dispatch::Linear(vec![emit(Tree {
         root: Expr::Path(vec!["data".into(), "count".into()]),
@@ -207,7 +207,7 @@ fn a_state_write_ends_a_closed_match_selection_in_a_transported_plan() {
     let mut dispatch = closed(tree("previous", &signature), &["Failed", "Ready"]);
     let member = Tree {
         root: Expr::Path(vec!["previous".into(), "reason".into()]),
-        ty: DataType::Text,
+        ty: DataType::String,
     };
     let Dispatch::ClosedMatch { arms, .. } = &mut dispatch else {
         unreachable!()
@@ -258,7 +258,7 @@ fn true_facts_narrow_only_the_selected_open_arm() {
 
 #[test]
 fn a_state_write_restores_the_declared_type_during_independent_validation() {
-    let optional = DataType::Text.optional().unwrap();
+    let optional = DataType::String.optional().unwrap();
     let signature = Signature::new()
         .with("prev", optional.clone())
         .with_type("OptionalText", optional);
@@ -345,7 +345,7 @@ fn a_forged_case_payload_cannot_supply_branch_facts() {
         unreachable!()
     };
     **payload =
-        DataType::Struct(StructType::new(vec![TypeField::new("count", DataType::Text)]).unwrap());
+        DataType::Struct(StructType::new(vec![TypeField::new("count", DataType::String)]).unwrap());
     let forged_scope = signature.narrowed_by(&predicate.root);
     let dispatch = open(
         predicate,
@@ -559,7 +559,7 @@ fn contextual_constructors_are_checked_field_by_field_not_by_their_claimed_root(
             ("count".into(), Expr::Path(vec!["count".into()])),
             (
                 "mime".into(),
-                Expr::Literal(Value::Text("application/json".into())),
+                Expr::Literal(Value::String("application/json".into())),
             ),
         ]),
     };
@@ -573,7 +573,7 @@ fn contextual_constructors_are_checked_field_by_field_not_by_their_claimed_root(
     let Expr::Struct(fields) = &mut value.root else {
         unreachable!()
     };
-    fields[0].1 = Expr::Literal(Value::Text("not an integer".into()));
+    fields[0].1 = Expr::Literal(Value::String("not an integer".into()));
     assert_refusal(
         &Dispatch::Linear(vec![local("response", value)]),
         &signature,
@@ -619,10 +619,10 @@ fn local_annotation_compatibility_is_not_a_source_only_claim() {
 #[test]
 fn heterogeneous_collection_constructors_rederive_each_member() {
     let signature = Signature::new();
-    let member = DataType::structural_union(vec![DataType::INT, DataType::Text]).unwrap();
+    let member = DataType::structural_union(vec![DataType::INT, DataType::String]).unwrap();
     let mut map = Tree {
         root: Expr::MapLit(vec![
-            ("status".into(), Expr::Literal(Value::Text("ok".into()))),
+            ("status".into(), Expr::Literal(Value::String("ok".into()))),
             ("value".into(), Expr::Literal(Value::Int(7))),
         ]),
         ty: DataType::text_map(member.clone()),
@@ -641,7 +641,7 @@ fn heterogeneous_collection_constructors_rederive_each_member() {
 
     let mut list = Tree {
         root: Expr::List(vec![
-            Expr::Literal(Value::Text("ok".into())),
+            Expr::Literal(Value::String("ok".into())),
             Expr::Literal(Value::Int(7)),
         ]),
         ty: DataType::array(member.clone()),
@@ -697,7 +697,7 @@ fn multi_emission_keeps_authored_order_and_checks_every_value_and_target() {
             DispatchErrorKind::MultiEmission,
         );
     }
-    let bad = EmitValue::Data(literal(Value::Text("wrong".into()), DataType::INT));
+    let bad = EmitValue::Data(literal(Value::String("wrong".into()), DataType::INT));
     assert_refusal(
         &make(vec![a, b], MultiEmitValues::Tuple(vec![one, bad])),
         &signature,
@@ -709,7 +709,7 @@ fn multi_emission_keeps_authored_order_and_checks_every_value_and_target() {
 #[test]
 fn every_emission_shape_and_loop_next_have_the_same_expression_proof() {
     let signature = Signature::new();
-    let bad = literal(Value::Text("wrong".into()), DataType::INT);
+    let bad = literal(Value::String("wrong".into()), DataType::INT);
     let write = FieldWrite {
         target: crate::envelope::WriteTarget::Data(Vec::new()),
         value: bad.clone(),

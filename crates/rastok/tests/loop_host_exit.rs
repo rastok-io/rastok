@@ -297,7 +297,7 @@ fn registry_free_validation_rejects_missing_and_forged_expiry_targets() {
         match mutation {
             0 => spec.expired = None,
             1 => spec.expired.as_mut().unwrap().port = rastok::node::Port::new("in").unwrap(),
-            2 => spec.expired.as_mut().unwrap().ty = rastok::datatype::DataType::Text,
+            2 => spec.expired.as_mut().unwrap().ty = rastok::datatype::DataType::String,
             _ => spec.expired.as_mut().unwrap().port = rastok::node::Port::new("out").unwrap(),
         }
         assert!(

@@ -9,7 +9,7 @@ pub fn websocket_exit_type() -> Result<DataType, TypeError> {
         "Closed",
         StructType::new(alloc::vec![
             TypeField::new("code", protocol_code_type()),
-            TypeField::new("reason", DataType::Text),
+            TypeField::new("reason", DataType::String),
         ])?,
     )?;
     let handshake_rejected = TaggedCase::new(
@@ -83,7 +83,7 @@ impl WebSocketExit {
                 "Closed",
                 alloc::vec![
                     (String::from("code"), Value::Int(i64::from(code))),
-                    (String::from("reason"), Value::Text(reason)),
+                    (String::from("reason"), Value::String(reason)),
                 ],
             ),
             Self::DnsFailed => tagged_value("DnsFailed", Vec::new()),

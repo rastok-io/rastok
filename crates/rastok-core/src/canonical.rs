@@ -106,7 +106,7 @@ pub fn value(value: &Value) -> Cbor {
         Value::Int(v) => int(*v),
         Value::Uint(v) => Cbor::Array(vec![Cbor::Uint(20), Cbor::Uint(*v)]),
         Value::Double(v) => Cbor::Array(vec![Cbor::Uint(4), Cbor::Double((*v).into())]),
-        Value::Text(v) => Cbor::Array(vec![Cbor::Uint(6), Cbor::Text(v.clone())]),
+        Value::String(v) => Cbor::Array(vec![Cbor::Uint(6), Cbor::Text(v.clone())]),
         Value::Decimal { unscaled, scale } => decimal(*unscaled, *scale),
         Value::Bytes(v) => Cbor::Array(vec![Cbor::Uint(5), Cbor::Bytes(v.clone())]),
         Value::Duration(v) => Cbor::Array(vec![Cbor::Uint(14), signed(*v)]),
@@ -294,7 +294,7 @@ pub fn decode_value(tree: &Cbor) -> Result<Value, crate::canonical_cbor::DecodeE
         }
         [Cbor::Uint(4), Cbor::Double(v)] => Ok(Value::Double(v.value())),
         [Cbor::Uint(5), Cbor::Bytes(v)] => Ok(Value::Bytes(v.clone())),
-        [Cbor::Uint(6), Cbor::Text(v)] => Ok(Value::Text(v.clone())),
+        [Cbor::Uint(6), Cbor::Text(v)] => Ok(Value::String(v.clone())),
         [Cbor::Uint(7), Cbor::Null] => Ok(Value::Null),
         [Cbor::Uint(20), Cbor::Uint(v)] => Ok(Value::Uint(*v)),
         [Cbor::Uint(8), payload] => match tagged_array(payload, "decimal")? {
@@ -398,13 +398,13 @@ fn map_from_canonical(pairs: &[Cbor]) -> Result<Value, crate::canonical_cbor::De
             return Err(value_decode_error("map entry"));
         };
         let key = decode_value(key)?;
-        all_text &= matches!(key, Value::Text(_));
+        all_text &= matches!(key, Value::String(_));
         decoded.push((key, decode_value(value)?));
     }
     if all_text {
         let mut map = BTreeMap::new();
         for (key, value) in decoded {
-            let Value::Text(key) = key else {
+            let Value::String(key) = key else {
                 return Err(value_decode_error("text map key"));
             };
             if map.insert(key, value).is_some() {
@@ -446,7 +446,7 @@ fn scalar_tagged(value: &Scalar) -> Cbor {
         Scalar::Bool(v) => Cbor::Array(vec![Cbor::Uint(1), Cbor::Bool(*v)]),
         Scalar::Int(v) => int(*v),
         Scalar::Double(v) => Cbor::Array(vec![Cbor::Uint(4), Cbor::Double((*v).into())]),
-        Scalar::Text(v) => Cbor::Array(vec![Cbor::Uint(6), Cbor::Text(v.clone())]),
+        Scalar::String(v) => Cbor::Array(vec![Cbor::Uint(6), Cbor::Text(v.clone())]),
         Scalar::Decimal { unscaled, scale } => decimal(*unscaled, *scale),
         Scalar::Bytes(v) => Cbor::Array(vec![Cbor::Uint(5), Cbor::Bytes(v.clone())]),
     }
@@ -523,8 +523,10 @@ pub(crate) fn type_tree(ty: &DataType) -> Cbor {
             signed(i64::from(decimal.scale())),
         ]),
         DataType::Number => Cbor::Uint(6),
-        DataType::Text => Cbor::Uint(7),
-        DataType::BoundedText(max) => Cbor::Array(vec![Cbor::Uint(7), Cbor::Uint(u64::from(*max))]),
+        DataType::String => Cbor::Uint(7),
+        DataType::BoundedString(max) => {
+            Cbor::Array(vec![Cbor::Uint(7), Cbor::Uint(u64::from(*max))])
+        }
         DataType::Bytes(binary) => Cbor::Array(vec![
             Cbor::Uint(8),
             match binary {
@@ -653,7 +655,7 @@ pub(crate) fn type_from(tree: &Cbor) -> Result<DataType, TypeDecodeError> {
         Cbor::Uint(1) => Ok(DataType::Null),
         Cbor::Uint(2) => Ok(DataType::Bool),
         Cbor::Uint(6) => Ok(DataType::Number),
-        Cbor::Uint(7) => Ok(DataType::Text),
+        Cbor::Uint(7) => Ok(DataType::String),
         Cbor::Uint(10) => Ok(DataType::Uuid),
         Cbor::Uint(17) => Ok(DataType::Variant),
         Cbor::Array(parts) => type_parts_from(parts),
@@ -663,7 +665,7 @@ pub(crate) fn type_from(tree: &Cbor) -> Result<DataType, TypeDecodeError> {
 
 fn type_parts_from(parts: &[Cbor]) -> Result<DataType, TypeDecodeError> {
     let built = match parts {
-        [Cbor::Uint(7), Cbor::Uint(n)] => DataType::BoundedText(
+        [Cbor::Uint(7), Cbor::Uint(n)] => DataType::BoundedString(
             u32::try_from(*n).map_err(|_| TypeDecodeError::Malformed("string limit"))?,
         ),
         [Cbor::Uint(3), Cbor::Uint(signedness), Cbor::Uint(width)] => {
@@ -915,12 +917,12 @@ mod tests {
         assert_eq!(decoded, text);
         assert_eq!(decoded, keyed);
         for key in [
-            DataType::Text,
+            DataType::String,
             DataType::INT,
             DataType::Bool,
             DataType::Uuid,
         ] {
-            let ty = DataType::Map(MapType::new(key, DataType::Text).unwrap());
+            let ty = DataType::Map(MapType::new(key, DataType::String).unwrap());
             assert!(ty.accepts(&text));
             assert!(ty.accepts(&keyed));
             assert!(ty.accepts(&decoded));
@@ -931,7 +933,7 @@ mod tests {
         assert!(
             DataType::structural_union(vec![
                 DataType::text_map(DataType::INT),
-                DataType::Map(MapType::new(DataType::INT, DataType::Text).unwrap()),
+                DataType::Map(MapType::new(DataType::INT, DataType::String).unwrap()),
             ])
             .is_err(),
             "two map types still overlap on the empty value"
@@ -975,7 +977,7 @@ mod tests {
     fn the_two_union_families_seal_their_semantic_discriminant() {
         let structural = self::value(&crate::value::Value::StructuralUnion {
             branch: 2,
-            value: alloc::boxed::Box::new(crate::value::Value::Text(String::from("value"))),
+            value: alloc::boxed::Box::new(crate::value::Value::String(String::from("value"))),
         });
         let tagged = self::value(&crate::value::Value::TaggedUnion(alloc::boxed::Box::new(
             crate::value::TaggedUnionValue {

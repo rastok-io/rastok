@@ -1116,7 +1116,7 @@ fn expression_requirement(expr: &expr::Expr, expected: &DataType) -> Option<Type
         ),
         expr::Expr::Index { base, index } => {
             let collection = match intrinsic_expression_type(index) {
-                Some(DataType::Text) => DataType::text_map(expected.clone()),
+                Some(DataType::String) => DataType::text_map(expected.clone()),
                 Some(DataType::Integer(_)) => DataType::array(expected.clone()),
                 _ => return None,
             };
@@ -1124,19 +1124,19 @@ fn expression_requirement(expr: &expr::Expr, expected: &DataType) -> Option<Type
         }
         expr::Expr::Call { function, args } => {
             let argument = match function {
-                expr::Function::Asset => Some(DataType::Text),
+                expr::Function::Asset => Some(DataType::String),
                 expr::Function::Contains
                 | expr::Function::StartsWith
                 | expr::Function::EndsWith => {
                     return args.iter().fold(None, |merged, argument| {
                         merge_optional_requirements(
                             merged,
-                            expression_requirement(argument, &DataType::Text),
+                            expression_requirement(argument, &DataType::String),
                         )
                     });
                 }
                 expr::Function::Duration | expr::Function::Timestamp | expr::Function::Decimal => {
-                    Some(DataType::Text)
+                    Some(DataType::String)
                 }
                 expr::Function::Size
                 | expr::Function::Has
@@ -1241,7 +1241,7 @@ pub(super) fn resolved_expression_type(expr: &expr::Expr, input: &DataType) -> O
                         .find(|field| field.name() == segment)?
                         .ty()
                         .clone(),
-                    DataType::Map(map) if map.key() == &DataType::Text => map.value().clone(),
+                    DataType::Map(map) if map.key() == &DataType::String => map.value().clone(),
                     DataType::Variant => DataType::Variant,
                     _ => return None,
                 };
@@ -1307,7 +1307,7 @@ pub(super) fn resolved_expression_type(expr: &expr::Expr, input: &DataType) -> O
                 .ok()?
             }
             expr::Function::Member => {
-                let [receiver, expr::Expr::Literal(Value::Text(name))] = args.as_slice() else {
+                let [receiver, expr::Expr::Literal(Value::String(name))] = args.as_slice() else {
                     return None;
                 };
                 expr::member_type(&resolved_expression_type(receiver, input)?, name)?.clone()
@@ -1321,7 +1321,7 @@ pub(super) fn resolved_expression_type(expr: &expr::Expr, input: &DataType) -> O
             | expr::Function::Contains
             | expr::Function::StartsWith
             | expr::Function::EndsWith => DataType::Bool,
-            expr::Function::String => DataType::Text,
+            expr::Function::String => DataType::String,
         }),
         expr::Expr::List(items) => {
             let mut element = None;
@@ -1407,7 +1407,7 @@ fn intrinsic_expression_type(expr: &expr::Expr) -> Option<DataType> {
                 .ok()?
             }
             expr::Function::Member => {
-                let [receiver, expr::Expr::Literal(Value::Text(name))] = args.as_slice() else {
+                let [receiver, expr::Expr::Literal(Value::String(name))] = args.as_slice() else {
                     return None;
                 };
                 expr::member_type(&intrinsic_expression_type(receiver)?, name)?.clone()
@@ -1421,7 +1421,7 @@ fn intrinsic_expression_type(expr: &expr::Expr) -> Option<DataType> {
             | expr::Function::Contains
             | expr::Function::StartsWith
             | expr::Function::EndsWith => DataType::Bool,
-            expr::Function::String => DataType::Text,
+            expr::Function::String => DataType::String,
         }),
         expr::Expr::List(items) => {
             let mut element = None;
@@ -1479,7 +1479,7 @@ fn intrinsic_value_type(value: &crate::value::Value) -> Option<DataType> {
         }
         crate::value::Value::Uint(value) => DataType::unsigned_literal(*value),
         crate::value::Value::Double(_) => DataType::DOUBLE,
-        crate::value::Value::Text(_) => DataType::Text,
+        crate::value::Value::String(_) => DataType::String,
         crate::value::Value::Bytes(_) => DataType::BYTES,
         crate::value::Value::Duration(_) => DataType::DURATION,
         crate::value::Value::Timestamp(_) => DataType::TIMESTAMP,

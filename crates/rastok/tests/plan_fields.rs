@@ -93,7 +93,7 @@ graph app : App {
         );
         assert_eq!(
             expr::eval(tree, &bindings).unwrap(),
-            expr::EvalValue::Text(expected.into())
+            expr::EvalValue::String(expected.into())
         );
     }
     let (raw, _) = compiler::lower::lower(&hir).unwrap();
@@ -464,7 +464,7 @@ graph app : App {
     assert_eq!(execution.outputs().len(), 1);
     assert_eq!(
         execution.outputs()[0].envelope.data(),
-        &Data::materialized(Value::Text("selected".into()))
+        &Data::materialized(Value::String("selected".into()))
     );
     assert!(journal.records().iter().all(|record| !matches!(record, Record::Transaction(transaction) if transaction.observed_time.is_some())));
 }

@@ -893,12 +893,12 @@ fn cli_submission(inbound_path: &node::Path, line: String) -> IngressProposal {
         provenance: IngressProvenance::single(inbound_path.clone()),
         draft: EnvelopeDraft {
             port: node::Port::new("in").unwrap_or_else(|_| unreachable!("`in` is a valid port")),
-            data: Data::materialized(Value::Text(line)),
+            data: Data::materialized(Value::String(line)),
             ext: {
                 let mut ext = Namespace::new();
                 ext.insert(
                     String::from("content_type"),
-                    rastok::envelope::MetaValue::Scalar(rastok::envelope::Scalar::Text(
+                    rastok::envelope::MetaValue::Scalar(rastok::envelope::Scalar::String(
                         String::from("text/plain"),
                     )),
                 );

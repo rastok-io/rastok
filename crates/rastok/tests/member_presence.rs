@@ -68,7 +68,7 @@ fn a_forged_presence_call_cannot_hide_its_receiver_or_key_type() {
         ],
         vec![
             expr::Expr::Literal(rastok::envelope::Value::Int(7)),
-            expr::Expr::Literal(rastok::envelope::Value::Text("usage".into())),
+            expr::Expr::Literal(rastok::envelope::Value::String("usage".into())),
         ],
     ] {
         let mut raw = compiled.plan.clone().into_inner();

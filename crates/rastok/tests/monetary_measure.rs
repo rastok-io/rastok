@@ -236,8 +236,8 @@ fn amount_targets_are_checked_independently_and_units_cannot_conflict() {
                     "std/measure@3".into(),
                     measure_argument_type().expect("standard signature"),
                     Value::Struct(vec![
-                        ("id".into(), Value::Text("amount".into())),
-                        ("unit".into(), Value::Text("USD".into())),
+                        ("id".into(), Value::String("amount".into())),
+                        ("unit".into(), Value::String("USD".into())),
                     ]),
                 )
                 .expect("typed metadata"),
@@ -252,7 +252,7 @@ fn amount_targets_are_checked_independently_and_units_cannot_conflict() {
     let money = DataType::Struct(
         StructType::new(vec![
             TypeField::new("amount", decimal),
-            TypeField::new("currency", DataType::Text),
+            TypeField::new("currency", DataType::String),
         ])
         .expect("ordinary struct"),
     );

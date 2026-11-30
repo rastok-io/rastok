@@ -566,7 +566,7 @@ fn constant_text(value: &SynValue) -> Option<String> {
     };
     let tree = expr::compile(&source.text, &Signature::new()).ok()?;
     match expr::const_eval(&tree, &BTreeMap::new()).ok()? {
-        Value::Text(value) => Some(value),
+        Value::String(value) => Some(value),
         _ => None,
     }
 }
@@ -738,8 +738,8 @@ fn render_type(ty: &DataType, output: &mut String) -> Result<(), String> {
             ));
         }
         DataType::Number => output.push_str("decimal"),
-        DataType::Text => output.push_str("string"),
-        DataType::BoundedText(max) => output.push_str(&format!("string({max})")),
+        DataType::String => output.push_str("string"),
+        DataType::BoundedString(max) => output.push_str(&format!("string({max})")),
         DataType::Bytes(BinaryType::Variable) => output.push_str("array<byte>"),
         DataType::Bytes(BinaryType::Fixed(length)) => {
             output.push_str(&format!("array<byte,{}>", length.get()));

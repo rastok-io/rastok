@@ -238,7 +238,7 @@ fn the_m0_probe_checks_into_hir() {
     };
     assert_eq!(
         command.value,
-        crate::value::Value::Text(String::from("cat"))
+        crate::value::Value::String(String::from("cat"))
     );
     let shout = &hir.app.nodes[1];
     assert_eq!(shout.kind(), node::Kind::Operator);
@@ -2466,7 +2466,7 @@ graph g : App {}
         .find(|(name, _)| name == "Credential")
         .map(|(_, schema)| schema)
         .expect("Credential schema");
-    assert_eq!(credential.ty(), &DataType::Text);
+    assert_eq!(credential.ty(), &DataType::String);
     assert_eq!(
         credential
             .annotations()
@@ -2486,7 +2486,7 @@ graph g : App {}
         .find(|(name, _)| name == "SubjectId")
         .map(|(_, schema)| schema)
         .expect("SubjectId schema");
-    assert_eq!(subject.ty(), &DataType::Text);
+    assert_eq!(subject.ty(), &DataType::String);
     assert!(matches!(
         subject
             .annotations()
@@ -3229,7 +3229,7 @@ on b { out = data.tenant }
         .as_ref()
         .and_then(|policy| policy.key.as_ref())
         .expect("the common projection is total on both ports");
-    assert_eq!(key.ty, DataType::Text);
+    assert_eq!(key.ty, DataType::String);
 }
 
 #[test]

@@ -177,7 +177,7 @@ fn opaque_ext() -> rastok::envelope::Namespace {
     let mut ext = rastok::envelope::Namespace::new();
     ext.insert(
         String::from("content_type"),
-        rastok::envelope::MetaValue::Scalar(rastok::envelope::Scalar::Text(String::from(
+        rastok::envelope::MetaValue::Scalar(rastok::envelope::Scalar::String(String::from(
             "application/vnd.apache.arrow.stream",
         ))),
     );
@@ -299,7 +299,7 @@ fn the_machine_verifies_the_ingress_port() {
         provenance: IngressProvenance::single(rastok::node::Path::new(["probe"]).unwrap()),
         draft: EnvelopeDraft {
             port: rastok::node::Port::new(port).unwrap(),
-            data: Data::materialized(Value::Text(String::from("go"))),
+            data: Data::materialized(Value::String(String::from("go"))),
             ext: Namespace::new(),
         },
         sequence: IngressSequence::Next,
@@ -483,7 +483,7 @@ fn typed_ports_travel_in_the_package() {
             .ports
             .iter()
             .any(|decl| decl.port.name() == "evt"
-                && decl.ty == Some(rastok::datatype::DataType::Text)),
+                && decl.ty == Some(rastok::datatype::DataType::String)),
         "the pinned input travels: {:?}",
         gauge.ports
     );
@@ -494,7 +494,7 @@ fn typed_ports_travel_in_the_package() {
             .boundary()
             .iter()
             .any(|decl| decl.port.name() == "feed"
-                && decl.ty == Some(rastok::datatype::DataType::Text)),
+                && decl.ty == Some(rastok::datatype::DataType::String)),
         "the pinned boundary input travels: {:?}",
         compilation.plan.plan().boundary()
     );
@@ -1059,7 +1059,7 @@ fn a_whole_data_write_is_the_payload_itself() {
                 provenance: IngressProvenance::single(rastok::node::Path::new(["probe"]).unwrap()),
                 draft: EnvelopeDraft {
                     port: rastok::node::Port::new("in").unwrap(),
-                    data: Data::materialized(Value::Text(String::from("gone"))),
+                    data: Data::materialized(Value::String(String::from("gone"))),
                     ext: Namespace::new(),
                 },
                 sequence: IngressSequence::Next,
@@ -1168,7 +1168,7 @@ fn identity_re_emits_the_materialized_envelope_whole() {
     // `content_type` (inject validates the zone, D-2026-08-10-1).
     app.insert(
         String::from("content_type"),
-        MetaValue::Scalar(Scalar::Text(String::from("text/x-probe"))),
+        MetaValue::Scalar(Scalar::String(String::from("text/x-probe"))),
     );
     execution
         .accept_input(
@@ -1199,7 +1199,7 @@ fn identity_re_emits_the_materialized_envelope_whole() {
     );
     assert_eq!(
         output.envelope.meta().ext().get("content_type"),
-        Some(&MetaValue::Scalar(Scalar::Text(String::from(
+        Some(&MetaValue::Scalar(Scalar::String(String::from(
             "text/x-probe"
         )))),
         "the writable metadata rides along"
@@ -1539,7 +1539,7 @@ fn a_raw_ingress_holds_the_pin_before_any_append() {
         provenance: IngressProvenance::single(rastok::node::Path::new(["probe"]).unwrap()),
         draft: EnvelopeDraft {
             port: rastok::node::Port::new("alpha").unwrap(),
-            data: Data::materialized(Value::Text(String::from("wrong"))),
+            data: Data::materialized(Value::String(String::from("wrong"))),
             ext: Namespace::new(),
         },
         sequence: IngressSequence::Next,
@@ -1735,7 +1735,7 @@ fn the_validator_refuses_mismatched_edge_pins() {
         PlanValidationError::MismatchedEdgePins { port, expected, found }
             if port.name() == "evt"
                 && expected == rastok::datatype::DataType::INT
-                && found == rastok::datatype::DataType::Text
+                && found == rastok::datatype::DataType::String
     ));
     // Boundary target: the gauge fixture wires `meter.score : int`
     // into `.measure : int` — retune the boundary side to text.
@@ -1755,7 +1755,7 @@ fn the_validator_refuses_mismatched_edge_pins() {
         .iter_mut()
         .find(|decl| decl.port.name() == "measure")
         .expect("the pinned output");
-    measure.ty = Some(rastok::datatype::DataType::Text);
+    measure.ty = Some(rastok::datatype::DataType::String);
     assert!(matches!(
         ValidatedExecutionPlan::try_new(plan).unwrap_err(),
         PlanValidationError::MismatchedEdgePins { port, .. } if port.name() == "measure"
@@ -2037,7 +2037,7 @@ fn an_ingress_pin_violation_is_a_named_error() {
                 provenance: IngressProvenance::single(rastok::node::Path::new(["probe"]).unwrap()),
                 draft: EnvelopeDraft {
                     port: rastok::node::Port::new("alpha").unwrap(),
-                    data: Data::materialized(Value::Text(String::from("wrong"))),
+                    data: Data::materialized(Value::String(String::from("wrong"))),
                     ext: Namespace::new(),
                 },
                 sequence: IngressSequence::Next,
@@ -2164,7 +2164,7 @@ fn the_validator_reads_the_table_and_gates_the_capability() {
         port: rastok::node::Port::new("request").unwrap(),
         direction: PortDirection::Input,
 
-        ty: Some(DataType::Text),
+        ty: Some(DataType::String),
         annotations: Default::default(),
     });
     probe
@@ -2402,7 +2402,7 @@ fn an_encoded_bare_relay_passes_the_representation_through() {
     assert_eq!(
         output.envelope.meta().ext().get("content_type"),
         Some(&rastok::envelope::MetaValue::Scalar(
-            rastok::envelope::Scalar::Text(String::from("application/vnd.apache.arrow.stream"))
+            rastok::envelope::Scalar::String(String::from("application/vnd.apache.arrow.stream"))
         )),
         "the content type rides the ext zone"
     );
@@ -2578,7 +2578,7 @@ fn data_materializes_only_on_demand() {
     assert_eq!(
         outputs[0].envelope.meta().ext().get("content_type"),
         Some(&rastok::envelope::MetaValue::Scalar(
-            rastok::envelope::Scalar::Text(String::from("application/vnd.apache.arrow.stream"))
+            rastok::envelope::Scalar::String(String::from("application/vnd.apache.arrow.stream"))
         ))
     );
     // A false guard consumes without decoding and without error.
@@ -2742,7 +2742,7 @@ fn the_carry_is_as_lazy_as_the_name() {
                             ext.insert(
                                 String::from("content_type"),
                                 rastok::envelope::MetaValue::Scalar(
-                                    rastok::envelope::Scalar::Text(String::from(
+                                    rastok::envelope::Scalar::String(String::from(
                                         "application/x-opaque",
                                     )),
                                 ),
@@ -2782,7 +2782,7 @@ fn the_carry_is_as_lazy_as_the_name() {
         assert_eq!(
             output.meta().ext().get("content_type"),
             Some(&rastok::envelope::MetaValue::Scalar(
-                rastok::envelope::Scalar::Text(String::from("application/x-opaque"))
+                rastok::envelope::Scalar::String(String::from("application/x-opaque"))
             )),
             "`{body}` must keep the content type"
         );
@@ -2995,13 +2995,16 @@ fn the_conformance_judgement_is_matchable() {
     };
     // A tool MATCHES the judgement — no message parsing.
     let error = execution
-        .accept_input(&mut journal, submission(Value::Text(String::from("wrong"))))
+        .accept_input(
+            &mut journal,
+            submission(Value::String(String::from("wrong"))),
+        )
         .unwrap_err();
     assert!(matches!(
         error,
         ExecutionFault::IngressPinViolation { violation, .. }
             if violation.expected == rastok::datatype::DataType::INT
-                && violation.found == ValueKind::Text
+                && violation.found == ValueKind::String
                 && violation.reason == ConformanceReason::TypeMismatch
     ));
     let error = execution

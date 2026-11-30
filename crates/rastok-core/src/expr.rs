@@ -62,7 +62,7 @@ pub enum EvalValue {
     /// IEEE-754 double.
     Double(f64),
     /// UTF-8 text.
-    Text(String),
+    String(String),
     /// Opaque bytes.
     Bytes(Vec<u8>),
     /// Duration in nanoseconds.
@@ -162,7 +162,7 @@ impl PartialEq for EvalValue {
                 crate::canonical_cbor::CanonicalDouble::new(*a)
                     == crate::canonical_cbor::CanonicalDouble::new(*b)
             }
-            (Self::Text(a), Self::Text(b)) => a == b,
+            (Self::String(a), Self::String(b)) => a == b,
             (Self::Bytes(a), Self::Bytes(b)) => a == b,
             (Self::Duration(a), Self::Duration(b)) => a == b,
             (Self::Timestamp(a), Self::Timestamp(b)) => a == b,
@@ -238,7 +238,7 @@ impl From<Value> for EvalValue {
             Value::Int(value) => Self::Int(value),
             Value::Uint(value) => Self::Uint(value),
             Value::Double(value) => Self::Double(value),
-            Value::Text(value) => Self::Text(value),
+            Value::String(value) => Self::String(value),
             Value::Bytes(value) => Self::Bytes(value),
             Value::Duration(value) => Self::Duration(value),
             Value::Timestamp(value) => Self::Timestamp(value),
@@ -300,7 +300,7 @@ impl EvalValue {
             Self::Bool(_) => "bool",
             Self::Int(_) | Self::Uint(_) => "integer",
             Self::Double(_) => "double",
-            Self::Text(_) => "string",
+            Self::String(_) => "string",
             Self::Bytes(_) => "bytes",
             Self::Duration(_) => "duration",
             Self::Timestamp(_) => "timestamp",
@@ -332,7 +332,7 @@ impl EvalValue {
             Self::Int(value) => Value::Int(value),
             Self::Uint(value) => Value::Uint(value),
             Self::Double(value) => Value::Double(value),
-            Self::Text(value) => Value::Text(value),
+            Self::String(value) => Value::String(value),
             Self::Bytes(value) => Value::Bytes(value),
             Self::Duration(value) => Value::Duration(value),
             Self::Timestamp(value) => Value::Timestamp(value),
@@ -820,7 +820,7 @@ fn builtin_type(name: &str) -> Option<DataType> {
         "float" => DataType::FLOAT,
         "double" => DataType::DOUBLE,
         "decimal" => DataType::Number,
-        "string" => DataType::Text,
+        "string" => DataType::String,
         "duration" => DataType::DURATION,
         "timestamp" => DataType::TIMESTAMP,
         "variant" => DataType::Variant,
@@ -1390,7 +1390,7 @@ fn resolve_declared_members(
             fits && !DataType::array(inferred).is_assignable_to(expected)
         }
         (Expr::MapLit(entries), DataType::Map(map)) => {
-            let mut fits = entries.is_empty() || map.key() == &DataType::Text;
+            let mut fits = entries.is_empty() || map.key() == &DataType::String;
             let mut members = Vec::with_capacity(entries.len());
             for (_, value) in entries {
                 let ty = resolve_element(value, map.value())?;
@@ -1415,8 +1415,8 @@ fn resolve_declared_members(
             _,
         ) => {
             let narrowed = signature.narrowed_by(cond);
-            let string_arm = matches!(then.as_ref(), Expr::Literal(Value::Text(_)))
-                || matches!(otherwise.as_ref(), Expr::Literal(Value::Text(_)));
+            let string_arm = matches!(then.as_ref(), Expr::Literal(Value::String(_)))
+                || matches!(otherwise.as_ref(), Expr::Literal(Value::String(_)));
             resolve_declared_members(then, expected, &narrowed, text)?;
             resolve_declared_members(otherwise, expected, signature, text)?;
             let numeric = without_optional_null(expected);
@@ -1493,7 +1493,7 @@ fn resolve_declared_members(
     };
     if needs_type {
         let value = if matches!(&*root, Expr::MapLit(entries) if entries.is_empty())
-            && matches!(expected, DataType::Map(map) if map.key() != &DataType::Text)
+            && matches!(expected, DataType::Map(map) if map.key() != &DataType::String)
         {
             Expr::Literal(Value::Map(BTreeMap::new()))
         } else {
@@ -1512,21 +1512,21 @@ fn resolve_declared_members(
 // Union branches are disjoint: at most one can be a bounded string.
 fn bounded_string_branch(ty: &DataType) -> Option<&DataType> {
     match ty {
-        DataType::BoundedText(_) => Some(ty),
+        DataType::BoundedString(_) => Some(ty),
         DataType::StructuralUnion(u) => u
             .branches()
             .iter()
-            .find(|b| matches!(b, DataType::BoundedText(_))),
+            .find(|b| matches!(b, DataType::BoundedString(_))),
         _ => None,
     }
 }
 
 fn has_bounded_string_member(ty: &DataType) -> bool {
     match ty {
-        DataType::BoundedText(_) => true,
+        DataType::BoundedString(_) => true,
         DataType::Array(a) => has_bounded_string_member(a.element()),
         DataType::Map(m) => {
-            matches!(m.key(), DataType::BoundedText(_)) || has_bounded_string_member(m.value())
+            matches!(m.key(), DataType::BoundedString(_)) || has_bounded_string_member(m.value())
         }
         DataType::StructuralUnion(u) => u.branches().iter().any(has_bounded_string_member),
         _ => false,
@@ -1539,10 +1539,10 @@ fn has_bounded_string_member(ty: &DataType) -> bool {
 /// # Errors
 /// Returns the exceeded character limit.
 pub fn bind_string_literal(root: &mut Expr, expected: &DataType) -> Result<bool, u32> {
-    let Expr::Literal(value @ Value::Text(_)) = &*root else {
+    let Expr::Literal(value @ Value::String(_)) = &*root else {
         return Ok(false);
     };
-    let Some(bound @ DataType::BoundedText(max)) = bounded_string_branch(expected) else {
+    let Some(bound @ DataType::BoundedString(max)) = bounded_string_branch(expected) else {
         return Ok(false);
     };
     if !bound.accepts(value) {
@@ -1568,7 +1568,7 @@ pub fn bind_bounded_map_keys(
     values: &DataType,
     map: &MapType,
 ) -> Result<Option<DataType>, u32> {
-    let (Expr::MapLit(entries), DataType::BoundedText(max)) = (&*root, map.key()) else {
+    let (Expr::MapLit(entries), DataType::BoundedString(max)) = (&*root, map.key()) else {
         return Ok(None);
     };
     if entries.is_empty() {
@@ -3284,7 +3284,7 @@ impl<'a> ExprParser<'_, 'a> {
         if optional {
             return Ok(Expr::Call {
                 function: Function::OptionalMember,
-                args: vec![receiver, Expr::Literal(Value::Text(String::from(member)))],
+                args: vec![receiver, Expr::Literal(Value::String(String::from(member)))],
             });
         }
         if self.peek() != Some(&Tok::LParen) {
@@ -3294,7 +3294,7 @@ impl<'a> ExprParser<'_, 'a> {
             }
             return Ok(Expr::Call {
                 function: Function::Member,
-                args: vec![receiver, Expr::Literal(Value::Text(String::from(member)))],
+                args: vec![receiver, Expr::Literal(Value::String(String::from(member)))],
             });
         }
         self.member_call(receiver, member)
@@ -3535,7 +3535,7 @@ impl<'a> ExprParser<'_, 'a> {
             let max = u32::try_from(*n).map_err(|_| self.fail("invalid character limit"))?;
             self.expect(&Tok::RParen, "`)`")?;
             return Ok(NarrowTarget::Type(Box::new(NarrowType::new(
-                DataType::BoundedText(max),
+                DataType::BoundedString(max),
             ))));
         }
         if name == "decimal" && self.eat(&Tok::LParen) {
@@ -3630,7 +3630,7 @@ impl<'a> ExprParser<'_, 'a> {
             }),
             Tok::Double(value) => Ok(Expr::Literal(Value::Double(value))),
             Tok::ResolvedNumber(expr) => Ok(*expr),
-            Tok::Str(value) => Ok(Expr::Literal(Value::Text(value))),
+            Tok::Str(value) => Ok(Expr::Literal(Value::String(value))),
             Tok::True => Ok(Expr::Literal(Value::Bool(true))),
             Tok::False => Ok(Expr::Literal(Value::Bool(false))),
             Tok::Null => Ok(Expr::Literal(Value::Null)),
@@ -3822,7 +3822,7 @@ impl<'a> ExprParser<'_, 'a> {
             }
             args = vec![
                 Expr::Path(path[..path.len() - 1].to_vec()),
-                Expr::Literal(Value::Text(path[path.len() - 1].clone())),
+                Expr::Literal(Value::String(path[path.len() - 1].clone())),
             ];
         }
         Ok(Expr::Call { function, args })
@@ -4193,7 +4193,7 @@ fn check_node(
                     }
                 }
                 DataType::Struct(structure) if text.is_none() => {
-                    let Expr::Literal(Value::Text(name)) = index.as_ref() else {
+                    let Expr::Literal(Value::String(name)) = index.as_ref() else {
                         return Err(fail(String::from(
                             "a resolved struct projection names one field",
                         )));
@@ -4335,7 +4335,7 @@ fn check_node(
                 && !optional
                 && t.source().is_none()
                 && let DataType::Map(to) = t.ty()
-                && let DataType::BoundedText(max) = to.key()
+                && let DataType::BoundedString(max) = to.key()
                 && from.value() == to.value()
                 && entries.iter().all(|(key, _)| string_fits(key, *max))
             {
@@ -4440,7 +4440,7 @@ fn check_path(
                     "`{dotted}` reaches variant; narrow it with `is` or `as` before member access"
                 )));
             }
-            DataType::Map(map) if map.key() == &DataType::Text => {
+            DataType::Map(map) if map.key() == &DataType::String => {
                 if !range.is_empty() && !signature.diagnostic_recovery {
                     prove_lookup(
                         &Expr::Path(segments[..consumed + offset + 1].to_vec()),
@@ -4480,7 +4480,7 @@ pub fn member_type<'a>(receiver: &'a DataType, member: &str) -> Option<&'a DataT
             .iter()
             .find(|field| field.name() == member)
             .map(TypeField::ty),
-        DataType::Map(map) if map.key() == &DataType::Text => Some(map.value()),
+        DataType::Map(map) if map.key() == &DataType::String => Some(map.value()),
         _ => None,
     }
 }
@@ -4546,7 +4546,7 @@ fn metadata_leaf_type(path: &[String], sig: &Signature) -> Option<DataType> {
         "app" => sig.app_leaf_types.as_deref()?.get(&key).cloned(),
         "ext" => crate::plan::standard_ext_field_type(&key),
         "sys" => match key.as_str() {
-            "id" | "origin_id" => Some(DataType::Text),
+            "id" | "origin_id" => Some(DataType::String),
             "graph_version" => Some(DataType::INT),
             _ => None,
         },
@@ -4577,7 +4577,7 @@ pub(crate) fn optional_call_type(
         (
             Function::OptionalMember,
             DataType::Map(_) | DataType::Struct(_),
-            Expr::Literal(Value::Text(name)),
+            Expr::Literal(Value::String(name)),
         ) if present.is_some() || matches!(ty, DataType::Map(_)) => member_type(ty, name)
             .cloned()
             .ok_or_else(|| format!("`{ty}` has no declared member `{name}`"))?,
@@ -4701,7 +4701,7 @@ fn check_function(
             let arg_type = check_node(arg, signature, child)?;
             if *function == Function::OptionalMember
                 && metadata_zone(base, signature)
-                && let Expr::Literal(Value::Text(name)) = arg
+                && let Expr::Literal(Value::String(name)) = arg
             {
                 // The host seals the metadata grid after collecting writes.
                 let Expr::Path(mut path) = base.clone() else {
@@ -4723,7 +4723,7 @@ fn check_function(
                 return Err(fail(format!("`.{function}()` takes one string argument")));
             }
             args.iter().try_for_each(|arg| {
-                if check_node(arg, signature, child)?.is_assignable_to(&DataType::Text) {
+                if check_node(arg, signature, child)?.is_assignable_to(&DataType::String) {
                     Ok(())
                 } else {
                     Err(fail(format!(
@@ -4734,7 +4734,7 @@ fn check_function(
             Ok(DataType::Bool)
         }
         Function::Member => {
-            let [receiver, Expr::Literal(Value::Text(member))] = args else {
+            let [receiver, Expr::Literal(Value::String(member))] = args else {
                 return Err(fail(String::from(
                     "a field selection needs one receiver and a member name",
                 )));
@@ -4756,13 +4756,13 @@ fn check_function(
                 .ok_or_else(|| fail(format!("`{ty}` has no declared member `{member}`")))
         }
         Function::Has => {
-            let [receiver, Expr::Literal(Value::Text(_))] = args else {
+            let [receiver, Expr::Literal(Value::String(_))] = args else {
                 return Err(fail(String::from(
                     "`has` requires an object and a literal member name",
                 )));
             };
             match check_node(receiver, signature, child)? {
-                DataType::Map(map) if map.key() == &DataType::Text => Ok(DataType::Bool),
+                DataType::Map(map) if map.key() == &DataType::String => Ok(DataType::Bool),
                 DataType::Struct(_) => Ok(DataType::Bool),
                 _ => Err(fail(String::from(
                     "`has` requires a resolved object; narrow variant to a text-keyed map or struct first",
@@ -4778,7 +4778,7 @@ fn check_function(
                 });
             }
             for arg in args {
-                if !check_node(arg, signature, child)?.is_assignable_to(&DataType::Text) {
+                if !check_node(arg, signature, child)?.is_assignable_to(&DataType::String) {
                     return Err(Diagnostic {
                         kind: DiagnosticKind::AssetCall,
                         message: String::from("`asset` arguments must be strings"),
@@ -4795,7 +4795,7 @@ fn check_function(
             let arg = check_node(&args[0], signature, child)?;
             if !matches!(
                 arg,
-                DataType::Text | DataType::BoundedText(_) | DataType::Variant
+                DataType::String | DataType::BoundedString(_) | DataType::Variant
             ) {
                 return Err(fail(String::from("the argument must be a string")));
             }
@@ -4848,8 +4848,8 @@ fn check_function(
             };
             use crate::datatype::{TemporalType, TimeZone};
             match ty {
-                DataType::Text
-                | DataType::BoundedText(_)
+                DataType::String
+                | DataType::BoundedString(_)
                 | DataType::Bool
                 | DataType::Integer(_)
                 | DataType::Decimal(_)
@@ -4862,7 +4862,7 @@ fn check_function(
                         zone: TimeZone::Utc,
                         ..
                     },
-                ) => Ok(DataType::Text),
+                ) => Ok(DataType::String),
                 DataType::Variant => Err(fail(String::from(
                     "`string()` does not accept variant; narrow it with `is` or `as` first",
                 ))),
@@ -4880,8 +4880,8 @@ fn check_function(
             }
             let arg = check_node(&args[0], signature, child)?;
             match arg {
-                DataType::Text
-                | DataType::BoundedText(_)
+                DataType::String
+                | DataType::BoundedString(_)
                 | DataType::Bytes(_)
                 | DataType::Array(_)
                 | DataType::Map(_)
@@ -4895,7 +4895,7 @@ fn check_function(
 fn render_scalar(value: &EvalValue, width: crate::datatype::FloatType) -> Result<EvalValue, Error> {
     use crate::datatype::numeric;
     let text = match value {
-        EvalValue::Text(s) | EvalValue::Enum(s) => s.clone(),
+        EvalValue::String(s) | EvalValue::Enum(s) => s.clone(),
         EvalValue::Bool(b) => b.to_string(),
         EvalValue::Int(n) => n.to_string(),
         EvalValue::Uint(n) => n.to_string(),
@@ -4922,7 +4922,7 @@ fn render_scalar(value: &EvalValue, width: crate::datatype::FloatType) -> Result
             )));
         }
     };
-    Ok(EvalValue::Text(text))
+    Ok(EvalValue::String(text))
 }
 
 fn float_width_operand(arg: &Expr) -> Option<(&Expr, crate::datatype::FloatType)> {
@@ -5064,7 +5064,7 @@ pub fn literal_type(value: &Value) -> DataType {
         }
         Value::Uint(value) => DataType::unsigned_literal(*value),
         Value::Double(_) => DataType::DOUBLE,
-        Value::Text(_) => DataType::Text,
+        Value::String(_) => DataType::String,
         Value::Bytes(_) => DataType::BYTES,
         Value::Duration(_) => DataType::DURATION,
         Value::Timestamp(_) => DataType::TIMESTAMP,
@@ -5168,12 +5168,15 @@ fn binary_type(op: BinaryOp, lhs: &DataType, rhs: &DataType) -> Option<DataType>
         Eq | Ne => equality_compatible(lhs, rhs).then_some(DataType::Bool),
         Lt | Le | Gt | Ge => {
             let comparable = numeric(lhs, rhs).is_some()
-                || (lhs.is_assignable_to(&DataType::Text) && rhs.is_assignable_to(&DataType::Text))
+                || (lhs.is_assignable_to(&DataType::String)
+                    && rhs.is_assignable_to(&DataType::String))
                 || (lhs == rhs && (lhs == &DataType::DURATION || lhs == &DataType::TIMESTAMP));
             comparable.then_some(DataType::Bool)
         }
-        Add if lhs.is_assignable_to(&DataType::Text) && rhs.is_assignable_to(&DataType::Text) => {
-            Some(DataType::Text)
+        Add if lhs.is_assignable_to(&DataType::String)
+            && rhs.is_assignable_to(&DataType::String) =>
+        {
+            Some(DataType::String)
         }
         Add if lhs == &DataType::DURATION && rhs == &DataType::DURATION => Some(DataType::DURATION),
         Add if (lhs == &DataType::TIMESTAMP && rhs == &DataType::DURATION)
@@ -5555,14 +5558,14 @@ fn eval_index(
                 .and_then(|i| items.into_iter().nth(i)),
             "list index out of range",
         ),
-        (EvalValue::Struct(fields), EvalValue::Text(key)) => (
+        (EvalValue::Struct(fields), EvalValue::String(key)) => (
             fields
                 .into_iter()
                 .find(|(name, _)| name == &key)
                 .map(|(_, v)| v),
             "no member with that name",
         ),
-        (EvalValue::Map(mut map), EvalValue::Text(key)) => (map.remove(&key), "no such map key"),
+        (EvalValue::Map(mut map), EvalValue::String(key)) => (map.remove(&key), "no such map key"),
         (EvalValue::Map(map), _) if map.is_empty() => (None, "no such map key"),
         (EvalValue::KeyedMap(entries), key) => (
             entries
@@ -5746,7 +5749,7 @@ fn apply_runtime_function(
     if matches!(
         function,
         Function::Timestamp | Function::Duration | Function::Decimal
-    ) && matches!(values, [EvalValue::Text(_)])
+    ) && matches!(values, [EvalValue::String(_)])
     {
         // Evaluating the argument has already succeeded. Only a malformed
         // spelling is absence, never an error in the argument expression.
@@ -5761,21 +5764,21 @@ fn apply_function(
     values: &[EvalValue],
 ) -> Result<EvalValue, Error> {
     match (function, values) {
-        (Function::Contains, [EvalValue::Text(s), EvalValue::Text(t)]) => {
+        (Function::Contains, [EvalValue::String(s), EvalValue::String(t)]) => {
             Ok(EvalValue::Bool(s.contains(t)))
         }
-        (Function::StartsWith, [EvalValue::Text(s), EvalValue::Text(t)]) => {
+        (Function::StartsWith, [EvalValue::String(s), EvalValue::String(t)]) => {
             Ok(EvalValue::Bool(s.starts_with(t)))
         }
-        (Function::EndsWith, [EvalValue::Text(s), EvalValue::Text(t)]) => {
+        (Function::EndsWith, [EvalValue::String(s), EvalValue::String(t)]) => {
             Ok(EvalValue::Bool(s.ends_with(t)))
         }
-        (Function::Member, [EvalValue::Struct(fields), EvalValue::Text(key)]) => fields
+        (Function::Member, [EvalValue::Struct(fields), EvalValue::String(key)]) => fields
             .iter()
             .find(|(name, _)| name == key)
             .map(|(_, value)| value.clone())
             .ok_or_else(|| fault(format!("no member `{key}`"))),
-        (Function::Member, [EvalValue::Map(map), EvalValue::Text(key)]) => map
+        (Function::Member, [EvalValue::Map(map), EvalValue::String(key)]) => map
             .get(key)
             .cloned()
             .ok_or_else(|| fault(format!("no member `{key}`"))),
@@ -5784,27 +5787,27 @@ fn apply_function(
             float_width_operand(&args[0])
                 .map_or(crate::datatype::FloatType::Binary64, |(_, width)| width),
         ),
-        (Function::Has, [EvalValue::Map(map), EvalValue::Text(key)]) => {
+        (Function::Has, [EvalValue::Map(map), EvalValue::String(key)]) => {
             Ok(EvalValue::Bool(map.contains_key(key)))
         }
-        (Function::Has, [EvalValue::Struct(fields), EvalValue::Text(key)]) => {
+        (Function::Has, [EvalValue::Struct(fields), EvalValue::String(key)]) => {
             Ok(EvalValue::Bool(fields.iter().any(|(name, _)| name == key)))
         }
-        (Function::Has, [EvalValue::KeyedMap(entries), EvalValue::Text(key)]) => {
+        (Function::Has, [EvalValue::KeyedMap(entries), EvalValue::String(key)]) => {
             Ok(EvalValue::Bool(entries.iter().any(
-                |(name, _)| matches!(name, EvalValue::Text(name) if name == key),
+                |(name, _)| matches!(name, EvalValue::String(name) if name == key),
             )))
         }
         (Function::Asset, _) => Err(fault(String::from(
             "an asset call reached evaluation before build-time binding",
         ))),
-        (Function::Duration, [EvalValue::Text(text)]) => parse_duration(text)
+        (Function::Duration, [EvalValue::String(text)]) => parse_duration(text)
             .map(EvalValue::Duration)
             .map_err(|error| fault(String::from(error.message()))),
-        (Function::Timestamp, [EvalValue::Text(text)]) => {
+        (Function::Timestamp, [EvalValue::String(text)]) => {
             parse_timestamp(text).map(EvalValue::Timestamp)
         }
-        (Function::Decimal, [EvalValue::Text(text)]) => {
+        (Function::Decimal, [EvalValue::String(text)]) => {
             match crate::json::parse_declared_number(text) {
                 Ok(crate::json::DeclaredNumber::Int(value)) => Ok(EvalValue::Int(value)),
                 Ok(crate::json::DeclaredNumber::Decimal { unscaled, scale }) => {
@@ -5815,7 +5818,7 @@ fn apply_function(
                 ))),
             }
         }
-        (Function::Size, [EvalValue::Text(text)]) => {
+        (Function::Size, [EvalValue::String(text)]) => {
             Ok(EvalValue::Int(text.chars().count() as i64))
         }
         (Function::Size, [EvalValue::Bytes(bytes)]) => Ok(EvalValue::Int(bytes.len() as i64)),
@@ -5865,7 +5868,7 @@ fn structural_values_equal(lhs: &EvalValue, rhs: &EvalValue, variant: bool) -> b
                 scale: t,
             },
         ) => a == b && s == t,
-        (EvalValue::Text(a), EvalValue::Text(b)) => a == b,
+        (EvalValue::String(a), EvalValue::String(b)) => a == b,
         (EvalValue::Bytes(a), EvalValue::Bytes(b)) => a == b,
         (EvalValue::Duration(a), EvalValue::Duration(b)) => a == b,
         (EvalValue::Timestamp(a), EvalValue::Timestamp(b)) => a == b,
@@ -5928,7 +5931,7 @@ fn compare(lhs: &EvalValue, rhs: &EvalValue) -> Result<core::cmp::Ordering, Erro
         (EvalValue::Double(a), EvalValue::Double(b)) => a
             .partial_cmp(b)
             .ok_or_else(|| fault(String::from("NaN is not ordered"))),
-        (EvalValue::Text(a), EvalValue::Text(b)) => Ok(a.cmp(b)),
+        (EvalValue::String(a), EvalValue::String(b)) => Ok(a.cmp(b)),
         (EvalValue::Duration(a), EvalValue::Duration(b)) => Ok(a.cmp(b)),
         (EvalValue::Timestamp(a), EvalValue::Timestamp(b)) => Ok(a.cmp(b)),
         (lhs, rhs) => Err(fault(format!(
@@ -5986,7 +5989,7 @@ fn arithmetic(op: BinaryOp, lhs: EvalValue, rhs: EvalValue) -> Result<EvalValue,
         (Mul, EvalValue::Double(a), EvalValue::Double(b)) => Ok(EvalValue::Double(a * b)),
         (Div, EvalValue::Double(a), EvalValue::Double(b)) => Ok(EvalValue::Double(a / b)),
         (Rem, EvalValue::Double(a), EvalValue::Double(b)) => Ok(EvalValue::Double(a % b)),
-        (Add, EvalValue::Text(a), EvalValue::Text(b)) => Ok(EvalValue::Text(a + &b)),
+        (Add, EvalValue::String(a), EvalValue::String(b)) => Ok(EvalValue::String(a + &b)),
         (Add, EvalValue::Duration(a), EvalValue::Duration(b)) => a
             .checked_add(b)
             .map(EvalValue::Duration)
@@ -6260,7 +6263,7 @@ mod tests {
             let rendered = compile(&format!("string({literal})"), &sig).unwrap();
             assert_eq!(
                 eval(&rendered, &empty).unwrap(),
-                EvalValue::Text(expected.into())
+                EvalValue::String(expected.into())
             );
             let constructor = literal.split_once('(').unwrap().0;
             let round_trip = compile(
@@ -6294,10 +6297,10 @@ mod tests {
         let double = compile("string(x)", &Signature::new().with("x", DataType::DOUBLE)).unwrap();
         let carrier = f64::from(2.1_f32);
         let x = BTreeMap::from([("x".into(), EvalValue::Double(carrier))]);
-        assert_eq!(eval(&single, &x).unwrap(), EvalValue::Text("2.1".into()));
+        assert_eq!(eval(&single, &x).unwrap(), EvalValue::String("2.1".into()));
         assert_eq!(
             eval(&double, &x).unwrap(),
-            EvalValue::Text("2.0999999046325684".into())
+            EvalValue::String("2.0999999046325684".into())
         );
         for (n, text) in [
             (f64::NAN, "NaN"),
@@ -6306,8 +6309,8 @@ mod tests {
             (-0.0, "-0"),
         ] {
             let x = BTreeMap::from([("x".into(), EvalValue::Double(n))]);
-            assert_eq!(eval(&single, &x).unwrap(), EvalValue::Text(text.into()));
-            assert_eq!(eval(&double, &x).unwrap(), EvalValue::Text(text.into()));
+            assert_eq!(eval(&single, &x).unwrap(), EvalValue::String(text.into()));
+            assert_eq!(eval(&double, &x).unwrap(), EvalValue::String(text.into()));
         }
     }
 
@@ -6327,13 +6330,13 @@ mod tests {
         );
         let guarded = after_is(&sig, "wide is float");
         let computed = compile("string((x / (5.0 as float)) as float)", &sig).unwrap();
-        assert_eq!(rederive_type(&computed.root, &sig), Some(DataType::Text));
+        assert_eq!(rederive_type(&computed.root, &sig), Some(DataType::String));
         assert_eq!(
             eval(&computed, &values).unwrap(),
-            EvalValue::Text("0.1".into())
+            EvalValue::String("0.1".into())
         );
         let guarded = compile("string(wide as float)", &guarded).unwrap();
-        assert_eq!(rederive_type(&guarded.root, &sig), Some(DataType::Text));
+        assert_eq!(rederive_type(&guarded.root, &sig), Some(DataType::String));
         assert!(matches!(
             eval(&guarded, &values).unwrap_err().kind,
             ErrorKind::Narrowing(_)
@@ -6349,10 +6352,10 @@ mod tests {
     fn scalar_text_has_no_quotes_integer_suffixes_or_enum_type_prefix() {
         let status = crate::datatype::EnumType::new(vec![String::from("Cancelled")]).unwrap();
         for (ty, value, expected) in [
-            (DataType::Text, EvalValue::Text("as is".into()), "as is"),
+            (DataType::String, EvalValue::String("as is".into()), "as is"),
             (
                 DataType::CONTENT_TYPE,
-                EvalValue::Text("image/png".into()),
+                EvalValue::String("image/png".into()),
                 "image/png",
             ),
             (DataType::Bool, EvalValue::Bool(false), "false"),
@@ -6375,7 +6378,7 @@ mod tests {
             let tree = compile("string(x)", &Signature::new().with("x", ty)).unwrap();
             assert_eq!(
                 eval(&tree, &BTreeMap::from([("x".into(), value)])).unwrap(),
-                EvalValue::Text(expected.into())
+                EvalValue::String(expected.into())
             );
         }
     }
@@ -6393,8 +6396,8 @@ mod tests {
             DataType::Variant,
             DataType::BYTES,
             DataType::Uuid,
-            DataType::Text.optional().unwrap(),
-            DataType::array(DataType::Text),
+            DataType::String.optional().unwrap(),
+            DataType::array(DataType::String),
             DataType::Temporal(TemporalType::Date(DateUnit::Day)),
             DataType::Temporal(TemporalType::Time(TimeUnit::Second)),
             DataType::Temporal(TemporalType::TimestampNtz(TimeUnit::Second)),
@@ -6417,12 +6420,12 @@ mod tests {
 
     #[test]
     fn scalar_text_nests_within_the_existing_expression_budget() {
-        let sig = Signature::new().with("x", DataType::Text);
+        let sig = Signature::new().with("x", DataType::String);
         let count = MAX_EXPRESSION_DEPTH - 1;
         let source = format!("{}x{}", "string(".repeat(count), ")".repeat(count));
         let tree = compile(&source, &sig).unwrap();
-        let x = BTreeMap::from([("x".into(), EvalValue::Text("ok".into()))]);
-        assert_eq!(eval(&tree, &x).unwrap(), EvalValue::Text("ok".into()));
+        let x = BTreeMap::from([("x".into(), EvalValue::String("ok".into()))]);
+        assert_eq!(eval(&tree, &x).unwrap(), EvalValue::String("ok".into()));
         assert!(compile(&format!("string({source})"), &sig).is_err());
     }
 
@@ -6448,39 +6451,40 @@ mod tests {
                 Ok(EvalValue::from(self.value.clone()))
             }
         }
-        let leaf =
-            DataType::Struct(StructType::new(vec![TypeField::new("id", DataType::Text)]).unwrap());
+        let leaf = DataType::Struct(
+            StructType::new(vec![TypeField::new("id", DataType::String)]).unwrap(),
+        );
         let row = DataType::Struct(
             StructType::new(vec![
-                TypeField::new("id", DataType::Text),
+                TypeField::new("id", DataType::String),
                 TypeField::new("child", leaf),
-                TypeField::new("tags", DataType::array(DataType::Text)),
+                TypeField::new("tags", DataType::array(DataType::String)),
             ])
             .unwrap(),
         );
         let row_value = Value::Struct(vec![
-            ("id".into(), Value::Text("a".into())),
+            ("id".into(), Value::String("a".into())),
             (
                 "child".into(),
-                Value::Struct(vec![("id".into(), Value::Text("a".into()))]),
+                Value::Struct(vec![("id".into(), Value::String("a".into()))]),
             ),
-            ("tags".into(), Value::Array(vec![Value::Text("a".into())])),
+            ("tags".into(), Value::Array(vec![Value::String("a".into())])),
         ]);
         let cat = DataType::Struct(
-            StructType::new(vec![TypeField::new("name", DataType::Text)]).unwrap(),
+            StructType::new(vec![TypeField::new("name", DataType::String)]).unwrap(),
         );
         for (selected, value, read, expected) in [
             (
                 row.clone(),
                 row_value.clone(),
                 "ROOT.id",
-                EvalValue::Text("a".into()),
+                EvalValue::String("a".into()),
             ),
             (
                 row.clone(),
                 row_value.clone(),
                 "ROOT.child.id",
-                EvalValue::Text("a".into()),
+                EvalValue::String("a".into()),
             ),
             (
                 row.clone(),
@@ -6492,28 +6496,28 @@ mod tests {
                 row,
                 row_value,
                 "ROOT.tags[?0].orValue('none')",
-                EvalValue::Text("a".into()),
+                EvalValue::String("a".into()),
             ),
             (
-                DataType::array(DataType::Text),
-                Value::Array(vec![Value::Text("a".into())]),
+                DataType::array(DataType::String),
+                Value::Array(vec![Value::String("a".into())]),
                 "ROOT[?0].orValue('none')",
-                EvalValue::Text("a".into()),
+                EvalValue::String("a".into()),
             ),
             (
-                DataType::text_map(DataType::Text),
-                Value::Map(BTreeMap::from([("a".into(), Value::Text("a".into()))])),
+                DataType::text_map(DataType::String),
+                Value::Map(BTreeMap::from([("a".into(), Value::String("a".into()))])),
                 "ROOT[?'a'].orValue('none')",
-                EvalValue::Text("a".into()),
+                EvalValue::String("a".into()),
             ),
             (
-                DataType::text_map(DataType::Text),
-                Value::Map(BTreeMap::from([("a".into(), Value::Text("a".into()))])),
+                DataType::text_map(DataType::String),
+                Value::Map(BTreeMap::from([("a".into(), Value::String("a".into()))])),
                 "has(ROOT.a)",
                 EvalValue::Bool(true),
             ),
             (
-                DataType::text_map(DataType::Text),
+                DataType::text_map(DataType::String),
                 Value::Map(BTreeMap::new()),
                 "has(ROOT.a)",
                 EvalValue::Bool(false),
@@ -6523,7 +6527,7 @@ mod tests {
                 (DataType::Null, Value::Null),
                 (
                     cat.clone(),
-                    Value::Struct(vec![("name".into(), Value::Text("cat".into()))]),
+                    Value::Struct(vec![("name".into(), Value::String("cat".into()))]),
                 ),
             ] {
                 let input = DataType::structural_union(vec![selected.clone(), other]).unwrap();
@@ -6560,7 +6564,7 @@ mod tests {
                         } else if fallback == "false" {
                             EvalValue::Bool(false)
                         } else {
-                            EvalValue::Text("none".into())
+                            EvalValue::String("none".into())
                         };
                         assert_eq!(result, wanted, "{source}");
                     }
@@ -6599,7 +6603,7 @@ mod tests {
             TaggedUnionType::new(vec![
                 crate::datatype::TaggedCase::new(
                     "Opened",
-                    StructType::new(vec![TypeField::new("title", DataType::Text)]).unwrap(),
+                    StructType::new(vec![TypeField::new("title", DataType::String)]).unwrap(),
                 )
                 .unwrap(),
                 crate::datatype::TaggedCase::new("Closed", StructType::new(vec![]).unwrap())
@@ -6616,7 +6620,7 @@ mod tests {
             (
                 Value::TaggedUnion(Box::new(crate::value::TaggedUnionValue {
                     case: "Opened".into(),
-                    payload: vec![("title".into(), Value::Text("a".into()))],
+                    payload: vec![("title".into(), Value::String("a".into()))],
                 })),
                 true,
                 true,
@@ -6709,7 +6713,7 @@ mod tests {
             .with("other", DataType::Variant);
         for value in [
             wrapped(EvalValue::Null),
-            wrapped(EvalValue::Text("present".into())),
+            wrapped(EvalValue::String("present".into())),
             EvalValue::List(vec![wrapped(EvalValue::Null)]),
             EvalValue::Map(BTreeMap::from([(
                 "optional".into(),
@@ -6764,9 +6768,9 @@ mod tests {
 
     #[test]
     fn nonempty_collection_literals_check_elements_in_context() {
-        let optional = DataType::Text.optional().unwrap();
-        let signature = Signature::new().with("data", DataType::Text);
-        let bindings = BTreeMap::from([("data".into(), EvalValue::Text("a".into()))]);
+        let optional = DataType::String.optional().unwrap();
+        let signature = Signature::new().with("data", DataType::String);
+        let bindings = BTreeMap::from([("data".into(), EvalValue::String("a".into()))]);
         for (source, expected) in [
             ("[null, data]", DataType::array(optional.clone())),
             ("[null]", DataType::array(optional.clone())),
@@ -6794,7 +6798,7 @@ mod tests {
             untyped.root,
             Expr::List(vec![
                 Expr::Literal(Value::Null),
-                Expr::Literal(Value::Text("a".into()))
+                Expr::Literal(Value::String("a".into()))
             ])
         );
     }
@@ -6867,7 +6871,7 @@ mod tests {
                 .message
                 .contains("not a visible name")
         );
-        let signature = Signature::new().with("Pending", DataType::Text);
+        let signature = Signature::new().with("Pending", DataType::String);
         let expected = DataType::array(status);
         assert!(
             compile_with_expected_type("[Pending]", &signature, &expected).unwrap_err()[0]
@@ -6963,7 +6967,7 @@ mod tests {
                 .contains("both a visible binding and a symbol")
         );
         let wider =
-            DataType::structural_union(vec![array, DataType::Null, DataType::Text]).unwrap();
+            DataType::structural_union(vec![array, DataType::Null, DataType::String]).unwrap();
         for (source, ty) in [("[Missing]", expected), ("[Pending]", wider)] {
             assert!(
                 compile_with_expected_type(source, &Signature::new(), &ty).unwrap_err()[0]
@@ -6993,8 +6997,10 @@ mod tests {
 
     #[test]
     fn optional_collection_access_refusals_quote_the_type_without_an_article() {
-        let signature =
-            Signature::new().with("data", DataType::array(DataType::Text).optional().unwrap());
+        let signature = Signature::new().with(
+            "data",
+            DataType::array(DataType::String).optional().unwrap(),
+        );
         for (source, expected) in [
             ("data[0]", "`array<string>?` cannot be indexed"),
             ("size(data)", "`size` does not accept `array<string>?`"),
@@ -7008,7 +7014,7 @@ mod tests {
 
     #[test]
     fn refusals_display_source_operators_and_types() {
-        let signature = Signature::new().with("xs", DataType::array(DataType::Text));
+        let signature = Signature::new().with("xs", DataType::array(DataType::String));
         for operator in ["+", "-", "*", "/", "%", "<", "<=", ">", ">=", "&&", "||"] {
             let errors = compile(&format!("xs {operator} xs"), &signature).unwrap_err();
             assert_eq!(
@@ -7084,7 +7090,7 @@ mod tests {
 
     #[test]
     fn member_refusals_distinguish_absence_cases_and_missing_fields() {
-        let payload = StructType::new(vec![TypeField::new("title", DataType::Text)]).unwrap();
+        let payload = StructType::new(vec![TypeField::new("title", DataType::String)]).unwrap();
         let open = DataType::Struct(payload.clone());
         let union = DataType::TaggedUnion(
             TaggedUnionType::new(vec![
@@ -7147,24 +7153,24 @@ mod tests {
     fn empty_collection_constructors_retain_their_contextual_type() {
         let signature = Signature::new();
         for (source, expected) in [
-            ("[]", DataType::array(DataType::Text)),
-            ("[[]]", DataType::array(DataType::array(DataType::Text))),
+            ("[]", DataType::array(DataType::String)),
+            ("[[]]", DataType::array(DataType::array(DataType::String))),
             ("{}", DataType::text_map(DataType::INT)),
             (
                 r#"{"first": []}"#,
-                DataType::text_map(DataType::array(DataType::Text)),
+                DataType::text_map(DataType::array(DataType::String)),
             ),
             (
                 "{}",
                 DataType::Map(
-                    crate::datatype::MapType::new(DataType::INT, DataType::Text).unwrap(),
+                    crate::datatype::MapType::new(DataType::INT, DataType::String).unwrap(),
                 ),
             ),
             (
                 "[]",
-                DataType::Array(crate::datatype::ArrayType::fixed(DataType::Text, 0).unwrap()),
+                DataType::Array(crate::datatype::ArrayType::fixed(DataType::String, 0).unwrap()),
             ),
-            ("true ? [] : []", DataType::array(DataType::Text)),
+            ("true ? [] : []", DataType::array(DataType::String)),
         ] {
             let tree = compile_with_expected_type(source, &signature, &expected).unwrap();
             assert_eq!(tree.ty, expected, "{source}");
@@ -7179,7 +7185,7 @@ mod tests {
 
     #[test]
     fn empty_collection_context_does_not_retype_nonempty_or_dynamic_values() {
-        let array = DataType::array(DataType::Text);
+        let array = DataType::array(DataType::String);
         let signature = Signature::new().with("items", DataType::array(DataType::Variant));
         for source in ["items", "[1]", r#"["known"]"#] {
             assert_eq!(
@@ -7188,7 +7194,8 @@ mod tests {
                 "{source}"
             );
         }
-        let fixed = DataType::Array(crate::datatype::ArrayType::fixed(DataType::Text, 1).unwrap());
+        let fixed =
+            DataType::Array(crate::datatype::ArrayType::fixed(DataType::String, 1).unwrap());
         let tree = compile_with_expected_type("[]", &signature, &fixed).unwrap();
         assert!(!tree.ty.is_assignable_to(&fixed));
         let optional = DataType::structural_union(vec![array.clone(), DataType::Null]).unwrap();
@@ -7200,7 +7207,7 @@ mod tests {
     #[test]
     fn empty_collection_conversions_spend_the_resolved_depth_budget() {
         let signature = Signature::new();
-        let expected = DataType::array(DataType::Text);
+        let expected = DataType::array(DataType::String);
         let accepted = format!("{}[]", "true ? [] : ".repeat(MAX_EXPRESSION_DEPTH - 2));
         let tree = compile_with_expected_type(&accepted, &signature, &expected).unwrap();
         assert_eq!(structural_depth(&tree.root), MAX_EXPRESSION_DEPTH);
@@ -7226,7 +7233,7 @@ mod tests {
     #[test]
     fn an_empty_map_keeps_equality_and_type_tests_after_decoding() {
         let map =
-            DataType::Map(crate::datatype::MapType::new(DataType::INT, DataType::Text).unwrap());
+            DataType::Map(crate::datatype::MapType::new(DataType::INT, DataType::String).unwrap());
         let signature = Signature::new()
             .with_type("Entries", map)
             .with("left", DataType::Variant)
@@ -7254,7 +7261,7 @@ mod tests {
             "left".into(),
             EvalValue::Map(BTreeMap::from([(
                 "wrong".into(),
-                EvalValue::Text("key".into()),
+                EvalValue::String("key".into()),
             )])),
         )]);
         assert!(
@@ -7273,21 +7280,21 @@ mod tests {
                 "a".into(),
                 Value::Int(7),
             )]))),
-            index: Box::new(Expr::Literal(Value::Text(name.into()))),
+            index: Box::new(Expr::Literal(Value::String(name.into()))),
         };
         let sig = Signature::new().with("v", DataType::Variant);
         assert_eq!(rederive_type(&field("a"), &sig), Some(DataType::INT));
         assert_eq!(rederive_type(&field("absent"), &sig), None);
         let dynamic = Expr::Index {
             base: Box::new(Expr::Path(vec!["v".into()])),
-            index: Box::new(Expr::Literal(Value::Text("a".into()))),
+            index: Box::new(Expr::Literal(Value::String("a".into()))),
         };
         assert_eq!(rederive_type(&dynamic, &sig), None);
     }
 
     #[test]
     fn a_package_checks_a_literal_map_key_bound_without_retyping_the_values() {
-        let ty = DataType::Map(MapType::new(DataType::BoundedText(3), DataType::LONG).unwrap());
+        let ty = DataType::Map(MapType::new(DataType::BoundedString(3), DataType::LONG).unwrap());
         let sig = Signature::new()
             .with("n", DataType::LONG)
             .with("m", DataType::text_map(DataType::LONG));
@@ -7316,13 +7323,13 @@ mod tests {
     fn an_empty_map_keeps_its_missing_key_fault_after_decoding() {
         for (key, ty) in [
             (EvalValue::Int(1), DataType::INT),
-            (EvalValue::Text("key".into()), DataType::Text),
+            (EvalValue::String("key".into()), DataType::String),
         ] {
             let signature = Signature::new()
                 .with(
                     "entries",
                     DataType::Map(
-                        crate::datatype::MapType::new(ty.clone(), DataType::Text).unwrap(),
+                        crate::datatype::MapType::new(ty.clone(), DataType::String).unwrap(),
                     ),
                 )
                 .with("key", ty);
@@ -7332,7 +7339,7 @@ mod tests {
                     base: Box::new(Expr::Path(vec!["entries".into()])),
                     index: Box::new(Expr::Path(vec!["key".into()])),
                 },
-                ty: DataType::Text,
+                ty: DataType::String,
             };
             let optional = compile_ok("entries[?key] == null", &signature);
             let before = BTreeMap::from([
@@ -7349,11 +7356,11 @@ mod tests {
             assert_eq!(eval(&optional, &before), Ok(EvalValue::Bool(true)));
             assert_eq!(eval(&optional, &after), Ok(EvalValue::Bool(true)));
         }
-        let signature = Signature::new().with("entries", DataType::text_map(DataType::Text));
+        let signature = Signature::new().with("entries", DataType::text_map(DataType::String));
         assert!(compile("entries.key", &signature).is_err());
         let member = Tree {
             root: Expr::Path(vec!["entries".into(), "key".into()]),
-            ty: DataType::Text,
+            ty: DataType::String,
         };
         let optional = compile_ok("entries.?key == null", &signature);
         for value in [EvalValue::KeyedMap(vec![]), EvalValue::Map(BTreeMap::new())] {
@@ -7368,16 +7375,19 @@ mod tests {
 
     #[test]
     fn a_narrowed_optional_read_stores_the_conversion_and_returns_its_branch() {
-        let optional = DataType::structural_union(vec![DataType::Text, DataType::Null]).unwrap();
+        let optional = DataType::structural_union(vec![DataType::String, DataType::Null]).unwrap();
         let signature = Signature::new().with("id", optional.clone());
         let predicate = compile("id is string", &signature).unwrap();
         let scope = signature.narrowed_by(&predicate.root);
         let read = compile("id", &scope).unwrap();
         assert!(matches!(&read.root, Expr::As { .. }), "{:?}", read.root);
-        assert_eq!(rederive_type(&read.root, &scope), Some(DataType::Text));
-        let value = optional.narrow(Value::Text("A".into()), None).unwrap();
+        assert_eq!(rederive_type(&read.root, &scope), Some(DataType::String));
+        let value = optional.narrow(Value::String("A".into()), None).unwrap();
         let bindings = BTreeMap::from([("id".to_string(), EvalValue::from(value))]);
-        assert_eq!(eval(&read, &bindings).unwrap(), EvalValue::Text("A".into()));
+        assert_eq!(
+            eval(&read, &bindings).unwrap(),
+            EvalValue::String("A".into())
+        );
     }
 
     #[test]
@@ -7413,7 +7423,7 @@ mod tests {
             panic!("a case conversion")
         };
         **payload = DataType::Struct(
-            StructType::new(vec![TypeField::new("code", DataType::Text)]).unwrap(),
+            StructType::new(vec![TypeField::new("code", DataType::String)]).unwrap(),
         );
         assert_eq!(
             rederive_type(&read.root, &scope),
@@ -7448,12 +7458,12 @@ mod tests {
             "data".to_string(),
             EvalValue::Map(BTreeMap::from([(
                 "value".to_string(),
-                EvalValue::Text("A".into()),
+                EvalValue::String("A".into()),
             )])),
         )]);
         assert_eq!(
             eval(&index, &bindings).unwrap(),
-            EvalValue::Text("A".into())
+            EvalValue::String("A".into())
         );
         assert_eq!(eval(&presence, &bindings).unwrap(), EvalValue::Bool(true));
     }
@@ -7481,7 +7491,7 @@ mod tests {
                 unreachable!();
             };
             **payload = DataType::Struct(
-                StructType::new(vec![TypeField::new("code", DataType::Text)]).unwrap(),
+                StructType::new(vec![TypeField::new("code", DataType::String)]).unwrap(),
             );
             assert_eq!(rederive_type(&tree.root, &signature), None, "{operator}");
         }
@@ -7514,12 +7524,12 @@ mod tests {
             (String::from("a"), Value::Int(1)),
         ]);
         let keyed_a = Value::KeyedMap(alloc::vec![
-            (Value::Int(2), Value::Text(String::from("b"))),
-            (Value::Int(1), Value::Text(String::from("a"))),
+            (Value::Int(2), Value::String(String::from("b"))),
+            (Value::Int(1), Value::String(String::from("a"))),
         ]);
         let keyed_b = Value::KeyedMap(alloc::vec![
-            (Value::Int(1), Value::Text(String::from("a"))),
-            (Value::Int(2), Value::Text(String::from("b"))),
+            (Value::Int(1), Value::String(String::from("a"))),
+            (Value::Int(2), Value::String(String::from("b"))),
         ]);
         let tagged_a = Value::TaggedUnion(Box::new(crate::value::TaggedUnionValue {
             case: String::from("done"),
@@ -7543,7 +7553,7 @@ mod tests {
             Value::Double(f64::NAN),
             Value::Double(-0.0),
             Value::Double(0.0),
-            Value::Text(String::from("text")),
+            Value::String(String::from("text")),
             Value::Bytes(alloc::vec![0, 1]),
             Value::Duration(1),
             Value::Timestamp(crate::time::Timestamp::from_nanoseconds(2)),
@@ -7573,7 +7583,7 @@ mod tests {
             Value::Enum(String::from("ready")),
             Value::StructuralUnion {
                 branch: 1,
-                value: Box::new(Value::Text(String::from("selected"))),
+                value: Box::new(Value::String(String::from("selected"))),
             },
             tagged_a,
             tagged_b,
@@ -7703,15 +7713,15 @@ mod tests {
         let unresolved = EvalValue::KeyedMap(alloc::vec![
             (
                 EvalValue::Payload(PayloadSource::Input),
-                EvalValue::Text(String::from("payload")),
+                EvalValue::String(String::from("payload")),
             ),
-            (EvalValue::Int(1), EvalValue::Text(String::from("one"))),
+            (EvalValue::Int(1), EvalValue::String(String::from("one"))),
         ]);
         let reordered = EvalValue::KeyedMap(alloc::vec![
-            (EvalValue::Int(1), EvalValue::Text(String::from("one"))),
+            (EvalValue::Int(1), EvalValue::String(String::from("one"))),
             (
                 EvalValue::Payload(PayloadSource::Input),
-                EvalValue::Text(String::from("payload")),
+                EvalValue::String(String::from("payload")),
             ),
         ]);
         assert_eq!(unresolved, reordered);
@@ -7739,7 +7749,7 @@ mod tests {
     fn optional_variant_map_access_keeps_the_dynamic_type_and_absence_is_null() {
         let signature = Signature::new()
             .with("m", DataType::text_map(DataType::Variant))
-            .with("k", DataType::Text);
+            .with("k", DataType::String);
         let tree = compile_ok("m[?k]", &signature);
         assert_eq!(tree.ty, DataType::Variant);
         assert_eq!(
@@ -7748,16 +7758,16 @@ mod tests {
         );
         let defaulted = compile_ok("(m[?k] as? string).orValue('missing')", &signature);
         for (k, result, shown) in [
-            ("id", EvalValue::Text("A".into()), "A"),
+            ("id", EvalValue::String("A".into()), "A"),
             ("n", EvalValue::Int(7), "missing"),
             ("absent", EvalValue::Null, "missing"),
         ] {
             let bindings = BTreeMap::from([
-                ("k".into(), EvalValue::Text(k.into())),
+                ("k".into(), EvalValue::String(k.into())),
                 (
                     "m".into(),
                     EvalValue::Map(BTreeMap::from([
-                        ("id".into(), EvalValue::Text("A".into())),
+                        ("id".into(), EvalValue::String("A".into())),
                         ("n".into(), EvalValue::Int(7)),
                     ])),
                 ),
@@ -7765,7 +7775,7 @@ mod tests {
             assert_eq!(eval(&tree, &bindings).unwrap(), result);
             assert_eq!(
                 eval(&defaulted, &bindings).unwrap(),
-                EvalValue::Text(shown.into())
+                EvalValue::String(shown.into())
             );
         }
         assert!(
@@ -7777,7 +7787,7 @@ mod tests {
     #[test]
     fn a_decoded_optional_result_requires_its_structural_union_witness() {
         let sig = Signature::new()
-            .with("s", DataType::Text)
+            .with("s", DataType::String)
             .with("v", DataType::Variant)
             .with("xs", DataType::array(DataType::INT));
         for source in ["xs[?1]", "v as? int", "duration(s)"] {
@@ -7855,7 +7865,7 @@ mod tests {
             cel_interpreter::Value::Int(value) => EvalValue::Int(value),
             cel_interpreter::Value::UInt(value) => EvalValue::Uint(value),
             cel_interpreter::Value::Float(value) => EvalValue::Double(value),
-            cel_interpreter::Value::String(value) => EvalValue::Text((*value).clone()),
+            cel_interpreter::Value::String(value) => EvalValue::String((*value).clone()),
             cel_interpreter::Value::Bytes(value) => EvalValue::Bytes((*value).clone()),
             cel_interpreter::Value::Bool(value) => EvalValue::Bool(value),
             cel_interpreter::Value::Null => EvalValue::Null,
@@ -7945,7 +7955,7 @@ mod tests {
         assert_eq!(eval_const("1.5 + 0.25"), EvalValue::Double(1.75));
         assert_eq!(
             eval_const("\"a\" + 'b'"),
-            EvalValue::Text(String::from("ab"))
+            EvalValue::String(String::from("ab"))
         );
         assert_eq!(eval_const("-3"), EvalValue::Int(-3));
         assert_eq!(eval_const("3u + 4u"), EvalValue::Uint(7));
@@ -8018,7 +8028,7 @@ mod tests {
         }
         assert_eq!(
             eval_const("\"left\\nright\""),
-            EvalValue::Text(String::from("left\nright")),
+            EvalValue::String(String::from("left\nright")),
             "the escaped newline remains the ordinary spelling"
         );
     }
@@ -8077,7 +8087,7 @@ mod tests {
         let tree = Tree {
             root: Expr::Index {
                 base: Box::new(Expr::Literal(Value::Map(BTreeMap::new()))),
-                index: Box::new(Expr::Literal(Value::Text(String::from(sentinel)))),
+                index: Box::new(Expr::Literal(Value::String(String::from(sentinel)))),
             },
             ty: DataType::Variant,
         };
@@ -8092,17 +8102,20 @@ mod tests {
     fn paths_resolve_through_bindings() {
         let signature = Signature::new()
             .with("data", customer_type())
-            .with("session.key", DataType::Text);
+            .with("session.key", DataType::String);
         let tree = compile_ok("data.name != \"\" && session.key == \"s-1\"", &signature);
         assert_eq!(tree.ty, DataType::Bool);
         let mut data = BTreeMap::new();
         data.insert(String::from("id"), EvalValue::Int(7));
-        data.insert(String::from("name"), EvalValue::Text(String::from("hello")));
+        data.insert(
+            String::from("name"),
+            EvalValue::String(String::from("hello")),
+        );
         let mut bindings = BTreeMap::new();
         bindings.insert(String::from("data"), EvalValue::Map(data));
         bindings.insert(
             String::from("session.key"),
-            EvalValue::Text(String::from("s-1")),
+            EvalValue::String(String::from("s-1")),
         );
         assert_eq!(eval(&tree, &bindings).unwrap(), EvalValue::Bool(true));
     }
@@ -8111,7 +8124,7 @@ mod tests {
         DataType::Struct(
             crate::datatype::StructType::new(alloc::vec![
                 crate::datatype::TypeField::new("id", DataType::INT),
-                crate::datatype::TypeField::new("name", DataType::Text),
+                crate::datatype::TypeField::new("name", DataType::String),
             ])
             .expect("two unique fields"),
         )
@@ -8127,7 +8140,7 @@ mod tests {
         assert_eq!(predicate.ty, DataType::Bool);
 
         let value = EvalValue::Struct(alloc::vec![
-            (String::from("name"), EvalValue::Text(String::from("Ada"))),
+            (String::from("name"), EvalValue::String(String::from("Ada"))),
             (String::from("id"), EvalValue::Int(37)),
         ]);
         let bindings = BTreeMap::from([(String::from("data"), value.clone())]);
@@ -8150,7 +8163,7 @@ mod tests {
             String::from("data"),
             EvalValue::Struct(alloc::vec![(
                 String::from("name"),
-                EvalValue::Text(String::from("Ada")),
+                EvalValue::String(String::from("Ada")),
             )]),
         )]);
         assert_eq!(
@@ -8337,7 +8350,7 @@ mod tests {
 
     #[test]
     fn structural_and_tagged_unions_use_the_same_narrowing_path() {
-        let structural = DataType::structural_union(alloc::vec![DataType::Text, DataType::INT])
+        let structural = DataType::structural_union(alloc::vec![DataType::String, DataType::INT])
             .expect("text and int are disjoint");
         let structural_signature = Signature::new()
             .with("data", DataType::Variant)
@@ -8348,7 +8361,10 @@ mod tests {
         );
         let structural_value = eval(
             &structural_tree,
-            &BTreeMap::from([(String::from("data"), EvalValue::Text(String::from("hello")))]),
+            &BTreeMap::from([(
+                String::from("data"),
+                EvalValue::String(String::from("hello")),
+            )]),
         )
         .expect("exactly one structural branch matches");
         let predicate = compile_ok(
@@ -8356,7 +8372,7 @@ mod tests {
             &Signature::new().with("data", structural.clone()),
         );
         let wrapped = structural
-            .narrow(Value::Text(String::from("hello")), None)
+            .narrow(Value::String(String::from("hello")), None)
             .expect("one branch matches");
         assert_eq!(
             eval(
@@ -8374,10 +8390,10 @@ mod tests {
         };
         assert_eq!(
             branches.branches()[usize::from(branch)],
-            DataType::Text,
+            DataType::String,
             "the index addresses canonical branch order"
         );
-        assert_eq!(*value, EvalValue::Text(String::from("hello")));
+        assert_eq!(*value, EvalValue::String(String::from("hello")));
 
         let exited_payload =
             crate::datatype::StructType::new(alloc::vec![crate::datatype::TypeField::new(
@@ -8388,7 +8404,7 @@ mod tests {
         let failed_payload =
             crate::datatype::StructType::new(alloc::vec![crate::datatype::TypeField::new(
                 "reason",
-                DataType::Text
+                DataType::String
             ),])
             .expect("one field");
         let exit_type = DataType::TaggedUnion(
@@ -8435,7 +8451,7 @@ mod tests {
             case: String::from("Failed"),
             payload: alloc::vec![(
                 String::from("reason"),
-                EvalValue::Text(String::from("boom")),
+                EvalValue::String(String::from("boom")),
             )],
         };
         assert!(matches!(
@@ -8453,7 +8469,7 @@ mod tests {
     #[test]
     fn an_external_discriminator_tags_a_variant_before_use() {
         let payload = crate::datatype::StructType::new(alloc::vec![
-            crate::datatype::TypeField::new("kind", DataType::Text),
+            crate::datatype::TypeField::new("kind", DataType::String),
             crate::datatype::TypeField::new("id", DataType::INT),
         ])
         .expect("two fields");
@@ -8477,7 +8493,7 @@ mod tests {
                 EvalValue::Struct(alloc::vec![
                     (
                         String::from("kind"),
-                        EvalValue::Text(String::from("Customer")),
+                        EvalValue::String(String::from("Customer")),
                     ),
                     (String::from("id"), EvalValue::Int(7)),
                 ]),
@@ -8498,7 +8514,7 @@ mod tests {
                     EvalValue::Struct(alloc::vec![
                         (
                             String::from("kind"),
-                            EvalValue::Text(String::from("Unknown")),
+                            EvalValue::String(String::from("Unknown")),
                         ),
                         (String::from("id"), EvalValue::Int(7)),
                     ]),
@@ -8543,7 +8559,7 @@ mod tests {
         assert!(diagnostics[0].message.contains("not a visible name"));
         let typed = compile(
             "session.key + 1",
-            &Signature::new().with("session.key", DataType::Text),
+            &Signature::new().with("session.key", DataType::String),
         );
         assert!(typed.is_err(), "text + int must not type-check");
     }
@@ -8601,9 +8617,9 @@ mod tests {
         }
         for ty in [
             DataType::Variant,
-            DataType::Text,
+            DataType::String,
             DataType::INT,
-            DataType::array(DataType::Text),
+            DataType::array(DataType::String),
         ] {
             let errors =
                 compile("has(data.usage)", &Signature::new().with("data", ty)).unwrap_err();
@@ -8611,7 +8627,10 @@ mod tests {
         }
         assert!(compile("has(data.usage) && data.usage is int", &signature).is_err());
         let guarded = compile_ok("has(data.usage) && data.?usage is int", &signature);
-        for value in [EvalValue::Null, EvalValue::Text(String::from("not tokens"))] {
+        for value in [
+            EvalValue::Null,
+            EvalValue::String(String::from("not tokens")),
+        ] {
             let data = EvalValue::Map(BTreeMap::from([(String::from("usage"), value)]));
             assert_eq!(
                 eval(&guarded, &BTreeMap::from([(String::from("data"), data)])).unwrap(),
@@ -8640,7 +8659,7 @@ mod tests {
                 function: Function::Has,
                 args: vec![
                     Expr::Path(vec!["data".into(), "usage".into()]),
-                    Expr::Literal(Value::Text("tokens".into())),
+                    Expr::Literal(Value::String("tokens".into())),
                 ],
             },
             ty: DataType::Bool,
@@ -8659,7 +8678,7 @@ mod tests {
             ],
             vec![
                 Expr::Literal(Value::Int(3)),
-                Expr::Literal(Value::Text(String::from("usage"))),
+                Expr::Literal(Value::String(String::from("usage"))),
             ],
         ] {
             assert!(
@@ -8681,23 +8700,23 @@ mod tests {
         let structure = DataType::Struct(
             crate::datatype::StructType::new(vec![crate::datatype::TypeField::new(
                 "name",
-                DataType::Text,
+                DataType::String,
             )])
             .unwrap(),
         );
         let signature = Signature::new()
             .with("data", structure)
-            .with("key", DataType::Text);
+            .with("key", DataType::String);
         let projection = |index| Expr::Index {
             base: Box::new(Expr::Path(vec![String::from("data")])),
             index: Box::new(index),
         };
-        let named = projection(Expr::Literal(Value::Text(String::from("name"))));
-        assert_eq!(rederive_type(&named, &signature), Some(DataType::Text));
+        let named = projection(Expr::Literal(Value::String(String::from("name"))));
+        assert_eq!(rederive_type(&named, &signature), Some(DataType::String));
         assert!(compile(r#"data["name"]"#, &signature).is_err());
         assert_eq!(
             rederive_type(
-                &projection(Expr::Literal(Value::Text(String::from("missing")))),
+                &projection(Expr::Literal(Value::String(String::from("missing")))),
                 &signature
             ),
             None
@@ -8767,11 +8786,11 @@ mod tests {
     fn duration_components_never_round_or_saturate_at_execution() {
         let dynamic = compile(
             "duration(x) == null",
-            &Signature::new().with("x", DataType::Text),
+            &Signature::new().with("x", DataType::String),
         )
         .unwrap();
         for text in ["0.1ns", "0.0000001ms", "1s0.5ns0.5ns", ".000000000001m"] {
-            let input = BTreeMap::from([("x".into(), EvalValue::Text(text.into()))]);
+            let input = BTreeMap::from([("x".into(), EvalValue::String(text.into()))]);
             assert_eq!(
                 eval(&dynamic, &input).unwrap(),
                 EvalValue::Bool(true),
@@ -8789,7 +8808,7 @@ mod tests {
             "1.2.3s",
             ".s",
         ] {
-            let input = BTreeMap::from([("x".into(), EvalValue::Text(text.into()))]);
+            let input = BTreeMap::from([("x".into(), EvalValue::String(text.into()))]);
             assert_eq!(
                 eval(&dynamic, &input).unwrap(),
                 EvalValue::Bool(true),
@@ -8957,7 +8976,7 @@ mod tests {
             crate::deployment::BootReference::Secret(ref reference)
                 if reference.as_str() == "providers/openai/token"
         ));
-        let tree = boot_reference_tree(&secret, DataType::Text);
+        let tree = boot_reference_tree(&secret, DataType::String);
         assert_eq!(boot_reference(&tree.root), Ok(Some(secret)));
         assert!(parse_boot_reference("secret(\"token\") + \"leak\"").is_err());
         assert_eq!(parse_boot_reference("size(data)"), Ok(None));

@@ -258,7 +258,7 @@ fn authenticated_boot(url: String) -> BootBindings {
     let profile = DeploymentProfile::new(
         BTreeMap::from([(
             EnvironmentName::new("SERVICE_URL").expect("portable environment name"),
-            Value::Text(url),
+            Value::String(url),
         )]),
         BTreeMap::from([(reference, binding)]),
         None,
@@ -345,7 +345,7 @@ lab authenticated {
                 ),
                 draft: rastok::connector::exchange::EnvelopeDraft {
                     port: node::Port::new("in").expect("valid input port"),
-                    data: Data::materialized(Value::Text(String::from("request"))),
+                    data: Data::materialized(Value::String(String::from("request"))),
                     ext: Namespace::new(),
                 },
                 sequence: rastok::connector::exchange::IngressSequence::Next,
@@ -356,7 +356,7 @@ lab authenticated {
     drive(&mut execution, &mut journal, &mut world);
     assert!(execution.outputs().iter().any(|output| {
         output.envelope.data().materialized_value()
-            == Some(&Value::Text(String::from("authenticated")))
+            == Some(&Value::String(String::from("authenticated")))
     }));
 
     let lab_runs =
@@ -452,11 +452,11 @@ fn http_client_passes_the_connector_neutral_call_battery() {
             expected: vec![
                 InterleaveExpectation {
                     connector: node::Path::new(["left"]).expect("the left path is valid"),
-                    data: Data::materialized(Value::Text(String::from("first-result"))),
+                    data: Data::materialized(Value::String(String::from("first-result"))),
                 },
                 InterleaveExpectation {
                     connector: node::Path::new(["right"]).expect("the right path is valid"),
-                    data: Data::materialized(Value::Text(String::from("second-result"))),
+                    data: Data::materialized(Value::String(String::from("second-result"))),
                 },
             ],
         }),

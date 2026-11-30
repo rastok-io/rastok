@@ -154,7 +154,7 @@ impl AnnotationApplication {
     #[must_use]
     pub fn quantity_measure(&self) -> Option<(&str, &str)> {
         let id = self.measure_id()?;
-        let Some(Value::Text(unit)) = self.argument("unit") else {
+        let Some(Value::String(unit)) = self.argument("unit") else {
             return None;
         };
         Some((id, unit))
@@ -167,7 +167,7 @@ impl AnnotationApplication {
             return None;
         }
         match self.argument("id")? {
-            Value::Text(id) => Some(id),
+            Value::String(id) => Some(id),
             _ => None,
         }
     }
@@ -201,7 +201,7 @@ fn is_measure_argument_type(ty: &DataType) -> bool {
     schema
         .fields()
         .iter()
-        .all(|field| matches!(field.name(), "id" | "unit") && field.ty() == &DataType::Text)
+        .all(|field| matches!(field.name(), "id" | "unit") && field.ty() == &DataType::String)
 }
 
 /// Standard flat signature constructed by the checker and checked independently in core.
@@ -210,8 +210,8 @@ fn is_measure_argument_type(ty: &DataType) -> bool {
 /// Reports an invalid logical schema instead of manufacturing an unchecked type.
 pub fn measure_argument_type() -> Result<DataType, TypeError> {
     Ok(DataType::Struct(StructType::new(vec![
-        TypeField::new("id", DataType::Text),
-        TypeField::new("unit", DataType::Text),
+        TypeField::new("id", DataType::String),
+        TypeField::new("unit", DataType::String),
     ])?))
 }
 
@@ -225,8 +225,8 @@ pub fn flat_field(ty: &DataType) -> bool {
         | DataType::Float(_)
         | DataType::Decimal(_)
         | DataType::Number
-        | DataType::Text
-        | DataType::BoundedText(_)
+        | DataType::String
+        | DataType::BoundedString(_)
         | DataType::Bytes(_)
         | DataType::Temporal(_)
         | DataType::Uuid

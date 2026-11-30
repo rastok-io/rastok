@@ -55,7 +55,7 @@ impl FileBinding {
         let mode = match spec.attribute("mode") {
             Some(AttrSetting::Word(word)) if word == "read" => {
                 let max_read = match spec.attribute("max_read") {
-                    Some(AttrSetting::Value(Value::Text(text))) => {
+                    Some(AttrSetting::Value(Value::String(text))) => {
                         crate::connector::byte_size(text)
                             .ok_or_else(|| E::NotASize(text.clone()))?
                     }
@@ -68,7 +68,7 @@ impl FileBinding {
             _ => return Err(E::Unresolved("mode")),
         };
         let path = match spec.attribute("path") {
-            Some(AttrSetting::Value(Value::Text(path))) => Some(path.clone()),
+            Some(AttrSetting::Value(Value::String(path))) => Some(path.clone()),
             Some(AttrSetting::Expr { .. }) => None,
             Some(_) => return Err(E::PathNotText),
             None => return Err(E::Unresolved("path")),
@@ -89,7 +89,7 @@ impl FileBinding {
             return Ok(path);
         }
         match settings.get("path") {
-            Some(Value::Text(path)) => Ok(path),
+            Some(Value::String(path)) => Ok(path),
             _ => Err(FileExit::InvalidPath),
         }
     }

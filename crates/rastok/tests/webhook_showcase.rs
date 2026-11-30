@@ -51,7 +51,7 @@ fn boot(with_privacy: bool) -> BootBindings {
         DeploymentProfile::new(
             BTreeMap::from([(
                 EnvironmentName::new("PARTNER_URL").unwrap(),
-                Value::Text("https://partner.example.test/events/upsert".into()),
+                Value::String("https://partner.example.test/events/upsert".into()),
             )]),
             BTreeMap::from([(
                 reference.clone(),

@@ -404,7 +404,7 @@ fn malformed_native_or_undeserialized_data_cannot_enter_the_outbound_journal() {
     for data in [
         Data::materialized(Value::Map(BTreeMap::from([(
             String::from("bad"),
-            Value::Text(String::from("NEVER-RETAIN")),
+            Value::String(String::from("NEVER-RETAIN")),
         )]))),
         Data::encoded(Encoding::Raw, b"NEVER-RETAIN".to_vec()),
     ] {

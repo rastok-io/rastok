@@ -513,8 +513,8 @@ mod tests {
             &[
                 Segment::SelectedKey {
                     scope: owner.clone(),
-                    ty: DataType::Text,
-                    value: Value::Text("tenant".into()),
+                    ty: DataType::String,
+                    value: Value::String("tenant".into()),
                 },
                 Segment::ProcessingTimeBox {
                     scope: owner.clone(),
@@ -555,8 +555,8 @@ mod tests {
             vec![
                 Segment::SelectedKey {
                     scope: parent.clone(),
-                    ty: DataType::Text,
-                    value: Value::Text(key.into()),
+                    ty: DataType::String,
+                    value: Value::String(key.into()),
                 },
                 Segment::ProcessingTimeBox {
                     scope: parent.clone(),
@@ -596,20 +596,20 @@ mod tests {
         let child = node::OwnerPath::new(["session"]).expect("valid owner");
         let key_type = DataType::Struct(
             StructType::new(vec![
-                TypeField::new("tenant", DataType::Text),
+                TypeField::new("tenant", DataType::String),
                 TypeField::new("year", DataType::INT),
             ])
             .expect("valid key type"),
         );
         let key = Value::Struct(vec![
             (String::from("year"), Value::Int(2026)),
-            (String::from("tenant"), Value::Text(String::from("acme"))),
+            (String::from("tenant"), Value::String(String::from("acme"))),
         ]);
         let frames = vec![
             Segment::SelectedKey {
                 scope: root,
-                ty: DataType::Text,
-                value: Value::Text(String::from("eu")),
+                ty: DataType::String,
+                value: Value::String(String::from("eu")),
             },
             Segment::SelectedKey {
                 scope: child.clone(),
@@ -635,8 +635,8 @@ mod tests {
             &owner,
             &[Segment::SelectedKey {
                 scope: owner.clone(),
-                ty: DataType::Text,
-                value: Value::Text(String::from("alice")),
+                ty: DataType::String,
+                value: Value::String(String::from("alice")),
             }],
         )
         .expect("the text key is canonical");
@@ -680,7 +680,7 @@ mod tests {
         );
         let ty = DataType::Struct(
             StructType::new(vec![
-                TypeField::new("tenant", DataType::Text),
+                TypeField::new("tenant", DataType::String),
                 TypeField::new("token", inner),
             ])
             .expect("valid composite key type"),
@@ -692,10 +692,10 @@ mod tests {
         ]);
         let left = Value::Struct(vec![
             (String::from("token"), token.clone()),
-            (String::from("tenant"), Value::Text(String::from("acme"))),
+            (String::from("tenant"), Value::String(String::from("acme"))),
         ]);
         let right = Value::Struct(vec![
-            (String::from("tenant"), Value::Text(String::from("acme"))),
+            (String::from("tenant"), Value::String(String::from("acme"))),
             (String::from("token"), token),
         ]);
         let address = |value| {
@@ -729,8 +729,8 @@ mod tests {
             },
             Segment::SelectedKey {
                 scope: owner.clone(),
-                ty: DataType::Text,
-                value: Value::Text(String::from("alice")),
+                ty: DataType::String,
+                value: Value::String(String::from("alice")),
             },
         ];
         assert_eq!(
@@ -740,7 +740,7 @@ mod tests {
         let wrong = vec![Segment::SelectedKey {
             scope: owner.clone(),
             ty: DataType::INT,
-            value: Value::Text(String::from("alice")),
+            value: Value::String(String::from("alice")),
         }];
         assert!(matches!(
             InstanceAddress::new(&owner, &wrong),

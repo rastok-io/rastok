@@ -240,7 +240,7 @@ impl HttpClientRequestSettings {
         name: &str,
     ) -> Result<String, HttpRequestRejection> {
         match self.value(connector, spec, resolved, name) {
-            Some(Value::Text(value)) => Ok(value),
+            Some(Value::String(value)) => Ok(value),
             _ => Err(HttpRequestRejection::DecodeFailed(format!(
                 "request setting `{name}` expects string"
             ))),
@@ -276,7 +276,7 @@ impl HttpClientRequestSettings {
                 ))
             })?;
         let max_body = match spec.attribute("max_body") {
-            Some(AttrSetting::Value(Value::Text(value))) => crate::connector::byte_size(value),
+            Some(AttrSetting::Value(Value::String(value))) => crate::connector::byte_size(value),
             _ => None,
         }
         .ok_or_else(|| {
@@ -311,13 +311,13 @@ impl HttpClientRequestSettings {
                     |reference| {
                         Value::Struct(vec![(
                             String::from("secret_ref"),
-                            Value::Text(reference.as_str().to_string()),
+                            Value::String(reference.as_str().to_string()),
                         )])
                     },
                 ),
             ),
             (String::from("body"), Value::Bytes(body)),
-            (String::from("codec"), Value::Text(codec.to_string())),
+            (String::from("codec"), Value::String(codec.to_string())),
             (String::from("headers"), headers),
             (
                 String::from("idempotency_key"),
@@ -326,11 +326,11 @@ impl HttpClientRequestSettings {
             ),
             (
                 String::from("method"),
-                Value::Text(self.text(connector, spec, resolved, "method")?),
+                Value::String(self.text(connector, spec, resolved, "method")?),
             ),
             (
                 String::from("url"),
-                Value::Text(self.text(connector, spec, resolved, "url")?),
+                Value::String(self.text(connector, spec, resolved, "url")?),
             ),
         ]);
         let bytes = crate::canonical_cbor::encode(&crate::canonical::value(&request));
@@ -344,14 +344,14 @@ impl HttpClientRequestSettings {
     ) -> Option<HttpClientPlanBinding> {
         let spec = self.specs.get(connector)?;
         let max_body = match spec.attribute("max_body") {
-            Some(AttrSetting::Value(Value::Text(value))) => crate::connector::byte_size(value)?,
+            Some(AttrSetting::Value(Value::String(value))) => crate::connector::byte_size(value)?,
             _ => return None,
         };
         let versions = match spec.attribute("versions") {
             Some(AttrSetting::Value(Value::Array(values))) => values
                 .iter()
                 .map(|value| match value {
-                    Value::Enum(value) | Value::Text(value) => HttpVersion::parse(value),
+                    Value::Enum(value) | Value::String(value) => HttpVersion::parse(value),
                     _ => None,
                 })
                 .collect::<Option<Vec<_>>>()?,
@@ -380,9 +380,9 @@ pub(crate) fn decode_request(prepared: &PreparedRequest) -> Option<HttpRequest> 
     let mut fields: BTreeMap<_, _> = fields.into_iter().collect();
     let auth_bearer = match fields.remove("auth_bearer")? {
         Value::Null => None,
-        Value::Text(value) => Some(HttpBearer::Inline(value)),
+        Value::String(value) => Some(HttpBearer::Inline(value)),
         Value::Struct(mut fields) if fields.len() == 1 && fields[0].0 == "secret_ref" => {
-            let (_, Value::Text(reference)) = fields.pop()? else {
+            let (_, Value::String(reference)) = fields.pop()? else {
                 return None;
             };
             Some(HttpBearer::Secret(
@@ -394,7 +394,7 @@ pub(crate) fn decode_request(prepared: &PreparedRequest) -> Option<HttpRequest> 
     let Value::Bytes(body) = fields.remove("body")? else {
         return None;
     };
-    let Value::Text(codec) = fields.remove("codec")? else {
+    let Value::String(codec) = fields.remove("codec")? else {
         return None;
     };
     let Value::Map(header_values) = fields.remove("headers")? else {
@@ -418,13 +418,13 @@ pub(crate) fn decode_request(prepared: &PreparedRequest) -> Option<HttpRequest> 
         .collect::<Option<BTreeMap<_, _>>>()?;
     let idempotency_key = match fields.remove("idempotency_key")? {
         Value::Null => None,
-        Value::Text(value) => Some(value),
+        Value::String(value) => Some(value),
         _ => return None,
     };
-    let Value::Text(method) = fields.remove("method")? else {
+    let Value::String(method) = fields.remove("method")? else {
         return None;
     };
-    let Value::Text(url) = fields.remove("url")? else {
+    let Value::String(url) = fields.remove("url")? else {
         return None;
     };
     fields.is_empty().then_some(HttpRequest {

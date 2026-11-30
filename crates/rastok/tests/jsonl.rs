@@ -77,7 +77,9 @@ fn drive(
         .filter(|observed| observed.node.is_some() && observed.port.name() == "err")
         .map(|observed| match observed.envelope.data() {
             Data::Materialized(value) => value.clone(),
-            Data::Encoded { bytes, .. } => Value::Text(String::from_utf8_lossy(bytes).into_owned()),
+            Data::Encoded { bytes, .. } => {
+                Value::String(String::from_utf8_lossy(bytes).into_owned())
+            }
         })
         .collect();
     let exits = execution
@@ -158,7 +160,8 @@ fn an_unparseable_line_is_a_typed_decode_error() {
     assert_eq!(outputs.len(), 0, "nothing crosses on out");
     assert!(errors.is_empty(), "stderr is independent of decoding");
     let detail = assert_exit(&exits, "DecodeFailed");
-    let Some((_, Value::Text(message))) = detail.iter().find(|(name, _)| name == "message") else {
+    let Some((_, Value::String(message))) = detail.iter().find(|(name, _)| name == "message")
+    else {
         panic!("a message field: {detail:?}");
     };
     assert!(
@@ -171,7 +174,7 @@ fn an_unparseable_line_is_a_typed_decode_error() {
             String::from("line"),
             Value::StructuralUnion {
                 branch: 1,
-                value: Box::new(Value::Text(String::from("not json"))),
+                value: Box::new(Value::String(String::from("not json"))),
             }
         )),
         "the offending line remains structured data"
@@ -289,7 +292,7 @@ fn the_same_sift_graph_runs_against_a_real_child() {
     // `{"status": "ok", "value": 7}` and the SAME graph the mock
     // satisfied sifts the real reply — mock and world, one shape.
     let mut fields = std::collections::BTreeMap::new();
-    fields.insert(String::from("status"), Value::Text(String::from("ok")));
+    fields.insert(String::from("status"), Value::String(String::from("ok")));
     fields.insert(String::from("value"), Value::Int(7));
     let (outputs, errors, exits) = drive(SIFT_GRAPH, Value::Map(fields));
     assert_eq!(errors, Vec::<Value>::new(), "no fault");
@@ -404,7 +407,7 @@ graph g : App {
     assert_eq!(outputs.len(), 1, "the token survived the call");
     assert_eq!(
         outputs[0].envelope.data(),
-        &Data::materialized(Value::Text(String::from("tok")))
+        &Data::materialized(Value::String(String::from("tok")))
     );
     assert_exit(&exits, "Exited");
 }

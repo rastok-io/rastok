@@ -1668,7 +1668,7 @@ impl<'plan> TransactionPreparer<'plan> {
         for output in &mut outputs {
             output.ext.insert(
                 String::from("session_id"),
-                MetaValue::Scalar(Scalar::Text(session_id.to_string())),
+                MetaValue::Scalar(Scalar::String(session_id.to_string())),
             );
         }
         let completion = Completion::try_new(outputs)
@@ -2253,8 +2253,8 @@ impl<'a> DataSlot<'a> {
                     bytes,
                     ..
                 },
-                Some(DataType::Text),
-            ) => Value::Text(
+                Some(DataType::String),
+            ) => Value::String(
                 core::str::from_utf8(bytes)
                     .map_err(Fault::InvalidUtf8)?
                     .into(),
@@ -2786,17 +2786,20 @@ pub fn meta_value(meta: &Meta) -> Value {
     // The four `sys` fields — a handler reading any `meta.sys`
     // field the spec names must find it, not a hole.
     let mut sys = BTreeMap::new();
-    sys.insert(String::from("id"), Value::Text(meta.sys().id().to_string()));
+    sys.insert(
+        String::from("id"),
+        Value::String(meta.sys().id().to_string()),
+    );
     sys.insert(
         String::from("parent_id"),
         match meta.sys().parent_id() {
-            Some(parent) => Value::Text(parent.to_string()),
+            Some(parent) => Value::String(parent.to_string()),
             None => Value::Null,
         },
     );
     sys.insert(
         String::from("origin_id"),
-        Value::Text(meta.sys().origin_id().to_string()),
+        Value::String(meta.sys().origin_id().to_string()),
     );
     sys.insert(
         String::from("graph_version"),
@@ -2856,7 +2859,7 @@ fn from_scalar(scalar: &envelope::Scalar) -> Value {
         envelope::Scalar::Bool(value) => Value::Bool(*value),
         envelope::Scalar::Int(value) => Value::Int(*value),
         envelope::Scalar::Double(value) => Value::Double(*value),
-        envelope::Scalar::Text(value) => Value::Text(value.clone()),
+        envelope::Scalar::String(value) => Value::String(value.clone()),
         envelope::Scalar::Bytes(value) => Value::Bytes(value.clone()),
         envelope::Scalar::Decimal { unscaled, scale } => Value::Decimal {
             unscaled: *unscaled,
@@ -2899,14 +2902,14 @@ pub fn meta_conforms(value: &MetaValue, ty: &DataType) -> bool {
 /// Refuses invalid or overlong content types and unsupported metadata values.
 pub fn to_ext_meta_value(field: &str, value: &Value) -> Result<MetaValue, Fault> {
     if field == "content_type" {
-        let Value::Text(text) = value else {
+        let Value::String(text) = value else {
             return Err(Fault::Unrepresentable(String::from(
                 "meta.ext.content_type requires a string",
             )));
         };
         let canonical = crate::datatype::canonical_media_type(text)
             .map_err(|e| Fault::Unrepresentable(format!("meta.ext.content_type: {e}")))?;
-        return Ok(MetaValue::Scalar(Scalar::Text(canonical)));
+        return Ok(MetaValue::Scalar(Scalar::String(canonical)));
     }
     to_meta_value(value)
 }
@@ -2921,7 +2924,7 @@ pub fn to_meta_value(value: &Value) -> Result<MetaValue, Fault> {
         Value::Bool(v) => MetaValue::Scalar(Scalar::Bool(*v)),
         Value::Int(v) => MetaValue::Scalar(Scalar::Int(*v)),
         Value::Double(v) => MetaValue::Scalar(Scalar::Double(*v)),
-        Value::Text(v) => MetaValue::Scalar(Scalar::Text(v.clone())),
+        Value::String(v) => MetaValue::Scalar(Scalar::String(v.clone())),
         Value::Bytes(v) => MetaValue::Scalar(Scalar::Bytes(v.clone())),
         Value::Decimal { unscaled, scale } => MetaValue::Scalar(Scalar::Decimal {
             unscaled: *unscaled,
@@ -3089,7 +3092,7 @@ mod instance_address_tests {
     #[test]
     fn nested_struct_keys_use_one_field_order_independent_identity() {
         let scope = StructType::new(vec![
-            TypeField::new("region", DataType::Text),
+            TypeField::new("region", DataType::String),
             TypeField::new("sequence", DataType::UINT),
         ])
         .expect("the nested scope type is closed");
@@ -3103,7 +3106,7 @@ mod instance_address_tests {
         let tenant = Value::Uuid([0xA5; 16]);
         let scope = Value::Struct(vec![
             (String::from("sequence"), Value::Uint(7)),
-            (String::from("region"), Value::Text(String::from("eu"))),
+            (String::from("region"), Value::String(String::from("eu"))),
         ]);
         let first = Value::Struct(vec![
             (String::from("tenant"), tenant.clone()),
@@ -3155,7 +3158,7 @@ mod payload_resolution_tests {
 
     #[test]
     fn union_payloads_resolve_lazy_witnesses_recursively() {
-        let data = Data::materialized(Value::Text(String::from("carried")));
+        let data = Data::materialized(Value::String(String::from("carried")));
         let slot = DataSlot::new(&data);
         let value = expr::EvalValue::TaggedUnion {
             case: String::from("Done"),
@@ -3169,7 +3172,10 @@ mod payload_resolution_tests {
             resolve_payload(value, &slot).expect("the nested witness materializes"),
             Value::TaggedUnion(Box::new(crate::value::TaggedUnionValue {
                 case: String::from("Done"),
-                payload: vec![(String::from("value"), Value::Text(String::from("carried")))],
+                payload: vec![(
+                    String::from("value"),
+                    Value::String(String::from("carried"))
+                )],
             }))
         );
     }

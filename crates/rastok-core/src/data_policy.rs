@@ -296,7 +296,7 @@ fn derive(
         Expr::Call {
             function: expr::Function::Member,
             args,
-        } if let [base, Expr::Literal(Value::Text(name))] = args.as_slice() => {
+        } if let [base, Expr::Literal(Value::String(name))] = args.as_slice() => {
             let base = derive(base, environment, signature)?;
             project_members(
                 &Binding::new(base.ty, base.annotations),
@@ -443,7 +443,7 @@ fn project_members(binding: &Binding, members: &[String]) -> Result<Binding, Pro
                 prefix.push(SchemaPathSegment::Field(member.clone()));
                 ty = field.ty();
             }
-            DataType::Map(map) if map.key() == &DataType::Text => {
+            DataType::Map(map) if map.key() == &DataType::String => {
                 prefix.push(SchemaPathSegment::MapValue);
                 ty = map.value();
             }
@@ -563,7 +563,7 @@ fn member_segments(
                 segments.push(SchemaPathSegment::Field(member.clone()));
                 ty = field.ty();
             }
-            DataType::Map(map) if map.key() == &DataType::Text => {
+            DataType::Map(map) if map.key() == &DataType::String => {
                 segments.push(SchemaPathSegment::MapValue);
                 ty = map.value();
             }
@@ -1014,7 +1014,7 @@ mod tests {
     fn record_type() -> DataType {
         DataType::Struct(
             StructType::new(vec![
-                TypeField::new("prompt", DataType::Text),
+                TypeField::new("prompt", DataType::String),
                 TypeField::new("tokens", DataType::INT),
             ])
             .unwrap_or_else(|error| panic!("record type: {error}")),
@@ -1080,7 +1080,7 @@ mod tests {
         let env = Environment::new()
             .with(
                 "xs",
-                DataType::array(DataType::Text),
+                DataType::array(DataType::String),
                 table(
                     root.child(SchemaPathSegment::ArrayElement),
                     DataAnnotation::Secret,
@@ -1088,7 +1088,7 @@ mod tests {
             )
             .with(
                 "fallback",
-                DataType::Text,
+                DataType::String,
                 table(
                     SchemaPath::root(),
                     DataAnnotation::Sensitive(SensitivityLevel::Confidential),
@@ -1194,7 +1194,7 @@ mod tests {
         let projected = expression(
             &expr::Tree {
                 root: Expr::Path(vec!["data".into(), "prompt".into()]),
-                ty: DataType::Text,
+                ty: DataType::String,
             },
             &environment,
         )
@@ -1211,7 +1211,7 @@ mod tests {
                     op: expr::BinaryOp::Eq,
                     number_types: None,
                     left: Box::new(Expr::Path(vec!["data".into(), "prompt".into()])),
-                    right: Box::new(Expr::Literal(Value::Text("probe".into()))),
+                    right: Box::new(Expr::Literal(Value::String("probe".into()))),
                 },
                 ty: DataType::Bool,
             },
@@ -1267,7 +1267,7 @@ mod tests {
             DataAnnotation::Sensitive(SensitivityLevel::Restricted),
         );
         let value = Value::Struct(vec![
-            ("prompt".into(), Value::Text("do not print".into())),
+            ("prompt".into(), Value::String("do not print".into())),
             ("tokens".into(), Value::Int(7)),
         ]);
         let rendered = format!("{:?}", RedactedValue::new(&value, &annotations));
@@ -1286,7 +1286,7 @@ mod tests {
         assert!(!contains_secret(&annotations));
         let rendered = format!(
             "{:?}",
-            RedactedValue::new(&Value::Text("alice@example.test".into()), &annotations)
+            RedactedValue::new(&Value::String("alice@example.test".into()), &annotations)
         );
         assert_eq!(rendered, "[REDACTED]");
         assert!(!rendered.contains("alice"));

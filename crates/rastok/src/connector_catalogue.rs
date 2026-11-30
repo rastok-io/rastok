@@ -49,8 +49,8 @@ fn type_view(ty: &DataType) -> Json {
         | DataType::Float(_)
         | DataType::Decimal(_)
         | DataType::Number
-        | DataType::Text
-        | DataType::BoundedText(_)
+        | DataType::String
+        | DataType::BoundedString(_)
         | DataType::Bytes(_)
         | DataType::Temporal(_)
         | DataType::Uuid => json!({
@@ -84,13 +84,13 @@ fn attribute_view(attribute: &AttributeSpec) -> Json {
     let domain = match &attribute.domain {
         ValueDomain::Boolean => json!({"kind": "boolean"}),
         ValueDomain::Choice(words) => json!({"kind": "choice", "words": words}),
-        ValueDomain::Text => json!({"kind": "string"}),
+        ValueDomain::String => json!({"kind": "string"}),
         ValueDomain::Bytes => json!({"kind": "bytes"}),
-        ValueDomain::TextList => json!({"kind": "string_list"}),
+        ValueDomain::StringList => json!({"kind": "string_list"}),
         ValueDomain::ChoiceList(words) => json!({"kind": "choice_list", "words": words}),
         ValueDomain::Duration => json!({"kind": "duration"}),
         ValueDomain::ByteSize => json!({"kind": "byte_size"}),
-        ValueDomain::TextMap => json!({"kind": "string_map"}),
+        ValueDomain::StringMap => json!({"kind": "string_map"}),
         ValueDomain::TypedHttpHeaders => json!({"kind": "typed_http_headers"}),
         ValueDomain::CustomHttpHeaders => json!({"kind": "custom_http_headers"}),
         ValueDomain::ExprPath => json!({"kind": "expression_path"}),

@@ -66,7 +66,7 @@ fn a_text_reader_counts_characters_and_refuses_invalid_utf8() {
 
 #[test]
 fn external_bytes_cannot_impersonate_a_graph_born_value() {
-    let value = Value::Text("hello".into());
+    let value = Value::String("hello".into());
     let bytes = rastok::canonical_cbor::encode(&rastok::canonical::value(&value));
     assert_ne!(
         rastok::canonical::data(&Data::encoded(Encoding::Raw, bytes)),
@@ -85,7 +85,7 @@ fn meta_sys_has_no_role_binding() {
 
 #[test]
 fn ccbor_materialization_has_one_canonical_form() {
-    let value = Value::Text("é\n".into());
+    let value = Value::String("é\n".into());
     let bytes = rastok::canonical_cbor::encode(&rastok::canonical::value(&value));
     let materialized = Data::materialized(value.clone());
     let encoded = Data::encoded(Encoding::Ccbor, bytes.clone());
@@ -108,14 +108,14 @@ fn a_shared_raw_payload_keeps_independent_reading_port_types() {
     use rastok::datatype::DataType;
     use rastok::runtime::DataSlot;
     let data = Data::encoded(Encoding::Raw, "é\n".as_bytes());
-    let text = DataSlot::typed(&data, &DataType::Text);
+    let text = DataSlot::typed(&data, &DataType::String);
     let bytes = DataSlot::typed(&data, &DataType::BYTES);
-    assert_eq!(text.materialize(), Ok(Value::Text("é\n".into())));
+    assert_eq!(text.materialize(), Ok(Value::String("é\n".into())));
     assert_eq!(
         bytes.materialize(),
         Ok(Value::Bytes("é\n".as_bytes().to_vec()))
     );
-    assert_eq!(text.materialize(), Ok(Value::Text("é\n".into())));
+    assert_eq!(text.materialize(), Ok(Value::String("é\n".into())));
     assert_eq!(
         rastok::runtime::data_value(&data),
         Ok(Value::Bytes("é\n".as_bytes().to_vec()))
@@ -178,8 +178,8 @@ graph g : App {
         &scope,
         &[instance::Segment::SelectedKey {
             scope: scope.clone(),
-            ty: rastok::datatype::DataType::Text,
-            value: Value::Text("é\n".into()),
+            ty: rastok::datatype::DataType::String,
+            value: Value::String("é\n".into()),
         }],
     )
     .unwrap();
@@ -246,7 +246,7 @@ fn loop_expiry_materializes_last_state_by_the_host_entry_type() {
             };
             assert_eq!(output.case, "LoopExpired");
             let expected = if ty == "string" {
-                Value::Text("é\n".into())
+                Value::String("é\n".into())
             } else {
                 Value::Bytes("é\n".as_bytes().to_vec())
             };
@@ -268,7 +268,7 @@ fn loop_expiry_materializes_last_state_by_the_host_entry_type() {
             let wrong = if ty == "string" {
                 Value::Bytes("é\n".as_bytes().to_vec())
             } else {
-                Value::Text("é\n".into())
+                Value::String("é\n".into())
             };
             let mut forged = journal.records().to_vec();
             let mut changed = 0;

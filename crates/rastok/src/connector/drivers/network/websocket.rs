@@ -2320,7 +2320,7 @@ async fn progress_h3_handshakes(
                         .ext
                         .get("websocket_subprotocol")
                         .and_then(|value| match value {
-                            MetaValue::Scalar(Scalar::Text(value)) => Some(value.as_str()),
+                            MetaValue::Scalar(Scalar::String(value)) => Some(value.as_str()),
                             _ => None,
                         });
                 let mut headers = vec![quiche::h3::Header::new(b":status", b"200")];
@@ -3114,7 +3114,7 @@ fn selected_subprotocol(
 fn neutral_data(codec: &str) -> Data {
     Data::materialized(match codec {
         "bytes" => Value::Bytes(Vec::new()),
-        "string" => Value::Text(String::new()),
+        "string" => Value::String(String::new()),
         _ => Value::Null,
     })
 }
@@ -3154,22 +3154,22 @@ fn metadata(
     );
     ext.insert(
         String::from("http_uri"),
-        MetaValue::Scalar(Scalar::Text(uri)),
+        MetaValue::Scalar(Scalar::String(uri)),
     );
     ext.insert(
         String::from("http_version"),
-        MetaValue::Scalar(Scalar::Text(version.to_string())),
+        MetaValue::Scalar(Scalar::String(version.to_string())),
     );
     if let Some(origin) = origin {
         ext.insert(
             String::from("websocket_origin"),
-            MetaValue::Scalar(Scalar::Text(origin)),
+            MetaValue::Scalar(Scalar::String(origin)),
         );
     }
     if let Some(subprotocol) = subprotocol {
         ext.insert(
             String::from("websocket_subprotocol"),
-            MetaValue::Scalar(Scalar::Text(subprotocol)),
+            MetaValue::Scalar(Scalar::String(subprotocol)),
         );
     }
     ext
@@ -3501,7 +3501,7 @@ graph websocket : App {{
         );
         assert_eq!(
             message.proposal.draft.data.materialized_value(),
-            Some(&Value::Text(String::from("hello")))
+            Some(&Value::String(String::from("hello")))
         );
         server.notify_admission(
             message.handle,
@@ -3567,7 +3567,7 @@ graph websocket : App {{
         );
         assert_eq!(
             alpha_message.proposal.draft.data.materialized_value(),
-            Some(&Value::Text(String::from("alpha")))
+            Some(&Value::String(String::from("alpha")))
         );
         server.notify_admission(
             alpha_message.handle,
@@ -3595,7 +3595,7 @@ graph websocket : App {{
         );
         assert_eq!(
             beta_message.proposal.draft.data.materialized_value(),
-            Some(&Value::Text(String::from("beta")))
+            Some(&Value::String(String::from("beta")))
         );
         assert_ne!(alpha_session, beta_session);
         server.notify_admission(
@@ -3749,7 +3749,7 @@ graph websocket : App {{
             WebSocketConfig::default(),
         )
         .expect("the hosted client binds");
-        let data = Data::materialized(Value::Text(String::from("hello")));
+        let data = Data::materialized(Value::String(String::from("hello")));
         let RequestPreparation::Prepared(prepared) =
             client.prepare_session_open(&node, &data, &BTreeMap::new())
         else {
@@ -3835,7 +3835,7 @@ graph websocket : App {{
             &mut plan,
             "socket",
             "versions",
-            crate::plan::AttrSetting::Value(Value::Array(vec![Value::Text(String::from(
+            crate::plan::AttrSetting::Value(Value::Array(vec![Value::String(String::from(
                 "http/3",
             ))])),
         );
@@ -3887,7 +3887,7 @@ graph websocket : App {
             &mut plan,
             "socket",
             "url",
-            crate::plan::AttrSetting::Value(Value::Text(format!(
+            crate::plan::AttrSetting::Value(Value::String(format!(
                 "wss://localhost:{}/socket",
                 address.port()
             ))),
@@ -3924,7 +3924,7 @@ graph websocket : App {
             WebSocketConfig::default(),
         )
         .expect("the HTTP/3 client binds");
-        let data = Data::materialized(Value::Text(String::from("hello-h3")));
+        let data = Data::materialized(Value::String(String::from("hello-h3")));
         let RequestPreparation::Prepared(prepared) =
             client.prepare_session_open(&node, &data, &BTreeMap::new())
         else {
@@ -3992,7 +3992,7 @@ graph websocket : App {
         let message = wait_for_proposal(&mut server);
         assert_eq!(
             message.proposal.draft.data.materialized_value(),
-            Some(&Value::Text(String::from("hello-h3")))
+            Some(&Value::String(String::from("hello-h3")))
         );
         assert_eq!(
             message.proposal.session,
@@ -4052,10 +4052,10 @@ graph websocket : App {
         let prepared = binding
             .prepare_open(
                 &node,
-                &Data::materialized(Value::Text(String::from("hello"))),
+                &Data::materialized(Value::String(String::from("hello"))),
                 &BTreeMap::from([(
                     String::from("url"),
-                    Value::Text(String::from("ws://example.test/socket")),
+                    Value::String(String::from("ws://example.test/socket")),
                 )]),
             )
             .expect("the opening frames");
@@ -4067,7 +4067,7 @@ graph websocket : App {
                 &binding
                     .prepare_message(
                         &node,
-                        &Data::materialized(Value::Text(String::from("again"))),
+                        &Data::materialized(Value::String(String::from("again"))),
                     )
                     .expect("the message frames"),
             ),

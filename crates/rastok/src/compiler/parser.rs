@@ -2587,7 +2587,7 @@ impl<'src> Parser<'src, '_> {
             TokenKind::Str => {
                 let start = token.span.range().start;
                 self.bump();
-                let constant = SchemaAnnotationConstant::Text {
+                let constant = SchemaAnnotationConstant::String {
                     text: token.text[1..token.text.len().saturating_sub(1)].to_string(),
                     span: token.span,
                 };
@@ -2673,7 +2673,7 @@ impl<'src> Parser<'src, '_> {
             if token.text == "string" && self.eat(TokenKind::LParen).is_some() {
                 let max = self.int_literal("the maximum number of characters")?;
                 self.expect(TokenKind::RParen, "`)`")?;
-                return Some(BaseType::Scalar(ScalarType::BoundedText(max)));
+                return Some(BaseType::Scalar(ScalarType::BoundedString(max)));
             }
             if self.peek().kind == TokenKind::LParen {
                 let construct = match token.text {
@@ -2868,7 +2868,7 @@ fn simple_scalar(word: &str) -> Option<ScalarType> {
         "half" => ScalarType::Half,
         "float" => ScalarType::Float,
         "double" => ScalarType::Double,
-        "string" => ScalarType::Text,
+        "string" => ScalarType::String,
         "null" => ScalarType::Null,
         "date" => ScalarType::Date,
         "timestamp" => ScalarType::Timestamp,
@@ -4049,7 +4049,7 @@ graph m0_probe : App {
         assert_eq!(port.direction, PortDirection::Input);
         assert!(matches!(
             port.ty.as_ref().unwrap().alternatives[0],
-            BaseType::Scalar(ScalarType::Text)
+            BaseType::Scalar(ScalarType::String)
         ));
         assert!(matches!(&shout.body[1], OperatorItem::Val(_)));
         let OperatorItem::Var(count) = &shout.body[2] else {
@@ -4074,7 +4074,7 @@ graph m0_probe : App {
         };
         assert!(matches!(
             keys.alternatives[0],
-            BaseType::Scalar(ScalarType::Text)
+            BaseType::Scalar(ScalarType::String)
         ));
         assert!(matches!(values.alternatives[0], BaseType::Array(_)));
     }

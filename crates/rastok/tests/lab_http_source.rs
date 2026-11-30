@@ -66,7 +66,7 @@ fn decoded_requests_use_the_source_contract_without_a_physical_driver_or_app_inp
     assert_eq!(
         inbound[0].envelope.meta().ext().get("http_method"),
         Some(&rastok::envelope::MetaValue::Scalar(
-            rastok::envelope::Scalar::Text(String::from("POST"))
+            rastok::envelope::Scalar::String(String::from("POST"))
         ))
     );
     assert!(

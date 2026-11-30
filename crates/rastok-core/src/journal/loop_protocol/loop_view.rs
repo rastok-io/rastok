@@ -537,8 +537,8 @@ fn expiry_matches(cause: Id, state: &Envelope, output: &Envelope) -> bool {
     // against the original bytes; the plan-bound replay separately checks the
     // host terminal's declared type. Raw UTF-8 is not implicitly text here.
     let expected = match actual {
-        crate::value::Value::Text(_) => {
-            crate::runtime::DataSlot::typed(state.data(), &crate::datatype::DataType::Text)
+        crate::value::Value::String(_) => {
+            crate::runtime::DataSlot::typed(state.data(), &crate::datatype::DataType::String)
                 .materialize()
         }
         _ => crate::runtime::data_value(state.data()),
@@ -852,8 +852,8 @@ mod tests {
                     path,
                     &[instance::Segment::SelectedKey {
                         scope: owner.clone(),
-                        ty: DataType::Text,
-                        value: Value::Text(name.into()),
+                        ty: DataType::String,
+                        value: Value::String(name.into()),
                     }],
                 )
                 .unwrap(),

@@ -456,7 +456,7 @@ checked at the boundary; it is not parked under raw with guessed access.
 1. An identity pass-through or a route using only metadata does not force
    payload decoding. Encoded bytes are shared immutably.
 2. **Raw means external bytes.** A `array<byte>` reading port always sees
-   `Value::Bytes`; a `string` port sees `Value::Text` and rejects malformed
+   `Value::Bytes`; a `string` port sees `Value::String` and rejects malformed
    UTF-8 with a typed fault. No content sniffing selects between them.
    For `é\n`, `size` is three on bytes and two on text.
    One reader's cached interpretation cannot alter another port's reading.

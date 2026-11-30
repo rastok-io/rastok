@@ -35,7 +35,7 @@ fn proposal(reference: u64, text: &str) -> PendingIngress {
             provenance: IngressProvenance::single(node::Path::new(["server"]).unwrap()),
             draft: EnvelopeDraft {
                 port: node::Port::conventional_out(),
-                data: Data::materialized(Value::Text(text.into())),
+                data: Data::materialized(Value::String(text.into())),
                 ext: Namespace::new(),
             },
             sequence: IngressSequence::Next,
