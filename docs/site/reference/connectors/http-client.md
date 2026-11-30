@@ -45,14 +45,14 @@ Calls on one instance are serialized; [queue time counts toward `timeout`](../ex
 
 | Case | Payload | Call visibility |
 |---|---|---|
-| `BodyTooLarge` | `{ limit: uint64 }` | outcome_unknown |
-| `Completed` | `{ status: int32 }` | after_effect |
+| `BodyTooLarge` | `{ limit: ulong }` | outcome_unknown |
+| `Completed` | `{ status: int }` | after_effect |
 | `ConnectFailed` | Empty | before_effect |
 | `DecodeFailed` | Empty | outcome_unknown |
 | `DnsFailed` | Empty | before_effect |
 | `OutcomeUnknown` | Empty | outcome_unknown |
 | `ProtocolFailed` | Empty | outcome_unknown |
-| `ServerError` | `{ status: int32 }` | after_effect |
+| `ServerError` | `{ status: int }` | after_effect |
 | `TimeoutExpired` | Empty | outcome_unknown |
 | `TlsFailed` | Empty | before_effect |
 
@@ -85,9 +85,9 @@ The number becomes a string explicitly; the JSON request codec does not change.
 | all | `max_body` | `ByteSize` | `"8MiB"` | plan |
 | all | `method` | `string` | `"GET"` | invocation |
 | all | `timeout` | `duration` | required | instance |
-| all | `tls_ca` | `bytes` | optional | instance |
-| all | `tls_certificate` | `bytes` | optional | instance |
-| all | `tls_private_key` | `bytes` | optional | instance |
+| all | `tls_ca` | `array<byte>` | optional | instance |
+| all | `tls_certificate` | `array<byte>` | optional | instance |
+| all | `tls_private_key` | `array<byte>` | optional | instance |
 | all | `url` | `string` | required | invocation |
 | all | `versions` | `array<http/1.1 \| http/2 \| http/3>` | `["http/3", "http/2", "http/1.1"]` | plan |
 | all | `zero_rtt` | `disabled` | `disabled` | plan |

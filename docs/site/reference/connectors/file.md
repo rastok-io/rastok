@@ -60,7 +60,7 @@ Calls on one instance are serialized; [queue time counts toward `timeout`](../ex
 | `NotFound` | Empty | before_effect |
 | `OutcomeUnknown` | Empty | outcome_unknown |
 | `PermissionDenied` | Empty | before_effect |
-| `ReadLimitExceeded` | `{ limit: uint64 }` | after_effect |
+| `ReadLimitExceeded` | `{ limit: ulong }` | after_effect |
 | `TimeoutExpired` | Empty | outcome_unknown |
 
 ## Settings

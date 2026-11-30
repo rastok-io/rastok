@@ -47,7 +47,7 @@ See [inbound admission and backpressure](../execution.md#instances-own-state-not
 
 | Case | Payload | Call visibility |
 |---|---|---|
-| `Completed` | `{ status: int32 }` | Not an outbound Call |
+| `Completed` | `{ status: int }` | Not an outbound Call |
 | `OutcomeUnknown` | Empty | Not an outbound Call |
 | `Overloaded` | Empty | Not an outbound Call |
 | `PeerDisconnected` | Empty | Not an outbound Call |
@@ -72,8 +72,8 @@ its value cannot be encoded, the Driver sends HTTP 500 and reports
 | ack, respond | `listen` | `string` | required | instance |
 | ack, respond | `max_body` | `ByteSize` | `"8MiB"` | plan |
 | ack, respond | `path` | `string` | `"/"` | plan |
-| ack, respond | `tls_certificate` | `bytes` | optional | instance |
-| ack, respond | `tls_private_key` | `bytes` | optional | instance |
+| ack, respond | `tls_certificate` | `array<byte>` | optional | instance |
+| ack, respond | `tls_private_key` | `array<byte>` | optional | instance |
 | ack, respond | `versions` | `array<http/1.1 \| http/2 \| http/3>` | `["http/3", "http/2", "http/1.1"]` | plan |
 | ack, respond | `zero_rtt` | `disabled` | `disabled` | plan |
 | respond | `correlate` | `expression path` | optional | invocation |

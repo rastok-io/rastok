@@ -114,13 +114,13 @@ and list elements may contain an empty map.
 | `s.contains(t)` | `bool` | Tests whether the string `t` occurs in the string `s` |
 | `s.startsWith(t)` | `bool` | Tests the exact prefix, including an empty one |
 | `s.endsWith(t)` | `bool` | Tests the exact suffix, without case folding |
-| `size(string \| bytes \| array<T> \| map<K,V> \| variant)` | `int` | Unicode character count for text, byte count for bytes, entry count otherwise |
+| `size(string \| array<byte> \| array<T> \| map<K,V> \| variant)` | `int` | Unicode character count for strings, byte count for byte arrays, entry count otherwise |
 | `has(object.member)` | `bool` | Final-member presence on a closed struct or string-keyed map; present null is true; only dotted selection |
 | `now()` | `timestamp` | One transaction-fixed civil instant, derived from the run origin and logical time; handler context only |
 | `duration(string)` | `duration?` for runtime text, `duration` for a valid constant | Units `h`, `m`, `s`, `ms`, `us`, `ns`, with an optional leading minus. Components can be combined and fractional, but each must resolve to whole nanoseconds. No `min`, `d` or `w`. |
 | `timestamp(string)` | `timestamp?` for runtime input | RFC 3339 UTC spelling ending in `Z`; an unsupported offset or invalid date yields null |
 | `decimal(string)` | `decimal?` for runtime input | Exact decimal at its written scale, with no binary-float conversion |
-| `string(x)` | `string` | Renders a string, media type, bool, integer, exact number, float, UTC timestamp, duration or enum symbol. Narrow optional and variant values first. |
+| `string(x)` | `string` | Renders a string, bool, integer, exact number, float, UTC timestamp, duration or enum symbol. Narrow optional and variant values first. |
 | `asset(path)` or `asset(path, content_type)` | `array<byte>` | Build-time file contents; the second argument is for a whole-payload position and sets its content type |
 | `env(name)` | Boot reference | Admitted at the HttpClient URL setting, resolved by the deployment profile |
 | `secret(name)` | Boot reference | Admitted at HttpClient `auth_bearer`; no raw secret value in graph data |

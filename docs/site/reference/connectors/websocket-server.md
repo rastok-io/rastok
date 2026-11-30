@@ -48,12 +48,12 @@ See [instance ownership and bounded admission](../execution.md#instances-own-sta
 
 | Case | Payload | Call visibility |
 |---|---|---|
-| `Closed` | `{ code: int32, reason: string }` | Not an outbound Call |
+| `Closed` | `{ code: int, reason: string }` | Not an outbound Call |
 | `ConnectFailed` | Empty | Not an outbound Call |
 | `DecodeFailed` | Empty | Not an outbound Call |
 | `DnsFailed` | Empty | Not an outbound Call |
-| `HandshakeRejected` | `{ status: int32 }` | Not an outbound Call |
-| `MessageTooLarge` | `{ limit: uint64 }` | Not an outbound Call |
+| `HandshakeRejected` | `{ status: int }` | Not an outbound Call |
+| `MessageTooLarge` | `{ limit: ulong }` | Not an outbound Call |
 | `OutcomeUnknown` | Empty | Not an outbound Call |
 | `ProtocolFailed` | Empty | Not an outbound Call |
 | `TimeoutExpired` | Empty | Not an outbound Call |
@@ -81,8 +81,8 @@ unencodable message ends the Session with `DecodeFailed` before it is sent.
 | all | `max_message` | `ByteSize` | `"8MiB"` | plan |
 | all | `path` | `string` | `"/"` | plan |
 | all | `subprotocols` | `array<string>` | optional | instance |
-| all | `tls_certificate` | `bytes` | optional | instance |
-| all | `tls_private_key` | `bytes` | optional | instance |
+| all | `tls_certificate` | `array<byte>` | optional | instance |
+| all | `tls_private_key` | `array<byte>` | optional | instance |
 | all | `versions` | `array<http/1.1 \| http/2 \| http/3>` | `["http/3", "http/2", "http/1.1"]` | plan |
 | all | `zero_rtt` | `disabled` | `disabled` | plan |
 
