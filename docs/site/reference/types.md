@@ -70,7 +70,7 @@ for conversion examples and fault behavior.
 | `array<byte>` | Variable length | Compact byte sequence; `size(b)` counts bytes and `b[?i]` returns a `byte?` |
 | `array<byte,N>` | Fixed length in source | Exactly `N` bytes; `1 <= N <= 2147483647` |
 | `uuid` | No parameter | Exactly 16 network-order bytes |
-| `string(max)` | Maximum length in Unicode scalar values | Use `as? string(8)` when the input may be longer. JSON Schema preserves `maxLength`; Avro and Arrow return `LossyProjection` at this field. |
+| `string(max)` | Maximum length in Unicode scalar values | `"été"` fits `string(3)?`, and `["été"]` fits `array<string(3)>`. When the input may be longer, use `as? string(3)` and handle null. JSON Schema preserves `maxLength`; Avro and Arrow return `LossyProjection` at this field. |
 
 ## Dates, times and intervals
 

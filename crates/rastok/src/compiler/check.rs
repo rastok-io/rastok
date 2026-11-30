@@ -808,6 +808,10 @@ impl Checker<'_, '_> {
             Err(diagnostics) => {
                 let base = source.span.range().start;
                 for mut diagnostic in diagnostics {
+                    let span = Span::new(
+                        source.span.source(),
+                        base + diagnostic.range.start..base + diagnostic.range.end,
+                    );
                     // The registry owns the codes, and the expression chain's
                     // typed kind chooses them — never the human text,
                     // which is free to change.
@@ -822,6 +826,16 @@ impl Checker<'_, '_> {
                             E_EXPR
                         }
                         expr::DiagnosticKind::DuplicateMapKey => E_DUP_KEY,
+                        expr::DiagnosticKind::StringTooLong(max) => {
+                            self.port_type_refusal(
+                                span,
+                                expected.map_or("value", |(_, port)| port),
+                                &DataType::BoundedText(max),
+                                &DataType::Text,
+                                &diagnostic.message,
+                            );
+                            continue;
+                        }
                         expr::DiagnosticKind::IntegerRange(_)
                         | expr::DiagnosticKind::NumericLiteral(_)
                         | expr::DiagnosticKind::NumericMember(_) => E_PORT_TYPE,
@@ -835,10 +849,7 @@ impl Checker<'_, '_> {
                         }
                     };
                     let adapted = Diagnostic::new(code, Phase::Check, diagnostic.message.clone())
-                        .with_span(Span::new(
-                            source.span.source(),
-                            base + diagnostic.range.start..base + diagnostic.range.end,
-                        ));
+                        .with_span(span);
                     // The STABLE payload per the registry: E-PLAN-DEPTH
                     // carries the numeric `depth` in every phase; the
                     // human sentence stays a message, never a field.
@@ -6512,7 +6523,7 @@ impl Checker<'_, '_> {
         )
     }
 
-    /// Resolves typed constructors: empty collections, media-type literals and
+    /// Resolves typed constructors: empty collections, bounded string literals and
     /// the unique branch of a structural union, including nested struct fields.
     /// Runtime conversions are recorded in the expression; execution does not
     /// infer the destination type or repair a value.
@@ -6523,7 +6534,7 @@ impl Checker<'_, '_> {
         span: Span,
         place: &str,
     ) -> Option<expr::Tree> {
-        let tree = self.checked_expression_depth(tree, span)?;
+        let mut tree = self.checked_expression_depth(tree, span)?;
         if tree.ty == *expected {
             return Some(tree);
         }
@@ -6578,31 +6589,24 @@ impl Checker<'_, '_> {
                 span,
             );
         }
-        if let DataType::BoundedText(max) = expected
-            && let expr::Expr::Literal(value @ crate::value::Value::Text(_)) = &tree.root
-        {
-            if !expected.accepts(value) {
-                self.port_type_refusal(
-                    span,
-                    place,
-                    expected,
-                    &tree.ty,
-                    &format!("the string exceeds {max} characters"),
-                );
-                return None;
+        if tree.ty == DataType::Text || matches!(expected, DataType::BoundedText(_)) {
+            match expr::bind_string_literal(&mut tree.root, expected) {
+                Ok(true) => {
+                    tree.ty = expected.clone();
+                    return self.checked_expression_depth(tree, span);
+                }
+                Err(max) => {
+                    self.port_type_refusal(
+                        span,
+                        place,
+                        expected,
+                        &tree.ty,
+                        &format!("the string exceeds {max} characters"),
+                    );
+                    return None;
+                }
+                Ok(false) => {}
             }
-            return self.checked_expression_depth(
-                expr::Tree {
-                    root: expr::Expr::As {
-                        expr: Box::new(tree.root),
-                        target: Box::new(expr::NarrowTarget::Type(Box::new(
-                            expr::NarrowType::new(expected.clone()),
-                        ))),
-                    },
-                    ty: expected.clone(),
-                },
-                span,
-            );
         }
         if let DataType::StructuralUnion(target) = expected {
             if matches!(tree.ty, DataType::StructuralUnion(_)) {
@@ -6737,7 +6741,10 @@ impl Checker<'_, '_> {
             place,
             expected,
             &tree.ty,
-            if tree.ty.is_numeric() && expected.is_numeric() {
+            if tree.ty.is_numeric() && expected.is_numeric()
+                || matches!(tree.ty, DataType::Text | DataType::BoundedText(_))
+                    && matches!(expected, DataType::BoundedText(_))
+            {
                 if let expr::Expr::Path(path) = &tree.root {
                     detail = format!(
                         "`{}` does not always fit; use `as?` and handle null",

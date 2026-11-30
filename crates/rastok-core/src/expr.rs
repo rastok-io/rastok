@@ -876,6 +876,8 @@ pub enum DiagnosticKind {
     IntegerRange(IntegerType),
     /// A written numeric literal loses information in its destination.
     NumericLiteral(Box<DataType>),
+    /// A string literal exceeds the character limit of its destination.
+    StringTooLong(u32),
     /// A numeric member cannot be assigned to its declared destination.
     NumericMember(Box<(DataType, DataType)>),
     /// A plain cast of `data` would require a proof from the incoming routes.
@@ -1269,7 +1271,7 @@ fn compile_contextual(
             range: token.range.clone(),
         }]);
     }
-    resolve_enum_symbols(&mut root, signature, expected, text)
+    resolve_contextual_literals(&mut root, signature, expected, text)
         .map_err(|diagnostic| vec![diagnostic])?;
     if let Some(expected) = expected {
         resolve_declared_members(&mut root, expected, signature, text)
@@ -1328,6 +1330,13 @@ fn resolve_declared_members(
     signature: &Signature,
     text: &str,
 ) -> Result<(), Diagnostic> {
+    if bind_string_literal(root, expected).map_err(|max| Diagnostic {
+        kind: DiagnosticKind::StringTooLong(max),
+        message: format!("the string exceeds {max} characters"),
+        range: 0..text.len(),
+    })? {
+        return Ok(());
+    }
     if let DataType::StructuralUnion(union) = expected {
         let mut matching = union
             .branches()
@@ -1398,6 +1407,8 @@ fn resolve_declared_members(
             _,
         ) => {
             let narrowed = signature.narrowed_by(cond);
+            let string_arm = matches!(then.as_ref(), Expr::Literal(Value::Text(_)))
+                || matches!(otherwise.as_ref(), Expr::Literal(Value::Text(_)));
             resolve_declared_members(then, expected, &narrowed, text)?;
             resolve_declared_members(otherwise, expected, signature, text)?;
             let numeric = without_optional_null(expected);
@@ -1409,6 +1420,19 @@ fn resolve_declared_members(
                     numeric,
                     text,
                 )?;
+            } else if string_arm
+                && matches!(expected, DataType::StructuralUnion(_))
+                && bounded_string_branch(expected).is_some()
+            {
+                // A bounded literal already carries the union. Its other arm,
+                // such as null, must carry its own branch of that same union.
+                let a = check(then, &narrowed, Some(text))?;
+                let b = check(otherwise, signature, Some(text))?;
+                if &a == expected && b.is_assignable_to(expected) {
+                    assign_member(otherwise, &b, expected);
+                } else if &b == expected && a.is_assignable_to(expected) {
+                    assign_member(then, &a, expected);
+                }
             }
             false
         }
@@ -1475,6 +1499,53 @@ fn resolve_declared_members(
         };
     }
     Ok(())
+}
+
+// Union branches are disjoint: at most one can be a bounded string.
+fn bounded_string_branch(ty: &DataType) -> Option<&DataType> {
+    match ty {
+        DataType::BoundedText(_) => Some(ty),
+        DataType::StructuralUnion(u) => u
+            .branches()
+            .iter()
+            .find(|b| matches!(b, DataType::BoundedText(_))),
+        _ => None,
+    }
+}
+
+fn has_bounded_string_member(ty: &DataType) -> bool {
+    match ty {
+        DataType::BoundedText(_) => true,
+        DataType::Array(a) => has_bounded_string_member(a.element()),
+        DataType::Map(m) => has_bounded_string_member(m.value()),
+        DataType::StructuralUnion(u) => u.branches().iter().any(has_bounded_string_member),
+        _ => false,
+    }
+}
+
+/// Records the proof of a string literal's bound in its declared type.
+/// Nonliteral expressions and destinations with no such bound are untouched.
+///
+/// # Errors
+/// Returns the exceeded character limit.
+pub fn bind_string_literal(root: &mut Expr, expected: &DataType) -> Result<bool, u32> {
+    let Expr::Literal(value @ Value::Text(_)) = &*root else {
+        return Ok(false);
+    };
+    let Some(bound @ DataType::BoundedText(max)) = bounded_string_branch(expected) else {
+        return Ok(false);
+    };
+    if !bound.accepts(value) {
+        return Err(*max);
+    }
+    let literal = core::mem::replace(root, Expr::Literal(Value::Null));
+    *root = Expr::As {
+        expr: Box::new(literal),
+        target: Box::new(NarrowTarget::Type(Box::new(NarrowType::new(
+            expected.clone(),
+        )))),
+    };
+    Ok(true)
 }
 
 fn member_refusal(
@@ -1580,9 +1651,9 @@ pub fn declared_numeric_join<T: Borrow<DataType>>(
     }
 }
 
-// Resolve source symbols before ordinary type checking. The existing literal
-// and conversion nodes carry the enum type through independent plan validation.
-fn resolve_enum_symbols(
+// Resolve enum symbols and receiver-typed defaults before ordinary checking.
+// Literal and conversion nodes keep their types through plan validation.
+fn resolve_contextual_literals(
     expr: &mut Expr,
     signature: &Signature,
     expected: Option<&DataType>,
@@ -1627,7 +1698,7 @@ fn resolve_enum_symbols(
             let right_type = comparison
                 .then(|| check(right, signature, Some(text)).ok())
                 .flatten();
-            resolve_enum_symbols(left, signature, right_type.as_ref(), text)?;
+            resolve_contextual_literals(left, signature, right_type.as_ref(), text)?;
             let narrowed;
             let right_signature = if *op == BinaryOp::And {
                 narrowed = signature.narrowed_by(left);
@@ -1638,26 +1709,26 @@ fn resolve_enum_symbols(
             let left_type = comparison
                 .then(|| check(left, signature, Some(text)).ok())
                 .flatten();
-            resolve_enum_symbols(right, right_signature, left_type.as_ref(), text)?;
+            resolve_contextual_literals(right, right_signature, left_type.as_ref(), text)?;
         }
         Expr::Ternary {
             cond,
             then,
             otherwise,
         } => {
-            resolve_enum_symbols(cond, signature, None, text)?;
-            resolve_enum_symbols(then, &signature.narrowed_by(cond), expected, text)?;
-            resolve_enum_symbols(otherwise, signature, expected, text)?;
+            resolve_contextual_literals(cond, signature, None, text)?;
+            resolve_contextual_literals(then, &signature.narrowed_by(cond), expected, text)?;
+            resolve_contextual_literals(otherwise, signature, expected, text)?;
         }
         Expr::Unary { expr, .. }
         | Expr::Is { expr, .. }
         | Expr::As { expr, .. }
         | Expr::TryAs { expr, .. } => {
-            resolve_enum_symbols(expr, signature, None, text)?;
+            resolve_contextual_literals(expr, signature, None, text)?;
         }
         Expr::Index { base, index } => {
-            resolve_enum_symbols(base, signature, None, text)?;
-            resolve_enum_symbols(index, signature, None, text)?;
+            resolve_contextual_literals(base, signature, None, text)?;
+            resolve_contextual_literals(index, signature, None, text)?;
         }
         Expr::List(items) => {
             let element = match expected {
@@ -1670,17 +1741,27 @@ fn resolve_enum_symbols(
                 _ => None,
             };
             for item in items {
-                resolve_enum_symbols(item, signature, element, text)?;
+                resolve_contextual_literals(item, signature, element, text)?;
             }
         }
-        Expr::Call { args, .. } => {
-            for arg in args {
-                resolve_enum_symbols(arg, signature, None, text)?;
+        Expr::Call { function, args } => {
+            for arg in &mut *args {
+                resolve_contextual_literals(arg, signature, None, text)?;
+            }
+            // The receiver declares the fallback's type even in an inferred
+            // binding. Pass that context into literal containers as well.
+            if *function == Function::OrValue
+                && let [base, default] = args.as_mut_slice()
+                && let Ok(ty) = check(base, signature, Some(text))
+                && let Some(present) = present_type(&ty)
+                && has_bounded_string_member(&present)
+            {
+                resolve_declared_members(default, &present, signature, text)?;
             }
         }
         Expr::MapLit(fields) | Expr::Struct(fields) | Expr::Tagged { fields, .. } => {
             for (_, value) in fields {
-                resolve_enum_symbols(value, signature, None, text)?;
+                resolve_contextual_literals(value, signature, None, text)?;
             }
         }
         Expr::Literal(_) | Expr::Asset(_) => {}
@@ -3329,7 +3410,7 @@ impl<'a> ExprParser<'_, 'a> {
         // needed; the normal check still owns all diagnostics on the source.
         check(peer, signature, None).ok().or_else(|| {
             let mut resolved = peer.clone();
-            resolve_enum_symbols(&mut resolved, signature, None, self.text).ok()?;
+            resolve_contextual_literals(&mut resolved, signature, None, self.text).ok()?;
             check(&resolved, signature, None).ok()
         })
     }
