@@ -90,8 +90,7 @@ The canonical scalar constructors and source aliases are exact:
 | `duration(unit)` | the four time units; default nanosecond | `duration`, `duration(unit)` |
 | `interval(unit)` | Arrow: `year_month | day_time | month_day_nano`; Avro: `month_day_millis_unsigned` | `interval(unit)` |
 
-Use the source names in the table. `int32`, `uint64` and `float16` are not
-alternative spellings. An unsigned literal takes the first of `uint` and
+Write `int`, not `int32`; `ulong`, not `uint64`; and `half`, not `float16`. An unsigned literal takes the first of `uint` and
 `ulong` that holds it: `7u` is `uint`, `4294967296u` is `ulong`. A declared
 `uint` cannot hold that larger literal.
 
@@ -491,7 +490,7 @@ explicit bound. These choices do not change the logical port types or the
 one-exit-per-call invariant.
 
 The H2 network sheets are an explicit contrast. Their `json | string | bytes`
-codec selects `variant | string | bytes` for both `in` and `out`, and one
+codec selects `variant | string | array<byte>` for both `in` and `out`, and one
 complete HTTP body or WebSocket message is one value without line framing.
 They declare no `err`: usable HTTP bodies stay on `out`, while protocol and
 transport termination is a case of the connector's tagged `exit` union.
@@ -615,8 +614,8 @@ exit = Exited { exit_code = 0, signal = null }
 
 The same constructor may target any compatible port, state cell or
 field. A contextual write to a union performs its one legal wrapping at
-check/lowering time: for example, `out = 5` targeting `int32 | string` records
-the `int32` branch, and `signal = null` records the null branch of `int32?`.
+check/lowering time: for example, `out = 5` targeting `int | string` records
+the `int` branch, and `signal = null` records the null branch of `int?`.
 The checker refuses zero or several matching branches with `E-PORT-TYPE`.
 The Execution and Connector Drivers never infer, repair or re-index a union
 discriminant; their final conformance gate only verifies the already wrapped

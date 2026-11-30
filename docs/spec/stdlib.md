@@ -359,7 +359,7 @@ R2 step, never a Driver fallback.
 | `max_frame` | service | positive byte size, same parser and host-representability check as `max_output`; bytes excluding newline, per stdin/stdout/stderr frame | plan | Defaulted(`"1MiB"`) |
 
 Service restricts `codec` to `lines | jsonl` and `err_codec` to `lines`.
-Raw `bytes` has no resident-frame delimiter and refuses. A service stdin write
+The `bytes` codec has no resident-frame delimiter and refuses. A service stdin write
 contains one frame: an embedded newline refuses before any write. `correlate`
 and `restart` are retired, not executable attributes. Request ids belong to
 Operators; fresh input may open a child after death, but never resends old
@@ -403,7 +403,7 @@ second exit.
 
 Framing and publication are orthogonal. `codec` frames stdin/stdout;
 `err_codec` frames stderr independently. `lines` yields one `string` value per
-line, `jsonl` yields one `variant` per JSON value, and `bytes` yields one
+line, `jsonl` yields one `variant` per JSON value, and the `bytes` codec yields one
 bounded `array<byte>` for the captured channel. The M1.3 job implementation
 keeps bounded on-exit publication: all ordered frame values and the one
 `exit` are committed as one completion, so a retry cannot expose a partial
@@ -419,7 +419,7 @@ the Driver appends one `\n` when absent. On output, `\n` is removed from
 each UTF-8 line, an empty line is the empty text value, a final non-empty
 unterminated line is accepted at EOF, and an empty channel emits nothing.
 For `jsonl`, the same newline boundaries contain JSON values; an empty line
-refuses. For `bytes`, request bytes pass unchanged and a non-empty captured
+refuses. With `codec = bytes`, request bytes pass unchanged and a non-empty captured
 channel produces one value. A framing or UTF-8 failure yields `DecodeFailed`;
 no partial frame is emitted.
 
@@ -670,7 +670,7 @@ deletion, overflow, resynchronization and acknowledgement semantics.
 | Role / Direction | both roles over one shared bound listener/session table; accepts remote sessions, receives messages and writes graph replies |
 | Exchange | session — many messages in either direction, exactly one terminal `WebSocketExit` per accepted session |
 | Ports | `out: T` receives complete peer messages; `in: T` sends complete messages; `exit: WebSocketExit` terminates a session; no implicit `err` |
-| Payload type | `codec = json` → `variant`; `string` → `string`; `bytes` → `array<byte>`; text/binary mismatch is a protocol refusal, never coercion |
+| Payload type | `codec = json` → `variant`; `string` → `string`; `codec = bytes` → `array<byte>`; text/binary mismatch is a protocol refusal, never coercion |
 | Populates | `meta.ext.session_id: string` on every `out` and `exit`, plus `http_headers`, `http_uri`, `http_version`, `websocket_origin`, and selected `websocket_subprotocol` from the admitted handshake |
 | behavior | `deterministic` for admission; graph-to-peer effects remain journaled Session writes. No idempotence attribute |
 | Attributes | required instance `listen: string` and positive `handshake_timeout: duration`; plan `path: string = "/"`, required `codec`, `max_message: ByteSize = "8MiB"`, ordered `versions = ["http/3", "http/2", "http/1.1"]`, `zero_rtt = disabled`; optional instance typed `headers`, open `custom_headers`, `auth_bearer`, `allowed_origins: array<string>`, `subprotocols: array<string>`, paired certificate/key bytes; optional invocation `correlate: string` |

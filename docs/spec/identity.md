@@ -95,7 +95,7 @@ the graph hash.
 
 The 0.2 language spells the network string codec `string`. All four network
 Contract IDs remain at `@1` (D-2026-11-26-1). Only the selected attribute
-word moves, not a type tag or a Contract ID; `json` and `bytes` are unchanged.
+word moves, not a type tag or a Contract ID; the `json` and `bytes` codecs are unchanged.
 
 **One publisher namespace rule.** Every qualified `namespace/name@version`
 identity defined by the standard library uses `std/`, including Contracts,
@@ -508,7 +508,7 @@ cannot diverge on bytes for the same journal :
   shard hash input; generation changes neither placement nor call identity.
 - **DATA encoding tags** are `1 = raw`, `2 = ccbor`, `3 = arrow-ipc`.
   DATA (envelope key 5) is `[encoding_tag, bytes]`. External raw bytes are
-  not guessed to be JSON, text or canonical values. A reading `bytes` port
+  not guessed to be JSON, text or canonical values. A reading `array<byte>` port
   materializes Bytes; a `string` port materializes Text and refuses invalid
   UTF-8. Graph-born values, including text and bytes, use ccbor. Encoded and
   materialized ccbor are representation states of one payload, with the
