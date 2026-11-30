@@ -18,7 +18,7 @@ resolved DataType --capability check--> canonical external schema
 ```
 
 The no-std core sees only `DataType`. An adapter reports a path plus one of the
-loss reasons below; it never falls back to `bytes` or `variant` when a schema
+loss reasons below; it never falls back to `array<byte>` or `variant` when a schema
 was supplied.
 
 The core materialized carriers cover every logical family in this profile.
@@ -115,7 +115,7 @@ Avro and Arrow return `LossyProjection` at the bounded string's path,
 including inside a record or collection. Decimal scale, temporal units/timezones, opaque bytes,
 UUID semantics and tagged discriminants require a separately registered
 target profile; no such extension vocabulary is part of V1. Without one the
-adapter returns `UnsupportedTarget` rather than lying with plain `number`,
+adapter returns `UnsupportedTarget` rather than lying with plain `{"type":"number"}`,
 `string` or an untagged `oneOf`.
 
 ## 3. Apache Avro
@@ -126,7 +126,7 @@ adapter returns `UnsupportedTarget` rather than lying with plain `number`,
 | `int`, `long` | signed 32/64-bit integer |
 | `float`, `double` | binary32/binary64 float |
 | `bytes`, `string` | variable bytes/string |
-| `fixed(size)` | `bytes(size)` |
+| `fixed(size)` | `array<byte, size>` |
 | record | closed struct; field defaults remain adapter data |
 | array | variable array |
 | map | `map<string,V>` (Avro keys are strings) |
@@ -207,7 +207,7 @@ The admitted schema subset is deliberately exact:
   disjoint; a discriminator refuses until a lossless named mapping exists;
 - OpenAPI 3.0 `nullable: true` and the OpenAPI 3.1 two-member
   `["null", T]` type form become `T?`;
-- `integer` requires `int32` or `int64`; `number` is exact `decimal` unless
+- OpenAPI `integer` requires `format: "int32"` or `format: "int64"`; `type: "number"` is exact `decimal` unless
   `float` or `double` is explicit;
 - strings project to `string`, `uuid`, `date`, `timestamp` or `array<byte>`;
   `maxLength` maps to `string(max)`, and the `media-type` format maps to `string`;

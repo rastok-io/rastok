@@ -469,17 +469,40 @@ fn markdown_files(mut pending: Vec<PathBuf>) -> Vec<PathBuf> {
 }
 
 #[test]
-fn reference_uses_source_type_names() {
+fn reference_and_spec_use_source_type_names() {
     let mut stale = Vec::new();
-    for path in markdown_files(vec![root().join("docs/site/reference")]) {
+    for path in markdown_files(vec![
+        root().join("docs/site/reference"),
+        root().join("docs/spec"),
+    ]) {
+        if path.ends_with("decisions.md") {
+            continue;
+        }
         let page = std::fs::read_to_string(&path).unwrap();
         let mut projection = false;
+        let mut fenced = false;
         for (index, line) in page.lines().enumerate() {
+            if line.starts_with("```") {
+                fenced = !fenced;
+                continue;
+            }
+            if fenced {
+                continue;
+            }
             if line.starts_with('#') {
-                projection = path.ends_with("types.md")
+                projection = (path.ends_with("types.md")
                     && ["### JSON Schema", "### Avro", "### Arrow", "### OpenAPI"]
                         .iter()
-                        .any(|heading| line.starts_with(heading));
+                        .any(|heading| line.starts_with(heading)))
+                    || (path.ends_with("schema-projections.md")
+                        && [
+                            "## 2. JSON",
+                            "## 3. Apache",
+                            "## 4. Apache",
+                            "## 5. OpenAPI",
+                        ]
+                        .iter()
+                        .any(|heading| line.starts_with(heading)));
             }
             // A projection's first column speaks the source schema's language.
             let source_types = if projection {
@@ -492,7 +515,20 @@ fn reference_uses_source_type_names() {
             let mut spans = source_types.split('`').peekable();
             let mut previous = "";
             while let (Some(before), Some(code)) = (spans.next(), spans.next()) {
+                // These are fields of a wire tuple or a byte-length notation,
+                // not a Rastok type. Actual reading ports in identity.md are checked.
+                let wire = (path.ends_with("identity.md") || path.ends_with("errata.md"))
+                    && (code.starts_with('[')
+                        || code.contains('‖')
+                        || code
+                            .strip_prefix("bytes(")
+                            .and_then(|n| n.strip_suffix(')'))
+                            .is_some_and(|n| n.parse::<u32>().is_ok()));
                 let codec = matches!(code, "codec = bytes" | "err_codec = bytes")
+                    || matches!(
+                        code,
+                        "json | string | bytes" | "lines \\| jsonl \\| bytes" | "lines \\| bytes"
+                    )
                     || (matches!(previous, "codec" | "err_codec") && before.trim() == "|")
                     || (code == "bytes"
                         && (before.trim_end().ends_with("codec")
@@ -500,6 +536,8 @@ fn reference_uses_source_type_names() {
                                 text.starts_with(" codec") || text.starts_with(" connector codec")
                             })));
                 let obsolete = code
+                    .strip_prefix("bytes → ")
+                    .unwrap_or(code)
                     .split('"')
                     .step_by(2)
                     .flat_map(|unquoted| {
@@ -507,7 +545,13 @@ fn reference_uses_source_type_names() {
                             .split(|c: char| !c.is_ascii_alphanumeric() && !matches!(c, '_' | '.'))
                     })
                     .any(|word| match word {
-                        "bytes" => !codec,
+                        "bytes" => {
+                            !(codec
+                                || wire
+                                || code == "Encoded { encoding, bytes }"
+                                || code.starts_with("bytes hex {")
+                                || code.starts_with("bytes base64 {"))
+                        }
                         "int32" | "int64" | "uint64" | "number" | "media_type" => true,
                         _ => false,
                     });
@@ -520,7 +564,7 @@ fn reference_uses_source_type_names() {
     }
     assert!(
         stale.is_empty(),
-        "obsolete Reference types:\n{}",
+        "obsolete source types:\n{}",
         stale.join("\n")
     );
 }

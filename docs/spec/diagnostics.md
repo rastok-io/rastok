@@ -55,7 +55,7 @@ presentation, not diagnostic codes or structured field names.
 | E-COMPENSATE-KEY | error | plan | [effects-and-sagas.md](effects-and-sagas.md) | **deferred:** compensation without a stable business key |
 | E-REPLAY-VERSION-MISMATCH | error | replay | [identity.md](identity.md) | **deferred:** journal segment hash ≠ loaded graph hash ; replay refused |
 | E-DUP-KEY | error | check | [identity.md](identity.md) | a STATIC map/struct literal with two keys that canonicalize equal; a runtime collision is instead a typed language error, not a tool diagnostic; field `detail` |
-| E-UNION-OVERLAP | error | check | [identity.md](identity.md) | a structural union (`A \| B`) with overlapping or identical branches (`int \| int`, `int \| long`, `number \| long`) — no unique branch; a tagged union may deliberately distinguish equal-shaped cases by name; field `detail` |
+| E-UNION-OVERLAP | error | check | [identity.md](identity.md) | a structural union (`A \| B`) with overlapping or identical branches (`int \| int`, `int \| long`, `decimal \| long`) — no unique branch; a tagged union may deliberately distinguish equal-shaped cases by name; field `detail` |
 | E-LEX-CHAR | error | parse | [grammar.md](grammar.md) | a character outside the lexical grammar; field `character` |
 | E-LEX-UNTERMINATED-STRING | error | parse | [grammar.md](grammar.md) | a string literal that never closes |
 | E-LEX-UNTERMINATED-COMMENT | error | parse | [grammar.md](grammar.md) | a block comment that never closes |
