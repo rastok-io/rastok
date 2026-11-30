@@ -42,6 +42,38 @@ async function settle(page) {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
+// Measure the rendered words, not a panel's rectangle: a panel may have
+// spare space for a badge even though its first word starts at its edge.
+function badgeClearance() {
+  const badges = [...document.querySelectorAll("[data-guide-badge]")].map(node => node.getBoundingClientRect());
+  const blocked = new Set();
+  const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  for (const [i, a] of badges.entries()) {
+    if (!a.width || !a.height || a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight
+        || badges.some((b, j) => i !== j && overlaps(a, b))) blocked.add(i + 1);
+  }
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let node; (node = walker.nextNode());) {
+    const parent = node.parentElement;
+    if (!parent || parent.closest("[data-guide-badge], script, style")) continue;
+    for (const word of node.textContent.matchAll(/\S+/g)) {
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      for (const rect of range.getClientRects()) {
+        badges.forEach((badge, i) => {
+          if (!overlaps(rect, badge)) return;
+          const x = (Math.max(badge.left, rect.left) + Math.min(badge.right, rect.right)) / 2;
+          const y = (Math.max(badge.top, rect.top) + Math.min(badge.bottom, rect.bottom)) / 2;
+          // A scrolled or clipped word behind a pane is not visible here.
+          if (parent.contains(document.elementFromPoint(x, y))) blocked.add(i + 1);
+        });
+      }
+    }
+  }
+  return { count: badges.length, blocked: [...blocked].sort() };
+}
+
 async function finish(page) {
   await page.locator("#step:enabled").waitFor();
   await page.locator('[data-command="run-to-completion"]').click();
@@ -111,19 +143,26 @@ async function seek(page, transition) {
     await settle(webhook);
     await webhook.locator(".graph-node-name").filter({ hasText: /^partner$/ }).click();
     await webhook.locator("#tab-instances").click();
-    const badges = [".brand-block", ".transport", ".timeline-bar", "#source-section", "#inspector", "#graph-section", ".bar-status"];
+    const badges = [".brand-block", ".transport", "#timeline-position", "#source-section .graph-heading", ".inspector-tabs", ".graph-activity", ".bar-status"];
+    await webhook.evaluate(() => document.fonts.ready);
     await webhook.evaluate(selectors => {
       selectors.forEach((selector, index) => {
         const target = document.querySelector(selector);
         if (!target) throw new Error(`missing guide region ${selector}`);
-        const rect = target.getBoundingClientRect();
         const badge = document.createElement("span");
         badge.textContent = String(index + 1);
         badge.dataset.guideBadge = "true";
-        Object.assign(badge.style, { position: "fixed", left: `${Math.max(2, rect.left + 2)}px`, top: `${Math.max(2, rect.top + 2)}px`, width: "24px", height: "24px", lineHeight: "24px", textAlign: "center", borderRadius: "50%", color: "#111", background: "#ffe18a", border: "2px solid #111", font: "bold 16px/24px sans-serif", zIndex: "9999", pointerEvents: "none" });
-        document.body.append(badge);
+        // Keep each number in the row it describes. Its width is reserved
+        // by layout, including when the browser's font metrics differ.
+        Object.assign(badge.style, { display: "inline-grid", placeItems: "center", flex: "none",
+          alignSelf: "center", verticalAlign: "middle", width: "18px", height: "18px", padding: "0",
+          marginInline: "3px", borderRadius: "50%", background: "#ffe18a", color: "#111",
+          font: "bold 13px/1 sans-serif", pointerEvents: "none" });
+        target.prepend(badge);
       });
     }, badges);
+    await settle(webhook);
+    assert.deepEqual(await webhook.evaluate(badgeClearance), { count: badges.length, blocked: [] }, "overview badges must be visible and must not cover words or each other");
     await capture(webhook, "debugger-overview", "examples/webhook-to-partner.rkg", "webhook.timeout_then_success", { badges: badges.length });
     await webhook.close();
 

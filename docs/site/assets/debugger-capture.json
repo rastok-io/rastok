@@ -1,6 +1,6 @@
 {
-  "revision": "e81d4b9a6cc4c404092090ba786d7e2cb51e7498",
-  "binary_sha256": "55bc37d0a1436fe305ed15a745766f0882b01d9712299d93d2750725aa327bfb",
+  "revision": "93dc739d7e7c0b7cee8088f652d464db5bf5b5df",
+  "binary_sha256": "8e1e901b7e0a370a3d366ff44d71a25a052963c2509753b13c1d09cc816dd2ed",
   "viewport": {
     "width": 1352,
     "height": 760
@@ -10,28 +10,28 @@
       "source": "examples/webhook-to-partner.rkg",
       "scenario": "webhook.timeout_then_success",
       "transition": 20,
-      "sha256": "f12734ca57fcf77a0fe8d2dec4f252ebe28a4d68da7ea271aca5e970ecdd0018",
+      "sha256": "3d7bb21772482c86b8d418eb981624cc233f21d0e2840e890cdc4d8163cf9cab",
       "badges": 7
     },
     "debugger-selection": {
       "source": "rastok new hello",
       "scenario": "hello.roundtrip_greeting",
       "transition": 5,
-      "sha256": "e169e9381b6bc999ddb2a31f92374eba6bd2806bdf0642232ebe76ce591dfaa1",
+      "sha256": "5bcf3c18339b65b341fa8ddcea48d25a263bcea4d6750d1d551fcb56c56aac66",
       "selected": "greet"
     },
     "debugger-hover": {
       "source": "rastok new hello",
       "scenario": "hello.roundtrip_greeting",
       "transition": 5,
-      "sha256": "ce85a1cf12aef739ed48d439343af60d6204e460bb90302d0e42c68b19432209",
+      "sha256": "bf0f8475f42c7c4d0ea3bf167595c92108ca7dd751b097db87f2e22218c7a821",
       "identifier": "greet"
     },
     "debugger-assertion": {
       "source": "rastok new hello; app.in changed to monde",
       "scenario": "hello.roundtrip_greeting",
       "transition": 5,
-      "sha256": "a90efc7a6b856fb5343bafe3e2e287ed9df0d3947d7a6dce8b14585dd0e85884"
+      "sha256": "5998cd838aec0b5b98c01a38a607b3fe75c888aade0c4fb0763d370ea690c87b"
     }
   },
   "capture": "RASTOK_UI_ASSETS=docs/site/assets node tools/debugger-guide-capture.cjs",
