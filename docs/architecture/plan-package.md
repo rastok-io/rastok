@@ -1,7 +1,8 @@
 # The plan package — the transportable, verifiable ExecutionPlan
 
-> **Current package format 2, diagnostic recording 1.** Function code 8
-> renders a scalar as text. No previous code or key changes meaning.
+> **Current package format 2, diagnostic recording 1.** Format 2 adds the
+> scalar renderer, string tests, computed member access and optional
+> expressions. Recompile format 1 packages from their source.
 > The [time-carrier inventory](time-carriers-identity.md) records the approved
 > witness movement and qualification.
 > Civil timestamp values use wide seconds/fraction pairs; the Node-table
@@ -140,17 +141,18 @@ there is no silent migration.
 
 Equality and inequality use only binary operator codes 6 and 7. In
 `[4, operator, left, right]`, the operator is the code alone unless the
-operand schemas distinguish declared decimal scales or a `number` field
-inside a composite. A bare dynamic comparison uses its carried values.
-In that case it is `[code, left_type, right_type]`. The reader derives
+operand schemas distinguish declared decimal scales or a free-scale
+`decimal` field inside a composite. A qualified comparison uses
+`[code, left_type, right_type]`; a bare dynamic comparison uses its
+carried values. The reader derives
 both types independently and rejects missing, extraneous or inconsistent
 schemas. The schemas identify which fields compare mathematically, not
 how to encode their values or keys. The retired candidate codes 14 and
 15 are not read as aliases.
 
 Arithmetic codes 1 through 5 use the same checked operand pair when the
-result is binary32. The pair selects the precision of the operation, not
-just the width at which its result is later rendered or stored.
+result is binary16 or binary32. The pair selects the precision of the
+operation, not just the width at which its result is later rendered or stored.
 
 Data policy applies the same rule to data policy without consulting the compiler
 catalogue: every local table is reconstructed, resolved against its adjacent
@@ -413,9 +415,9 @@ type       := 1                                   — null
             | [3, signedness, width]              — integer
             | [4, width]                          — IEEE float
             | [5, precision, scale]               — decimal128
-            | 6                                   — exact number
-            | 7                                   — text
-            | [8, length?]                        — bytes; null = variable
+            | 6                                   — decimal (free scale)
+            | 7                                   — string
+            | [8, length?]                        — array<byte> or array<byte, N>
             | temporal
             | 10                                  — uuid
             | [11, [[field (text), type]*]]       — closed struct
@@ -445,15 +447,10 @@ interval_unit := 1 year_month · 2 day_time · 3 month_day_nano ·
 expr       := [1, tagged_value]                   — literal
             | [2, [seg (text)*]]                  — path
             | [3, unop (uint), expr]              — unary   (1 not · 2 neg)
-            | [4, binop (uint), expr, expr]       — binary  (1 mul … 13 or, declaration order)
+            | [4, operator, expr, expr]           — binary (see operator below)
             | [5, expr, expr, expr]               — ternary
             | [6, expr, expr]                     — index
-            | [7, fn (uint), [expr*]]             — call    (1 duration · 2 timestamp · 3 size · 4 decimal ·
-                                                  //   5 asset · 6 retired · 7 has · 8 string · 9 computed member ·
-                                                  //   10 contains · 11 startsWith · 12 endsWith ·
-                                                  //   13 optional member · 14 optional index · 15 lazy orValue;
-                                                  //   member takes a receiver and a literal field name; asset is a decoder-recognized pre-binding
-                                                  //   form that validation refuses)
+            | [7, function, [expr*]]              — call (see function below)
             | [8, [expr*]]                        — list literal
             | [9, [[key (text), expr]*]]          — map literal (already construction-sorted)
             | [10, index (uint)]                  — asset reference into body key 7
@@ -464,6 +461,24 @@ expr       := [1, tagged_value]                   — literal
             | [13, expr, narrow_target]           — is
             | [14, expr, narrow_target]           — as
             | [15, expr, narrow_target]           — as?
+operator   := binop | [binop, left_type, right_type] // typed pair only for codes 1 to 7
+binop      := uint: 1 mul · 2 div · 3 rem · 4 add · 5 sub · 6 eq · 7 ne ·
+                    8 lt · 9 le · 10 gt · 11 ge · 12 and · 13 or
+function   := 1   // duration
+            | 2   // timestamp
+            | 3   // size
+            | 4   // decimal
+            | 5   // asset: decodable, but must be bound before plan validation
+                  // 6 is retired (media_type); the reader rejects it
+            | 7   // has
+            | 8   // string: render a scalar
+            | 9   // member: computed receiver and literal field name
+            | 10  // contains
+            | 11  // startsWith
+            | 12  // endsWith
+            | 13  // optional member: receiver.?field
+            | 14  // optional index: receiver[?index] or receiver[?key]
+            | 15  // orValue: fallback evaluated only on absence
 narrow_target := [1, type]                        — resolved type
                | [1, type, discriminator]         — external discriminator
                | [2, case (text), struct_type]    — tagged case
@@ -479,10 +494,11 @@ conversion tag to an envelope or a delivery: the source and destination
 port types in the checked plan determine how to read the sealed value,
 including during replay.
 
-For `string` (function 8), an outer `as float` marks a binary32 operand:
-the reader checks that the enclosed expression already has type `float`.
-The renderer rounds its result to binary32. An assertion written by the
-author stays inside that marker and is evaluated normally.
+For `string` (function 8), an outer `as half` or `as float` records a
+binary16 or binary32 operand. The reader checks that the enclosed expression
+already has that type. The renderer uses the marked width rather than the
+binary64 carrier. An assertion written by the author stays inside the marker
+and is evaluated normally.
 
 A nullable lookup, conversion or default whose result has a structural
 union type carries an outer `as` (14) with that exact result type. It

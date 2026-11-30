@@ -17,15 +17,28 @@ While the version carries the `-alpha` suffix:
 The package format, the recording format and each standard Contract
 carry their own number. Every changelog entry states them.
 
-## Unreleased
+## v0.2.0-alpha (unreleased)
+
+This version changes the source language. A keyed instance must say when
+it closes, and a read that might find nothing must handle that possibility.
+Start with the [0.1 to 0.2 migration guide](docs/site/migration.md) if you
+have a graph to port.
+
+The plan package format is **2**. There is no reader for a format 1
+`.rkp`: recompile the `.rkg` source. The diagnostic recording format
+remains **1**, but replay checks the embedded plan as well. Keep the 0.1
+binary for recordings that embed a format 1 plan. All six standard
+Connector Contracts remain **@1**.
+
+### What the Lab and checker show
 
 HttpClient's `DecodeFailed` terminal now carries `message: string`. A
 request that cannot be encoded names its input and codec; a response
 that cannot be read names the output or the rejected declared member
 and what was expected. Neither message copies the rejected value.
 Supply the message in Lab mocks and exact expectations; a case test such
-as `data is DecodeFailed` still works. This changes `std/http-client@1`
-in place; the other standard Contracts do not change. The
+as `data is DecodeFailed` still works. This payload change is specific to
+`std/http-client@1`; the WebSocket terminal cases do not gain a message. The
 [identity inventory](docs/architecture/language-0.2-identity.md#httpclient-codec-refusal-messages)
 lists the affected plan hashes and causal traces.
 
@@ -36,6 +49,8 @@ first failed expectation to inspect the transition where it was checked.
 a wildcard on a finite outbound Call's terminal route or in the first
 handler receiving it directly. Naming the cases documents the decision.
 The warning neither rejects the program nor changes its plan.
+
+### Types at a boundary
 
 Enum symbols use PascalCase. A Process reports `OutputOverflow.reason` as
 `Budget` or `Capacity`; JSON preserves that spelling. Declaring `ProcessExit`
@@ -78,12 +93,14 @@ The exact free-scale type is now `decimal`, not `number`.
 and scale. When two fixed exact types need more than 38 digits to share
 one fixed decimal, they meet at `decimal` without rounding either value.
 
+### Reads and conversions
+
 A required application metadata read must be supplied on every incoming
 route. `E-META-ZONE` names an App input or Connector output reaching the
 reader without a write. Metadata from a proven route is unchanged.
 
 Read a possibly missing map key or array element with `[?key]` or `[?i]`,
-a nullable field with `.?field`, and a possibly mismatched type with `as? T`.
+a possibly missing map field with `.?field`, and a possibly mismatched type with `as? T`.
 Use `.orValue(default)` when absence has a fallback; it evaluates the
 default only when needed. A graph-level struct can supply the same typed
 default to several Operators. Reading a field of that struct directly or
@@ -96,7 +113,7 @@ to a floating type accepts an exact binary fit or the same displayed value.
 `7.5 as? int` returns null without truncating. A literal that fits
 `double` can also enter a narrower float when that double is exact there:
 `0.10000000149011612` fits `float`, while `0.1000000015` does not.
-Reading a timestamp, duration, decimal or media type from dynamic text
+Reading a timestamp, duration or decimal from a runtime string
 returns an optional. A malformed constant is refused even in a reaction.
 
 Numeric literals take their destination or the other operand's type when
@@ -110,7 +127,7 @@ Two fixed decimals can therefore enter an `array<decimal>` even when no
 single fixed decimal holds both. An `int?` fits a `long?`, and an `int` and
 a `long` can share an `array<long>`. Arithmetic on `decimal` remains unsupported.
 With a `uint?` holding seven, `u == 7` is true; if it is null the
-comparison is false. A computed `int` and `uint` have no common type.
+comparison is false. A computed `int` and `uint` share the type `long`.
 Widening a `float` to `double` or putting it in a `variant` preserves its
 displayed value, not the digits introduced by its binary64 carrier.
 On a wire the destination reads its own port type; the sealed envelope,
@@ -118,7 +135,7 @@ its identity and the value recorded in a trace stay as emitted.
 
 A map literal now constructs its optional values when it enters a wider
 union, such as `map<string,int?> | string`. Previously, check accepted
-the assignment but the reaction could fault (R-236).
+the assignment but the reaction could fault.
 
 Fixed decimals now compare by value rather than by their scales:
 `19.90` and `19.900` compare equal. Programs that relied on different
@@ -140,10 +157,8 @@ case-sensitive tests. Regex matching is not implemented.
 `string(x)` renders a scalar explicitly, including exact decimals, UTC
 timestamps, durations and enum symbols. Each `float` operation rounds to
 binary32, whether the result is displayed, emitted or used in another calculation.
-Optional values must be narrowed first; `as` and `+` do not convert.
-Plan packages now require format 2 for function code 8, even for an old
-program. Diagnostic recording framing remains 1; replay independently
-checks its embedded package version.
+Narrow an optional before rendering it. Neither a cast to `string` nor
+concatenation implicitly formats a number.
 
 Duration components are now read exactly in every unit, including compound
 durations: `4.1s` is 4,100,000,000 ns, not 4,099,999,999 ns.
@@ -157,17 +172,31 @@ and instance-bound Connector settings. A Graph can pass its key through
 a named value. The key cannot be assigned or read from an ancestor.
 
 An entire port payload may be a timestamp, duration or null. The terminal
-renders UTC timestamps and signed seconds directly. A typed JSON response
-can declare UTC timestamp fields: malformed text refuses the whole body
-with the existing `DecodeFailed` outcome.
+renders UTC timestamps and signed seconds directly. A typed HttpClient
+JSON response can declare UTC timestamp fields. If a timestamp is invalid,
+there is no delivery on `out` and the `DecodeFailed` message names the
+declared field and its expected type.
+
+### Migrating a 0.1 program
 
 | 0.1 source | New source | Scope |
 |---|---|---|
 | `text` | `string` | The Unicode string type. Type declarations, casts and type tests use the same spelling. The type tag and semantic hash are unchanged. |
 | `text! { … }` | `string! { … }` | The verbatim reader produces the same literal, including its line endings and indentation. |
 | `codec = text` | `codec = string` | HttpClient, HttpServer, WebSocketClient and WebSocketServer keep their `@1` identities. The selected word enters the semantic hash; HTTP and WebSocket framing do not change. |
-| `fixed`, `tumbling`, `single_pass` | `age`, `slot`, `once` | Only the `lifetime` kinds change spelling. The five numeric kinds and their behavior are unchanged. |
-| `lifetime.after`, `lifetime.every` | `lifetime.max` | A positive duration is required for `idle`, `age` and `slot`, and refused for `persistent` and `once`. Timer periods, Loop and Retry delays, and scenario actions are unchanged. |
+| `kind = fixed; after = D` | `kind = age; max = D` | Lifetime measured from creation. |
+| `kind = tumbling; every = D` | `kind = slot; max = D` | Lifetime bounded by the current time slot. Timer periods keep their spelling. |
+| `kind = single_pass` | `kind = once` | One admission. |
+| `kind = idle; after = D` | `kind = idle; max = D` | Ends after inactivity. For all three timed lifetimes, `D` must be positive. |
+| Instance key without a lifetime | Declare `lifetime` | `persistent` keeps the old behavior. Without a key the lifetime can still be omitted. |
+| `xs[i]` without proof of the index | `xs[?i]` | Test the result or use `.orValue(default)`. |
+| `m[k]` or `m.name` without proof of the key | `m[?k]` or `m.?name` | A missing key yields null. |
+| `x as T` when the cast can fail | `x as? T` | Handle null, or first prove the type with `x is T`. |
+| `timestamp(s)`, `duration(s)`, `decimal(s)` on runtime text | Same call, optional result | Handle absence rather than sending the result to a nonoptional port. |
+| `media_type(s)` | Use the string itself | The constructor was removed. The reserved Content-Type field still validates MIME syntax. |
+| Required `meta.app.f` without a write on every route | Write `f` on every route, or read `meta.app.?f` if only some routes write it | `E-META-ZONE` if a required read can miss. Even an optional read needs a field the graph writes somewhere. |
+| HttpClient `DecodeFailed {}` | `DecodeFailed { message = "…" }` | Supply the message in mocks and exact expectations. The empty constructor is refused with `E-PORT-TYPE`; `data is DecodeFailed` is unchanged. |
+| Malformed constant, such as `timestamp("not a date")` | Correct the literal | `E-EXPR` at check, even in a reaction. |
 
 There is no builtin alias. Authors may declare `type text = string` in their own unit.
 
@@ -179,24 +208,44 @@ keyed `persistent` Operator can finish its first reaction without writing
 state or stopping: without a deadline, the empty instance never closes on
 its own, regardless of its `on stop` handler.
 
-Two examples change their plans: expense approval closes a request as soon
-as it is decided, and the webhook releases its delivery instance after five
-idle minutes. Five webhook reference traces change; a rejected payload
-never starts delivery. See the [identity inventory](docs/architecture/language-0.2-identity.md#gate-2-an-authored-lifetime-for-each-keyed-owner).
+Three examples choose different lifetimes or closing behavior: expense
+approval closes a decided request, webhook delivery expires after five
+idle minutes, and agent-http releases a session after two idle hours.
+Five webhook reference traces change; a rejected payload never starts
+delivery. The [identity inventory](docs/architecture/language-0.2-identity.md)
+records the affected programs and why their hashes or traces change.
+
+### CLI and Rust hosts
 
 `rastok connectors --json` now reports `string`, `string_list` and `string_map` in `domain.kind` instead of `text`, `text_list` and `text_map`, respectively.
 
-The Rust API uses the same spelling: for example, construct a map with
-`DataType::string_map` and match `NarrowingFailure::NonStringDiscriminator`
-when a discriminator is not a string. There are no aliases for the old
-Rust names. The CBOR text encoding and WebSocket text frames do not change.
+Rust hosts must update these public `rastok-core` names and recompile.
+There are no aliases. The CBOR text encoding and WebSocket text frames
+do not change.
+
+| 0.1 Rust API | 0.2 Rust API |
+|---|---|
+| `DataType::Text`, `DataType::BoundedText`, `DataType::text_map` | `DataType::String`, `DataType::BoundedString`, `DataType::string_map` |
+| `Value::Text`, `ValueKind::Text`, `Scalar::Text`, `EvalValue::Text` | `Value::String`, `ValueKind::String`, `Scalar::String`, `EvalValue::String` |
+| `PortDataType::Text` | `PortDataType::String` |
+| `ValueDomain::Text`, `ValueDomain::TextList`, `ValueDomain::TextMap` | `ValueDomain::String`, `ValueDomain::StringList`, `ValueDomain::StringMap` |
+| `NarrowingFailure::NonTextDiscriminator` | `NarrowingFailure::NonStringDiscriminator` |
+| `Lifetime::Fixed`, `Lifetime::Tumbling`, `Lifetime::SinglePass` | `Lifetime::Age`, `Lifetime::Slot`, `Lifetime::Once` |
+| `InstanceDeadline::Fixed`, `InstanceDeadline::Tumbling` | `InstanceDeadline::Age`, `InstanceDeadline::Slot` |
+
+In the hosted `rastok` crate, update matches on File and Process settings
+errors to `FileSettingsError::PathNotString` and
+`ProcessSettingsError::{CommandNotString, ArgNotString, CwdNotString, EnvValueNotString}`.
+Arrow projections use `ArrowStringKind` and `ArrowType::String`.
+Hosts that inspect compiler output use `ScalarType::{String, BoundedString}`,
+`SchemaAnnotationConstant::String`, `FrontendReader::String` and
+`InstanceLifetime::{Age, Slot, Once}`.
 
 Rust hosts that inspect individual port deliveries call
 `Execution::enable_envelope_views()` before driving execution. By default,
 the core delivers the same App outputs and commits the same journal records
 without retaining a second history of routed envelopes. The Lab and debugger
-enable that history, including when inspecting a recording. All six
-standard Connector Contracts remain at `@1`.
+enable that history, including when inspecting a recording.
 
 ## v0.1.1-alpha (18 November 2026)
 

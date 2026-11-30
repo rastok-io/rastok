@@ -166,7 +166,7 @@ jobs:
             -semihosting-config enable=on,target=native -icount shift=0 \
             | tee spike.out
           grep -q "SPIKE_OK" spike.out
-          grep -q "semantic_hash: a062a5a89b3514eda407523eca54910ec81bdcbc613d93f1f7be36f903ba90a1" spike.out
+          grep -q "semantic_hash: 9ba2a599be4fa4586f4e5caa737849b3e343a968d38a7eb99e3aa57475e105cf" spike.out
 
   # The benchmark's proofs: the runner's own tests, every reference
   # solution green against its referee, and the dry rehearsal of the

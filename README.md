@@ -87,18 +87,18 @@ the same run in the debugger.
 <!-- quickstart:start -->
 Rastok is currently in alpha. The release job builds binaries for
 **macOS Apple silicon** and **Linux x86-64**. Windows is not supported.
-The commands below install
-`v0.1.1-alpha` from its
-[release page](https://github.com/rastok-io/rastok/releases/tag/v0.1.1-alpha).
-Copy the command for your system below into a terminal.
-It downloads, verifies and installs Rastok.
+The commands below target `v0.2.0-alpha`. Once its [release page](https://github.com/rastok-io/rastok/releases/tag/v0.2.0-alpha)
+lists the archives, use the command for your system to download, verify and
+install the binary. From an unreleased 0.2 checkout, build locally with
+`cargo build --locked -p rastok --features hosted-ui,hosted-websocket`
+and run `target/debug/rastok --version`.
 
 ### macOS Apple silicon
 
 For Macs with an Apple M-series chip, running macOS 11 or later:
 
 ```sh
-( cd "$(mktemp -d)" && curl -fLO https://github.com/rastok-io/rastok/releases/download/v0.1.1-alpha/rastok-0.1.1-alpha-aarch64-apple-darwin.tar.gz && curl -fLO https://github.com/rastok-io/rastok/releases/download/v0.1.1-alpha/rastok-0.1.1-alpha-aarch64-apple-darwin.tar.gz.sha256 && shasum -a 256 -c rastok-0.1.1-alpha-aarch64-apple-darwin.tar.gz.sha256 && tar -xzf rastok-0.1.1-alpha-aarch64-apple-darwin.tar.gz rastok && mkdir -p "$HOME/.local/bin" && install -m 755 rastok "$HOME/.local/bin/rastok" ) && export PATH="$HOME/.local/bin:$PATH" && rastok --version
+( cd "$(mktemp -d)" && curl -fLO https://github.com/rastok-io/rastok/releases/download/v0.2.0-alpha/rastok-0.2.0-alpha-aarch64-apple-darwin.tar.gz && curl -fLO https://github.com/rastok-io/rastok/releases/download/v0.2.0-alpha/rastok-0.2.0-alpha-aarch64-apple-darwin.tar.gz.sha256 && shasum -a 256 -c rastok-0.2.0-alpha-aarch64-apple-darwin.tar.gz.sha256 && tar -xzf rastok-0.2.0-alpha-aarch64-apple-darwin.tar.gz rastok && mkdir -p "$HOME/.local/bin" && install -m 755 rastok "$HOME/.local/bin/rastok" ) && export PATH="$HOME/.local/bin:$PATH" && rastok --version
 ```
 
 ### Linux x86-64
@@ -109,11 +109,11 @@ For Linux ARM64, older glibc or a system using musl, use the source installation
 below.
 
 ```sh
-( cd "$(mktemp -d)" && curl -fLO https://github.com/rastok-io/rastok/releases/download/v0.1.1-alpha/rastok-0.1.1-alpha-x86_64-unknown-linux-gnu.tar.gz && curl -fLO https://github.com/rastok-io/rastok/releases/download/v0.1.1-alpha/rastok-0.1.1-alpha-x86_64-unknown-linux-gnu.tar.gz.sha256 && sha256sum -c rastok-0.1.1-alpha-x86_64-unknown-linux-gnu.tar.gz.sha256 && tar -xzf rastok-0.1.1-alpha-x86_64-unknown-linux-gnu.tar.gz rastok && mkdir -p "$HOME/.local/bin" && install -m 755 rastok "$HOME/.local/bin/rastok" ) && export PATH="$HOME/.local/bin:$PATH" && rastok --version
+( cd "$(mktemp -d)" && curl -fLO https://github.com/rastok-io/rastok/releases/download/v0.2.0-alpha/rastok-0.2.0-alpha-x86_64-unknown-linux-gnu.tar.gz && curl -fLO https://github.com/rastok-io/rastok/releases/download/v0.2.0-alpha/rastok-0.2.0-alpha-x86_64-unknown-linux-gnu.tar.gz.sha256 && sha256sum -c rastok-0.2.0-alpha-x86_64-unknown-linux-gnu.tar.gz.sha256 && tar -xzf rastok-0.2.0-alpha-x86_64-unknown-linux-gnu.tar.gz rastok && mkdir -p "$HOME/.local/bin" && install -m 755 rastok "$HOME/.local/bin/rastok" ) && export PATH="$HOME/.local/bin:$PATH" && rastok --version
 ```
 
 Each command installs `rastok` in `~/.local/bin` for your user account and
-prints `rastok 0.1.1-alpha`. To use it in new terminals, add
+prints `rastok 0.2.0-alpha`. To use it in new terminals, add
 `export PATH="$HOME/.local/bin:$PATH"` to your shell configuration:
 `~/.zshrc` for zsh (the macOS default), or `~/.bashrc` for bash.
 
@@ -134,11 +134,11 @@ software. Open a new terminal and install the version used by Rastok:
 rustup toolchain install 1.97.1
 ```
 
-**Install the published release.** Cargo downloads the sources and dependencies,
+**Install from the registry after publication.** Cargo downloads the sources and dependencies,
 compiles them on your machine and installs the executable:
 
 ```sh
-cargo +1.97.1 install rastok --version 0.1.1-alpha --locked --features hosted-ui,hosted-websocket
+cargo +1.97.1 install rastok --version 0.2.0-alpha --locked --features hosted-ui,hosted-websocket
 rastok --version
 ```
 
@@ -184,13 +184,14 @@ creates a `rastok-examples` checkout; it does not build or reinstall Rastok.
 Run these commands from the directory where you want to keep it (Git is required):
 
 ```sh
-git clone --depth 1 --branch v0.1.1-alpha https://github.com/rastok-io/rastok.git rastok-examples
+git clone --depth 1 --branch v0.2.0-alpha https://github.com/rastok-io/rastok.git rastok-examples
 cd rastok-examples
 rastok simulate examples/echo.rkg
 ```
 
 The simulation prints three `PASS` lines and `3 scenario(s), 0 failed`.
-If you already have a checkout at that tag, use it without cloning again.
+If you already have the matching checkout, including an unreleased one,
+use its examples directly without cloning a tag.
 <!-- quickstart:end -->
 
 The [Getting Started page](docs/site/getting-started.md) owns this block. Continue with
