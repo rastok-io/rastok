@@ -282,9 +282,12 @@ second logical family.
 
 A `string(max)` keeps ordinary string data and at most `max` Unicode scalar
 values. It enters an unbounded `string` or a string with a larger bound.
-Use `as? string(max)` when the source does not prove the bound. JSON Schema
-carries `maxLength`. Avro and Arrow cannot preserve the bound: exact projection
-returns `LossyProjection` at the path of the bounded string.
+A string literal that fits may also supply a bounded union branch or
+collection member. The same check applies in Lab injections and expectations.
+If a dynamic string does not prove the bound, use `as? string(max)` and
+handle null. JSON Schema carries `maxLength`. Avro and Arrow cannot preserve
+the bound: exact projection returns `LossyProjection` at the path of the
+bounded string.
 MIME is not a value type. The reserved external content-type field also
 requires one concrete media type, including its parameters
 ([envelope §5.2](envelope.md#52-metaextcontent_type--the-payload-coupling-invariant)).

@@ -1,0 +1,9 @@
+type R = struct { code: string(3)?, either: long | string(3), list: array<string(3)> }
+graph app : App { input in: bool; output out: R
+  operator o { input in: bool; output out: R; on in { out = { code = "abc"; either = "été"; list = ["ab", "c"] } } }
+  in -> o -> out
+}
+lab L {
+  scenario literals_enter_bounded_strings { app.in = true
+    expect app.out == { code = "abc"; either = "été"; list = ["ab", "c"] } }
+}

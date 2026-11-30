@@ -25,6 +25,89 @@ fn assert_roundtrip_scenarios(source: &str, count: usize) {
 }
 
 #[test]
+fn bounded_string_literals_enter_nested_destinations_in_the_graph_and_lab() {
+    assert_roundtrip_scenarios(
+        include_str!("fixtures/language_0_2/nested-bounded-string-literals.rkg"),
+        1,
+    );
+}
+
+#[test]
+fn bounded_string_literals_keep_their_context_in_alternatives_and_collections() {
+    assert_roundtrip_scenarios(
+        r#"
+type R = struct { code: string(3)?, either: long | string(3), tags: map<string, array<string(3)?>> }
+graph app : App {
+  input in: R; output out: R
+  operator choose { input in: R; output out: R
+    on in { out = {
+      code = data.code.orValue("été")
+      either = data.code == null ? "été" : data.either
+      tags = data.code == null ? { "a": data.tags[?"a"].orValue(["été", null]) } : data.tags
+    } }
+  }
+  in -> choose -> out
+}
+lab L {
+  scenario absent {
+    app.in = { code = null; either = 1; tags = {:} }
+    expect app.out == { code = "été"; either = "été"; tags = { "a": ["été", null] } }
+  }
+  scenario present {
+    app.in = { code = "ab"; either = "é"; tags = { "a": ["a", null] } }
+    expect app.out == { code = "ab"; either = "é"; tags = { "a": ["a", null] } }
+  }
+}"#,
+        2,
+    );
+}
+
+#[test]
+fn bounded_string_literal_arms_can_share_a_union_with_its_other_branches() {
+    assert_roundtrip_scenarios(
+        r#"
+type R = struct { code: string(3)?, either: long | string(3) }
+graph app : App { input in: bool; output out: R
+  operator select { input in: bool; output out: R
+    on in { out = { code = data ? "été" : null; either = data ? 7 : "abc" } }
+  }
+  in -> select -> out
+}
+lab L {
+  scenario first { app.in = true
+    expect app.out == { code = "été"; either = 7 } }
+  scenario second { app.in = false
+    expect app.out == { code = null; either = "abc" } }
+}"#,
+        2,
+    );
+}
+
+#[test]
+fn bounded_string_refusals_distinguish_an_overlong_literal_from_an_unproven_value() {
+    let catalog = ContractCatalog::try_m0().unwrap();
+    for (target, value, reason) in [
+        ("array<string(3)>", r#"["abcd"]"#, "exceeds 3 characters"),
+        ("string(3)?", r#""abcd""#, "exceeds 3 characters"),
+        ("long | string(3)", r#""abcd""#, "exceeds 3 characters"),
+        ("string(3)", "data", "use `as?` and handle null"),
+    ] {
+        let source = format!(
+            "graph app : App {{ input in: string; output out: {target}
+               operator o {{ input in: string; output out: {target}; on in {{ out = {value} }} }}
+               in -> o -> out }}"
+        );
+        let err = compile(&[&source], &catalog).unwrap_err();
+        assert!(
+            err.diagnostics()
+                .iter()
+                .any(|d| d.code().as_str() == "E-PORT-TYPE" && d.message().contains(reason)),
+            "{target}, {value}: {err:?}"
+        );
+    }
+}
+
+#[test]
 fn json_bindings_keep_their_variant_type_in_a_decoded_package() {
     let source = include_str!("fixtures/language_0_2/dynamic-json-binding-casts.rkg");
     assert_roundtrip_scenarios(source, 1);

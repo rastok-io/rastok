@@ -314,12 +314,17 @@ limit on either fixed workload does not merge.
 | 4b, numeric conversions and typed wire reads | 971,992 (+40,724) | 85,020 (+1,688) | 1,041,528 (+40,764) | 69,700 (+1,656) |
 | 4b review, numeric members at a declared destination | 972,024 (+32) | 85,020 (0) | 1,041,560 (+32) | 69,700 (0) |
 | 4c, primitive types and lossless JSON reads | 973,960 (+1,936) | 85,020 (0) | 1,043,464 (+1,904) | 69,700 (0) |
+| 4c review, bounded string literals in union branches and collections | 973,944 (-16) | 85,020 (0) | 1,043,448 (-16) | 69,700 (0) |
 
 Gate 4c: Echo retained 67 records and Retry retained 17 after recovery.
 Both returned `SPIKE_OK` with their gate 4b package hashes. Code headroom
 is 74,616 B for Echo and 5,112 B for Retry. The local JSON binding fix
 and the diagnostic wording change were weighed separately: neither changed
 the code size or peak heap of either image.
+
+After the bounded string literal correction, both workloads again returned
+`SPIKE_OK` with the same record counts and heap peaks. Echo has 74,632 B
+of code headroom; Retry has 5,128 B, above its 4,096 B review floor.
 
 Gate 4b: both fixed images report `SPIKE_OK`, with 67 Echo records and
 17 Retry records. Compared with `04370fea`, package hashes are unchanged.
