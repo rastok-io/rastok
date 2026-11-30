@@ -79,7 +79,7 @@ fn input(text: &str, routes: &DeliveryRoutes) -> envelope::Delivery {
     let mut data = BTreeMap::new();
     data.insert(
         String::from("text"),
-        envelope::Value::Text(String::from(text)),
+        envelope::Value::String(String::from(text)),
     );
     let id = envelope::Id::derive(
         rastok::envelope::IdKind::Root,
@@ -107,8 +107,8 @@ fn text_key(value: &str) -> instance::Generation {
         &owner,
         &[instance::Segment::SelectedKey {
             scope: owner.clone(),
-            ty: rastok::datatype::DataType::Text,
-            value: rastok::value::Value::Text(String::from(value)),
+            ty: rastok::datatype::DataType::String,
+            value: rastok::value::Value::String(String::from(value)),
         }],
     )
     .expect("text is a canonical instance key");
@@ -223,16 +223,16 @@ fn an_identity_emission_inherits_everything_but_its_sys_fields() {
     let mut app = envelope::Namespace::new();
     app.insert(
         String::from("label"),
-        envelope::MetaValue::Scalar(envelope::Scalar::Text(String::from("greeting"))),
+        envelope::MetaValue::Scalar(envelope::Scalar::String(String::from("greeting"))),
     );
     let mut ext = envelope::Namespace::new();
     ext.insert(
         String::from("tenant.org"),
-        envelope::MetaValue::Scalar(envelope::Scalar::Text(String::from("acme"))),
+        envelope::MetaValue::Scalar(envelope::Scalar::String(String::from("acme"))),
     );
     ext.insert(
         String::from("content_type"),
-        envelope::MetaValue::Scalar(envelope::Scalar::Text(String::from("text/plain"))),
+        envelope::MetaValue::Scalar(envelope::Scalar::String(String::from("text/plain"))),
     );
     let meta = Meta::new(MetaSys::root(id, 1))
         .with_app(app.clone())
@@ -269,11 +269,11 @@ fn the_meta_projection_carries_all_sys_fields() {
     let mut ext = envelope::Namespace::new();
     ext.insert(
         String::from("tenant.org"),
-        envelope::MetaValue::Scalar(envelope::Scalar::Text(String::from("acme"))),
+        envelope::MetaValue::Scalar(envelope::Scalar::String(String::from("acme"))),
     );
     ext.insert(
         String::from("content_type"),
-        envelope::MetaValue::Scalar(envelope::Scalar::Text(String::from("text/plain"))),
+        envelope::MetaValue::Scalar(envelope::Scalar::String(String::from("text/plain"))),
     );
     let meta = Meta::new(MetaSys::root(id, 3)).with_ext(ext);
     let rastok::value::Value::Map(root) = meta_value(&meta) else {
@@ -282,13 +282,16 @@ fn the_meta_projection_carries_all_sys_fields() {
     let rastok::value::Value::Map(sys) = &root["sys"] else {
         panic!("expected a sys map");
     };
-    assert_eq!(sys["id"], rastok::value::Value::Text(id.to_string()));
+    assert_eq!(sys["id"], rastok::value::Value::String(id.to_string()));
     assert_eq!(
         sys["parent_id"],
         rastok::value::Value::Null,
         "a root has no parent"
     );
-    assert_eq!(sys["origin_id"], rastok::value::Value::Text(id.to_string()));
+    assert_eq!(
+        sys["origin_id"],
+        rastok::value::Value::String(id.to_string())
+    );
     assert_eq!(sys.len(), 4);
     assert!(!sys.contains_key("role"));
     assert_eq!(sys["graph_version"], rastok::value::Value::Int(3));
@@ -300,14 +303,14 @@ fn the_meta_projection_carries_all_sys_fields() {
     };
     assert_eq!(
         ext["content_type"],
-        rastok::value::Value::Text(String::from("text/plain"))
+        rastok::value::Value::String(String::from("text/plain"))
     );
     let rastok::value::Value::Map(tenant) = &ext["tenant"] else {
         panic!("flat dotted keys nest in the projection");
     };
     assert_eq!(
         tenant["org"],
-        rastok::value::Value::Text(String::from("acme"))
+        rastok::value::Value::String(String::from("acme"))
     );
 }
 
@@ -349,7 +352,7 @@ fn the_projection_has_exactly_three_roots() {
     let mut app = envelope::Namespace::new();
     app.insert(
         String::from("audit.origin"),
-        envelope::MetaValue::Scalar(envelope::Scalar::Text(String::from("app-value"))),
+        envelope::MetaValue::Scalar(envelope::Scalar::String(String::from("app-value"))),
     );
     let meta = Meta::new(MetaSys::root(id, 1)).with_app(app);
     let rastok::value::Value::Map(root) = meta_value(&meta) else {
@@ -369,7 +372,7 @@ fn the_projection_has_exactly_three_roots() {
     };
     assert_eq!(
         audit.get("origin"),
-        Some(&rastok::value::Value::Text(String::from("app-value")))
+        Some(&rastok::value::Value::String(String::from("app-value")))
     );
 }
 
@@ -411,20 +414,20 @@ fn metadata_writes_land_where_the_spec_says() {
     // The app zone holds its flat dotted keys.
     assert_eq!(
         emitted.meta().app().get("flag"),
-        Some(&envelope::MetaValue::Scalar(envelope::Scalar::Text(
+        Some(&envelope::MetaValue::Scalar(envelope::Scalar::String(
             String::from("yes")
         )))
     );
     assert_eq!(
         emitted.meta().app().get("audit.origin"),
-        Some(&envelope::MetaValue::Scalar(envelope::Scalar::Text(
+        Some(&envelope::MetaValue::Scalar(envelope::Scalar::String(
             String::from("trace")
         )))
     );
     // The standard ext field takes the explicit write.
     assert_eq!(
         emitted.meta().ext().get("content_type"),
-        Some(&envelope::MetaValue::Scalar(envelope::Scalar::Text(
+        Some(&envelope::MetaValue::Scalar(envelope::Scalar::String(
             String::from("text/x-rastok")
         )))
     );
@@ -756,10 +759,10 @@ fn the_connector_completion_matches_the_reference_trace() {
     );
     let completion = Completion::process(
         vec![
-            Data::materialized(envelope::Value::Text(String::from("first"))),
-            Data::materialized(envelope::Value::Text(String::from("second"))),
+            Data::materialized(envelope::Value::String(String::from("first"))),
+            Data::materialized(envelope::Value::String(String::from("second"))),
         ],
-        vec![Data::materialized(envelope::Value::Text(String::from(
+        vec![Data::materialized(envelope::Value::String(String::from(
             "diagnostic",
         )))],
         ProcessExit::Exited {
@@ -818,12 +821,12 @@ fn a_connector_output_overlays_only_its_external_observations() {
     let mut app = Namespace::new();
     app.insert(
         String::from("tenant"),
-        MetaValue::Scalar(Scalar::Text(String::from("alice"))),
+        MetaValue::Scalar(Scalar::String(String::from("alice"))),
     );
     let mut inherited_ext = Namespace::new();
     inherited_ext.insert(
         String::from("content_type"),
-        MetaValue::Scalar(Scalar::Text(String::from("application/old"))),
+        MetaValue::Scalar(Scalar::String(String::from("application/old"))),
     );
     request.envelope = Envelope::new(
         Meta::new(request.envelope.meta().sys().clone())
@@ -844,12 +847,12 @@ fn a_connector_output_overlays_only_its_external_observations() {
     let mut observed_ext = Namespace::new();
     observed_ext.insert(
         String::from("content_type"),
-        MetaValue::Scalar(Scalar::Text(String::from("application/new"))),
+        MetaValue::Scalar(Scalar::String(String::from("application/new"))),
     );
     let completion = Completion::try_new(vec![
         EnvelopeDraft {
             port: node::Port::conventional_out(),
-            data: Data::materialized(envelope::Value::Text(String::from("response"))),
+            data: Data::materialized(envelope::Value::String(String::from("response"))),
             ext: observed_ext.clone(),
         },
         EnvelopeDraft {

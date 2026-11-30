@@ -732,7 +732,7 @@ fn decode_response_body(
                         field.ty()
                     )
                 }
-                (ConformanceReason::TypeMismatch, &DataType::TIMESTAMP, ValueKind::Text) => {
+                (ConformanceReason::TypeMismatch, &DataType::TIMESTAMP, ValueKind::String) => {
                     format!("response `{path}` expects timestamp as an RFC 3339 UTC string")
                 }
                 (
@@ -798,7 +798,7 @@ fn completion_for(
             if let Some(content_type) = content_type {
                 ext.insert(
                     String::from("content_type"),
-                    MetaValue::Scalar(Scalar::Text(content_type)),
+                    MetaValue::Scalar(Scalar::String(content_type)),
                 );
             }
             ext.insert(
@@ -821,7 +821,7 @@ fn completion_for(
             );
             ext.insert(
                 String::from("http_version"),
-                MetaValue::Scalar(Scalar::Text(String::from(version.observation()))),
+                MetaValue::Scalar(Scalar::String(String::from(version.observation()))),
             );
             Some((
                 Completion::http_client(data, ext, HttpClientExit::response(status)),
@@ -1872,9 +1872,9 @@ graph bounded_request : App {
         let settings = BTreeMap::from([
             (
                 String::from("url"),
-                Value::Text(String::from("http://127.0.0.1/request")),
+                Value::String(String::from("http://127.0.0.1/request")),
             ),
-            (String::from("method"), Value::Text(String::from("POST"))),
+            (String::from("method"), Value::String(String::from("POST"))),
         ]);
 
         assert_eq!(
@@ -1934,7 +1934,7 @@ graph bounded_request : App {
             panic!("expected a terminal case");
         };
         assert_eq!(exit.case, "DecodeFailed");
-        let [(name, Value::Text(message))] = exit.payload.as_slice() else {
+        let [(name, Value::String(message))] = exit.payload.as_slice() else {
             panic!("DecodeFailed must carry exactly one string reason");
         };
         assert_eq!(name, "message");
@@ -2108,7 +2108,7 @@ graph bounded_request : App {
                 if accepted {
                     assert_eq!(
                         outputs[0].ext.get("content_type"),
-                        Some(&MetaValue::Scalar(Scalar::Text(field.clone())))
+                        Some(&MetaValue::Scalar(Scalar::String(field.clone())))
                     );
                 } else {
                     assert_eq!(outputs.len(), 1);
@@ -2156,7 +2156,7 @@ graph bounded_request : App {
         assert!(outputs.iter().all(|outputs| outputs[0].data == expected));
         assert!(outputs.iter().all(|outputs| {
             outputs[0].ext.get("content_type")
-                == Some(&MetaValue::Scalar(Scalar::Text(String::from(
+                == Some(&MetaValue::Scalar(Scalar::String(String::from(
                     "application/octet-stream",
                 ))))
         }));
@@ -2170,9 +2170,9 @@ graph bounded_request : App {
         assert_eq!(
             versions,
             [
-                MetaValue::Scalar(Scalar::Text(String::from("http/1.1"))),
-                MetaValue::Scalar(Scalar::Text(String::from("http/2"))),
-                MetaValue::Scalar(Scalar::Text(String::from("http/3"))),
+                MetaValue::Scalar(Scalar::String(String::from("http/1.1"))),
+                MetaValue::Scalar(Scalar::String(String::from("http/2"))),
+                MetaValue::Scalar(Scalar::String(String::from("http/3"))),
             ],
         );
 

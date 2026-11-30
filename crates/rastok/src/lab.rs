@@ -2162,14 +2162,14 @@ lab m0_probe {
         assert!(!authored.edited);
         assert!(
             session
-                .replace_next_injection_data(Value::Text(String::from("wrong shape")))
+                .replace_next_injection_data(Value::String(String::from("wrong shape")))
                 .is_err(),
             "the resolved struct type is the edit authority"
         );
         session
             .replace_next_injection_data(Value::Struct(vec![(
                 String::from("text"),
-                Value::Text(String::from("edited")),
+                Value::String(String::from("edited")),
             )]))
             .expect("the typed replacement conforms");
         assert!(
@@ -2183,7 +2183,7 @@ lab m0_probe {
         assert!(matches!(
             session.execution().envelope_views().first().map(|observed| observed.envelope.data()),
             Some(Data::Materialized(Value::Struct(fields)))
-                if fields == &vec![(String::from("text"), Value::Text(String::from("edited")))]
+                if fields == &vec![(String::from("text"), Value::String(String::from("edited")))]
         ));
 
         let reset = new_session();

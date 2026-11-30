@@ -104,7 +104,7 @@ impl Checker<'_, '_> {
         for field in fields.fields() {
             let value = match arguments.get(field.name()) {
                 Some(value) if field.name() == "id" => {
-                    Value::Text(self.annotation_symbol(annotation, path, value, field.name())?)
+                    Value::String(self.annotation_symbol(annotation, path, value, field.name())?)
                 }
                 Some(value) => match typed_constant(value, field.ty()) {
                     Ok(value) => value,
@@ -305,7 +305,7 @@ fn typed_constant(
                     .map(|name| name.text.as_str())
                     .collect::<Vec<_>>()
                     .join("."),
-                SchemaAnnotationConstant::Text { text, .. } => format!("\"{text}\""),
+                SchemaAnnotationConstant::String { text, .. } => format!("\"{text}\""),
                 SchemaAnnotationConstant::Integer(literal) => literal.text.clone(),
                 SchemaAnnotationConstant::Dynamic(expression) => expression.text.clone(),
             };

@@ -336,7 +336,7 @@ fn expression_has_type(
                     .iter()
                     .all(|item| expression_has_type(item, array.element(), signature, true))
         }
-        (Expr::MapLit(entries), DataType::Map(map)) if map.key() == &DataType::Text => entries
+        (Expr::MapLit(entries), DataType::Map(map)) if map.key() == &DataType::String => entries
             .iter()
             .all(|(_, value)| expression_has_type(value, map.value(), signature, true)),
         (Expr::Struct(fields), DataType::Struct(structure)) => {

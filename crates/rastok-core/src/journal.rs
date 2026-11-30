@@ -1861,7 +1861,7 @@ impl MemJournal {
             };
             ext.insert(
                 String::from("session_id"),
-                crate::envelope::MetaValue::Scalar(crate::envelope::Scalar::Text(
+                crate::envelope::MetaValue::Scalar(crate::envelope::Scalar::String(
                     reference.to_string(),
                 )),
             );
@@ -2246,7 +2246,7 @@ impl Journal for MemJournal {
             if !matches!(
                 projected,
                 Some(crate::envelope::MetaValue::Scalar(
-                    crate::envelope::Scalar::Text(value)
+                    crate::envelope::Scalar::String(value)
                 )) if value == &session_id.to_string()
             ) {
                 return Err(Error::SessionProjectionMismatch);
@@ -2655,7 +2655,7 @@ mod tests {
                     let mut ext = Namespace::new();
                     ext.insert(
                         String::from("content_type"),
-                        crate::envelope::MetaValue::Scalar(crate::envelope::Scalar::Text(
+                        crate::envelope::MetaValue::Scalar(crate::envelope::Scalar::String(
                             String::from("text/plain"),
                         )),
                     );
@@ -2671,7 +2671,9 @@ mod tests {
         let mut ext = envelope.meta().ext().clone();
         ext.insert(
             String::from("session_id"),
-            crate::envelope::MetaValue::Scalar(crate::envelope::Scalar::Text(session.to_string())),
+            crate::envelope::MetaValue::Scalar(crate::envelope::Scalar::String(
+                session.to_string(),
+            )),
         );
         Envelope::new(
             Meta::new(envelope.meta().sys().clone())
@@ -3174,8 +3176,8 @@ mod tests {
                 path,
                 &[instance::Segment::SelectedKey {
                     scope: owner.clone(),
-                    ty: crate::datatype::DataType::Text,
-                    value: crate::value::Value::Text(key.into()),
+                    ty: crate::datatype::DataType::String,
+                    value: crate::value::Value::String(key.into()),
                 }],
             )
             .unwrap()
@@ -3820,7 +3822,7 @@ mod tests {
         assert_eq!(
             committed.envelope.meta().ext().get("content_type"),
             Some(&crate::envelope::MetaValue::Scalar(
-                crate::envelope::Scalar::Text(String::from("text/plain"))
+                crate::envelope::Scalar::String(String::from("text/plain"))
             ))
         );
         assert_eq!(committed.seq, 0);
@@ -4114,7 +4116,7 @@ mod tests {
         assert_eq!(
             first.envelope.meta().ext().get("session_id"),
             Some(&crate::envelope::MetaValue::Scalar(
-                crate::envelope::Scalar::Text(first_ref.to_string())
+                crate::envelope::Scalar::String(first_ref.to_string())
             )),
             "the journal, never the peer, projects session identity"
         );
@@ -4149,7 +4151,7 @@ mod tests {
         assert_eq!(
             message.envelope.meta().ext().get("session_id"),
             Some(&crate::envelope::MetaValue::Scalar(
-                crate::envelope::Scalar::Text(first_ref.to_string())
+                crate::envelope::Scalar::String(first_ref.to_string())
             ))
         );
         let mut expected = vec![first_ref, second_ref];

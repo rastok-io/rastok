@@ -217,7 +217,7 @@ graph dynamic_file : App {
     let (_, exits, outputs) = run_observed(
         root.path(),
         source,
-        Data::materialized(Value::Text(String::from("objects/report.bin"))),
+        Data::materialized(Value::String(String::from("objects/report.bin"))),
     );
 
     assert_eq!(outputs, [b"selected".to_vec()]);

@@ -938,7 +938,7 @@ mod tests {
                 BTreeMap::from([(
                     EnvironmentName::new("SERVICE_URL")
                         .unwrap_or_else(|error| panic!("environment name: {error}")),
-                    Value::Text(String::from(value)),
+                    Value::String(String::from(value)),
                 )]),
                 BTreeMap::new(),
                 None,

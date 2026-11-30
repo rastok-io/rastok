@@ -292,7 +292,7 @@ impl OutboundCall for EchoWorld {
                 completion: if self.fail_next {
                     Completion::process(
                         vec![],
-                        vec![Data::materialized(Value::Text(String::from("exit 1")))],
+                        vec![Data::materialized(Value::String(String::from("exit 1")))],
                         ProcessExit::Exited {
                             exit_code: 1,
                             signal: None,
@@ -540,7 +540,7 @@ fn a_numeric_wire_reads_its_port_type_without_resealing_the_envelope() {
             .unwrap();
         assert_eq!(
             observed.envelope.data().materialized_value(),
-            Some(&Value::Text(text.into())),
+            Some(&Value::String(text.into())),
             "{target}"
         );
     }
@@ -627,7 +627,7 @@ fn an_unobserved_execution_delivers_without_retaining_envelope_views() {
 }
 
 fn submission(text: &str) -> IngressProposal {
-    let data = vec![(String::from("text"), Value::Text(String::from(text)))];
+    let data = vec![(String::from("text"), Value::String(String::from(text)))];
     IngressProposal {
         provenance: IngressProvenance::single(node::Path::new(["cli"]).unwrap()),
         draft: EnvelopeDraft {
@@ -645,7 +645,7 @@ fn text_submission(text: &str) -> IngressProposal {
         provenance: IngressProvenance::single(node::Path::new(["cli"]).unwrap()),
         draft: EnvelopeDraft {
             port: rastok::node::Port::new("in").unwrap(),
-            data: Data::materialized(Value::Text(String::from(text))),
+            data: Data::materialized(Value::String(String::from(text))),
             ext: Namespace::new(),
         },
         sequence: IngressSequence::Next,
@@ -662,7 +662,7 @@ fn websocket_proposal(reference: u64, text: &str, session: InboundSession) -> Pe
             ),
             draft: EnvelopeDraft {
                 port: node::Port::conventional_out(),
-                data: Data::materialized(Value::Text(String::from(text))),
+                data: Data::materialized(Value::String(String::from(text))),
                 ext: Namespace::new(),
             },
             sequence: IngressSequence::Next,
@@ -706,7 +706,7 @@ fn encoded_submission(
     let mut ext = Namespace::new();
     ext.insert(
         String::from("content_type"),
-        rastok::envelope::MetaValue::Scalar(rastok::envelope::Scalar::Text(String::from(
+        rastok::envelope::MetaValue::Scalar(rastok::envelope::Scalar::String(String::from(
             content_type,
         ))),
     );
@@ -728,7 +728,7 @@ fn tenant_submission(tenant: &str, user: i64) -> IngressProposal {
         draft: EnvelopeDraft {
             port: rastok::node::Port::new("in").unwrap(),
             data: Data::materialized(Value::Struct(vec![
-                (String::from("tenant"), Value::Text(String::from(tenant))),
+                (String::from("tenant"), Value::String(String::from(tenant))),
                 (String::from("user"), Value::Int(user)),
             ])),
             ext: Namespace::new(),
@@ -813,7 +813,7 @@ graph file_path : App {
 
     let expected = std::collections::BTreeMap::from([(
         String::from("path"),
-        Value::Text(String::from("objects/report.bin")),
+        Value::String(String::from("objects/report.bin")),
     )]);
     assert_eq!(world.prepared.as_slice(), std::slice::from_ref(&expected));
     assert_eq!(
@@ -972,8 +972,8 @@ graph rooted : App {
     let root_id = inbound.envelope.meta().sys().id();
     let frame = instance::Segment::SelectedKey {
         scope: node::OwnerPath::root(),
-        ty: rastok::datatype::DataType::Text,
-        value: Value::Text(root_id.to_string()),
+        ty: rastok::datatype::DataType::String,
+        value: Value::String(root_id.to_string()),
     };
     let expected = |node: &str| {
         instance::Generation::new(
@@ -1101,7 +1101,7 @@ graph nested : App {
 
     assert_eq!(execution.outputs().len(), 2);
     assert!(execution.outputs().iter().all(|output| {
-        output.envelope.data() == &Data::materialized(Value::Text(String::from("hello alice")))
+        output.envelope.data() == &Data::materialized(Value::String(String::from("hello alice")))
     }));
     assert!(journal.records().iter().any(|record| matches!(
         record,
@@ -1128,8 +1128,8 @@ graph nested : App {
         &node::OwnerPath::new(["sessions", "greet"]).expect("valid child owner"),
         &[instance::Segment::SelectedKey {
             scope: session,
-            ty: rastok::datatype::DataType::Text,
-            value: Value::Text(String::from("alice")),
+            ty: rastok::datatype::DataType::String,
+            value: Value::String(String::from("alice")),
         }],
     )
     .expect("the selected text key is canonical");
@@ -1743,7 +1743,7 @@ graph lazy_join : App {{
     assert_eq!(
         output.meta().ext().get("content_type"),
         Some(&rastok::envelope::MetaValue::Scalar(
-            rastok::envelope::Scalar::Text(String::from(
+            rastok::envelope::Scalar::String(String::from(
                 "application/vnd.apache.arrow.stream-left"
             ))
         )),
@@ -1817,15 +1817,15 @@ graph dynamic_binding : App {
     .expect("the static spelling supplies a valid plan skeleton");
     let mut raw = compilation.plan.into_inner();
     raw.nodes[0].instance.key = Some(rastok::expr::Tree {
-        root: rastok::expr::Expr::Literal(Value::Text(String::from("cat"))),
-        ty: rastok::datatype::DataType::Text,
+        root: rastok::expr::Expr::Literal(Value::String(String::from("cat"))),
+        ty: rastok::datatype::DataType::String,
     });
     raw.nodes[0].vals.push(OwnerValue {
         name: String::from("selected_command"),
         site: EvaluationSite::Instance,
         expr: rastok::expr::Tree {
             root: rastok::expr::Expr::Path(vec![String::from("instance"), String::from("key")]),
-            ty: rastok::datatype::DataType::Text,
+            ty: rastok::datatype::DataType::String,
         },
         resolved: None,
         annotations: Default::default(),
@@ -1847,7 +1847,7 @@ graph dynamic_binding : App {
         site: EvaluationSite::Instance,
         expr: rastok::expr::Tree {
             root: rastok::expr::Expr::Path(vec![String::from("selected_command")]),
-            ty: rastok::datatype::DataType::Text,
+            ty: rastok::datatype::DataType::String,
         },
     };
     let plan = ValidatedExecutionPlan::try_new(raw)
@@ -1886,7 +1886,7 @@ graph dynamic_binding : App {
             .filter(|output| output.port.name() == "out")
             .map(|output| output.envelope.data().clone())
             .collect::<Vec<_>>(),
-        [Data::materialized(Value::Text(String::from("salut")))],
+        [Data::materialized(Value::String(String::from("salut")))],
         "the Driver ran the command selected by the parent Graph instance"
     );
 }
@@ -3626,7 +3626,7 @@ fn stderr_and_terminal_status_leave_on_independent_ports() {
     assert_eq!(stderr.len(), 1);
     assert_eq!(
         stderr[0].envelope.data(),
-        &Data::materialized(Value::Text(String::from("exit 1")))
+        &Data::materialized(Value::String(String::from("exit 1")))
     );
     assert_eq!(source_exit_cases(&execution), ["Exited"]);
 }
@@ -3804,7 +3804,7 @@ impl OutboundDrivers for SessionWorld {
         _: &std::collections::BTreeMap<String, rastok::value::Value>,
     ) -> Result<RequestPreparation, DriverRouteError> {
         let bytes = match data {
-            Data::Materialized(Value::Text(value)) => value.as_bytes().to_vec(),
+            Data::Materialized(Value::String(value)) => value.as_bytes().to_vec(),
             Data::Encoded { bytes, .. } => bytes.to_vec(),
             Data::Materialized(_) => Vec::new(),
         };
@@ -4217,8 +4217,8 @@ graph app : App {
         let mut submission = text_submission(text);
         submission.draft.port = node::Port::new(port).unwrap();
         submission.draft.data = Data::materialized(Value::Struct(vec![
-            (String::from("tenant"), Value::Text(tenant.into())),
-            (String::from("text"), Value::Text(text.into())),
+            (String::from("tenant"), Value::String(tenant.into())),
+            (String::from("text"), Value::String(text.into())),
         ]));
         submission
     };
@@ -5340,12 +5340,12 @@ graph websocket : App {
     {
         assert_eq!(
             output.envelope.data(),
-            &Data::materialized(Value::Text(String::from(text)))
+            &Data::materialized(Value::String(String::from(text)))
         );
         assert_eq!(
             output.envelope.meta().ext().get("session_id"),
             Some(&rastok::envelope::MetaValue::Scalar(
-                rastok::envelope::Scalar::Text(expected.to_string())
+                rastok::envelope::Scalar::String(expected.to_string())
             ))
         );
     }
@@ -5364,7 +5364,7 @@ graph websocket : App {
         .filter(|observed| observed.node.is_some() && observed.port.name() == "exit")
         .filter_map(
             |observed| match observed.envelope.meta().ext().get("session_id") {
-                Some(rastok::envelope::MetaValue::Scalar(rastok::envelope::Scalar::Text(
+                Some(rastok::envelope::MetaValue::Scalar(rastok::envelope::Scalar::String(
                     value,
                 ))) => Some(value.clone()),
                 _ => None,
@@ -5904,7 +5904,7 @@ fn graph_call_commits_and_openings_are_atomic_under_storage_refusal() {
                 world.answers.push(CallResponse {
                     call_id: world.started[answered],
                     completion: Completion::process(
-                        vec![Data::materialized(Value::Text("frame".into()))],
+                        vec![Data::materialized(Value::String("frame".into()))],
                         vec![],
                         ProcessExit::Exited {
                             exit_code: 0,
@@ -5948,7 +5948,7 @@ fn graph_call_recovery_refuses_missing_contexts_and_unsettled_obligations() {
     world.answers.push(CallResponse {
         call_id: world.started[0],
         completion: Completion::process(
-            vec![Data::materialized(Value::Text("frame".into()))],
+            vec![Data::materialized(Value::String("frame".into()))],
             vec![],
             ProcessExit::Exited {
                 exit_code: 0,
@@ -6219,8 +6219,12 @@ graph app : App {
             world.answers.push(CallResponse {
                 call_id: *world.started.last().unwrap(),
                 completion: Completion::process(
-                    vec![Data::materialized(Value::Text(format!("stdout {attempt}")))],
-                    vec![Data::materialized(Value::Text(format!("stderr {attempt}")))],
+                    vec![Data::materialized(Value::String(format!(
+                        "stdout {attempt}"
+                    )))],
+                    vec![Data::materialized(Value::String(format!(
+                        "stderr {attempt}"
+                    )))],
                     if attempt == 1 {
                         ProcessExit::TimeoutExpired
                     } else {
@@ -6339,7 +6343,7 @@ graph app : App {
             world.answers.push(CallResponse {
                 call_id: *call_id,
                 completion: Completion::process(
-                    vec![Data::materialized(Value::Text("answer".into()))],
+                    vec![Data::materialized(Value::String("answer".into()))],
                     vec![],
                     ProcessExit::Exited {
                         exit_code: 0,

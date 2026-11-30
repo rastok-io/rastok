@@ -99,7 +99,7 @@ fn inject(execution: &mut Execution<'_>, journal: &mut MemJournal) {
                 provenance: IngressProvenance::single(node::Path::new(["test"]).unwrap()),
                 draft: EnvelopeDraft {
                     port: node::Port::new("in").unwrap(),
-                    data: Data::materialized(Value::Text("request".into())),
+                    data: Data::materialized(Value::String("request".into())),
                     ext: Namespace::new(),
                 },
                 sequence: IngressSequence::Next,
@@ -113,8 +113,8 @@ fn reply(world: &mut World, failure: bool) {
     world.responses.push(CallResponse {
         call_id: world.starts.last().unwrap().call_id,
         completion: Completion::process(
-            vec![Data::materialized(Value::Text("stdout".into()))],
-            vec![Data::materialized(Value::Text("stderr".into()))],
+            vec![Data::materialized(Value::String("stdout".into()))],
+            vec![Data::materialized(Value::String("stderr".into()))],
             if failure {
                 ProcessExit::TimeoutExpired
             } else {
@@ -1384,7 +1384,7 @@ graph app : App {
                         provenance: IngressProvenance::single(node::Path::new(["test"]).unwrap()),
                         draft: EnvelopeDraft {
                             port: node::Port::new(port).unwrap(),
-                            data: Data::materialized(Value::Text("request".into())),
+                            data: Data::materialized(Value::String("request".into())),
                             ext: Namespace::new(),
                         },
                         sequence: IngressSequence::Next,
@@ -1597,7 +1597,7 @@ graph app : App {
                             ),
                             draft: EnvelopeDraft {
                                 port: node::Port::new(port).unwrap(),
-                                data: Data::materialized(Value::Text("request".into())),
+                                data: Data::materialized(Value::String("request".into())),
                                 ext: Namespace::new(),
                             },
                             sequence: IngressSequence::Next,
@@ -1640,7 +1640,7 @@ graph app : App {
                     .outputs()
                     .iter()
                     .any(|output| output.envelope.data()
-                        == &Data::materialized(Value::Text("closed".into())))
+                        == &Data::materialized(Value::String("closed".into())))
             );
             assert_eq!(
                 journal
@@ -1766,7 +1766,7 @@ graph app : App {{
                             ),
                             draft: EnvelopeDraft {
                                 port: node::Port::new(port).unwrap(),
-                                data: Data::materialized(Value::Text("request".into())),
+                                data: Data::materialized(Value::String("request".into())),
                                 ext: Namespace::new(),
                             },
                             sequence: IngressSequence::Next,
@@ -1976,7 +1976,7 @@ graph app : App {
             call_id: world.starts[1].call_id,
             completion: Completion::process(
                 (0..frames)
-                    .map(|index| Data::materialized(Value::Text(index.to_string())))
+                    .map(|index| Data::materialized(Value::String(index.to_string())))
                     .collect(),
                 vec![],
                 ProcessExit::Exited {
@@ -2118,7 +2118,7 @@ graph app : App {
                     provenance: IngressProvenance::single(node::Path::new(["test"]).unwrap()),
                     draft: EnvelopeDraft {
                         port: node::Port::new("in").unwrap(),
-                        data: Data::materialized(Value::Text(key.into())),
+                        data: Data::materialized(Value::String(key.into())),
                         ext: Namespace::new(),
                     },
                     sequence: IngressSequence::Next,
@@ -2153,7 +2153,7 @@ graph app : App {
                         if failed {
                             vec![]
                         } else {
-                            vec![Data::materialized(Value::Text(
+                            vec![Data::materialized(Value::String(
                                 if alice { "alice" } else { "bob" }.into(),
                             ))]
                         },
@@ -2178,14 +2178,9 @@ graph app : App {
                 .unwrap();
         }
         assert_eq!(execution.outputs().len(), if now == 0 { 2 } else { 4 });
-        assert!(
-            execution
-                .outputs()
-                .iter()
-                .take(2)
-                .all(|output| output.envelope.data()
-                    == &Data::materialized(Value::Text("bob".into())))
-        );
+        assert!(execution.outputs().iter().take(2).all(
+            |output| output.envelope.data() == &Data::materialized(Value::String("bob".into()))
+        ));
     }
     assert!(execution.is_stable());
     assert_eq!(

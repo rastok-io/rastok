@@ -329,7 +329,7 @@ impl Reader<'_> {
         match self.bytes.get(self.pos) {
             Some(b'{') => self.object(depth),
             Some(b'[') => self.array(depth),
-            Some(b'"') => Ok(Value::Text(self.string()?)),
+            Some(b'"') => Ok(Value::String(self.string()?)),
             Some(b't') => self.keyword("true", Value::Bool(true)),
             Some(b'f') => self.keyword("false", Value::Bool(false)),
             Some(b'n') => self.keyword("null", Value::Null),
@@ -663,7 +663,7 @@ mod tests {
     #[test]
     fn every_json_form_parses() {
         assert_eq!(parsed("42"), Value::Int(42));
-        assert_eq!(parsed("\"x\""), Value::Text(String::from("x")));
+        assert_eq!(parsed("\"x\""), Value::String(String::from("x")));
         assert_eq!(parsed("true"), Value::Bool(true));
         assert_eq!(parsed("null"), Value::Null);
         assert_eq!(
@@ -750,7 +750,7 @@ mod oracle {
         match (ours, theirs) {
             (Value::Null, serde_json::Value::Null) => true,
             (Value::Bool(a), serde_json::Value::Bool(b)) => a == b,
-            (Value::Text(a), serde_json::Value::String(b)) => a == b,
+            (Value::String(a), serde_json::Value::String(b)) => a == b,
             (Value::Int(a), serde_json::Value::Number(b)) => b.as_i64() == Some(*a),
             (Value::Uint(a), serde_json::Value::Number(b)) => b.as_u64() == Some(*a),
             (Value::Double(a), serde_json::Value::Number(b)) => b.as_f64() == Some(*a),
@@ -868,7 +868,7 @@ fn write_into(
                 crate::datatype::FloatType::Binary64,
             ));
         }
-        Value::Text(v) => write_string(v, out),
+        Value::String(v) => write_string(v, out),
         Value::Bytes(_) => {
             return Err(JsonError {
                 offset: 0,
@@ -1055,7 +1055,7 @@ mod writer_tests {
         assert_eq!(round, crate::value::Value::Int(2));
         // Escapes.
         assert_eq!(
-            write_value(&Value::Text(String::from("a\"\n"))).unwrap(),
+            write_value(&Value::String(String::from("a\"\n"))).unwrap(),
             "\"a\\\"\\n\""
         );
     }
@@ -1073,7 +1073,7 @@ mod writer_tests {
             (String::from("n"), Value::Int(42)),
             (
                 String::from("tags"),
-                Value::Array(vec![Value::Text(String::from("x"))]),
+                Value::Array(vec![Value::String(String::from("x"))]),
             ),
         ]);
         let written = write_value(&value).unwrap();

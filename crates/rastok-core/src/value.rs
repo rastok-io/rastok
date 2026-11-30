@@ -14,7 +14,7 @@ use alloc::vec::Vec;
 use core::fmt;
 
 /// A materialized Rastok logical value.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub enum Value {
     /// Boolean.
     Bool(bool),
@@ -26,7 +26,7 @@ pub enum Value {
     /// the resolved type constrains their original width.
     Double(f64),
     /// UTF-8 text.
-    Text(String),
+    String(String),
     /// Opaque bytes.
     Bytes(Vec<u8>),
     /// Duration in nanoseconds.
@@ -93,6 +93,61 @@ pub enum Value {
     TaggedUnion(Box<TaggedUnionValue>),
 }
 
+// The Lab includes this representation in diagnostic detail fields. A Rust
+// rename must not change those fields, including values nested in containers.
+impl fmt::Debug for Value {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (tag, payload): (&str, &dyn fmt::Debug) = match self {
+            Self::Bool(v) => ("Bool", v),
+            Self::Int(v) => ("Int", v),
+            Self::Uint(v) => ("Uint", v),
+            Self::Double(v) => ("Double", v),
+            Self::String(v) => ("Text", v),
+            Self::Bytes(v) => ("Bytes", v),
+            Self::Duration(v) => ("Duration", v),
+            Self::Timestamp(v) => ("Timestamp", v),
+            Self::Date(v) => ("Date", v),
+            Self::Time(v) => ("Time", v),
+            Self::TimestampNtz(v) => ("TimestampNtz", v),
+            Self::Interval {
+                months,
+                days,
+                nanoseconds,
+            } => {
+                return f
+                    .debug_struct("Interval")
+                    .field("months", months)
+                    .field("days", days)
+                    .field("nanoseconds", nanoseconds)
+                    .finish();
+            }
+            Self::Uuid(v) => ("Uuid", v),
+            Self::Null => return f.write_str("Null"),
+            Self::Array(v) => ("Array", v),
+            Self::Map(v) => ("Map", v),
+            Self::KeyedMap(v) => ("KeyedMap", v),
+            Self::Struct(v) => ("Struct", v),
+            Self::Decimal { unscaled, scale } => {
+                return f
+                    .debug_struct("Decimal")
+                    .field("unscaled", unscaled)
+                    .field("scale", scale)
+                    .finish();
+            }
+            Self::Enum(v) => ("Enum", v),
+            Self::StructuralUnion { branch, value } => {
+                return f
+                    .debug_struct("StructuralUnion")
+                    .field("branch", branch)
+                    .field("value", value)
+                    .finish();
+            }
+            Self::TaggedUnion(v) => ("TaggedUnion", v),
+        };
+        f.debug_tuple(tag).field(payload).finish()
+    }
+}
+
 /// The semantic discriminant and closed payload of one tagged-union value.
 ///
 /// Keeping the pair behind one pointer prevents this uncommon composite from
@@ -118,7 +173,7 @@ impl PartialEq for Value {
                 crate::canonical_cbor::CanonicalDouble::new(*a)
                     == crate::canonical_cbor::CanonicalDouble::new(*b)
             }
-            (Self::Text(a), Self::Text(b)) => a == b,
+            (Self::String(a), Self::String(b)) => a == b,
             (Self::Bytes(a), Self::Bytes(b)) => a == b,
             (Self::Duration(a), Self::Duration(b)) => a == b,
             (Self::Timestamp(a), Self::Timestamp(b)) => a == b,
@@ -359,7 +414,7 @@ impl fmt::Display for ValueDefect {
             Self::DuplicateMapKey(_) => {
                 f.write_str("a map in which one canonical key appears twice")
             }
-            Self::NonCanonicalMapKey(ValueKind::Text) => {
+            Self::NonCanonicalMapKey(ValueKind::String) => {
                 f.write_str("a keyed map whose text key must use the text-map representation")
             }
             Self::NonCanonicalMapKey(kind) => {
@@ -400,7 +455,7 @@ impl fmt::Display for ValueError {
 impl core::error::Error for ValueError {}
 
 /// The materialized value category reported by a conformance refusal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ValueKind {
     /// A boolean.
     Bool,
@@ -409,7 +464,7 @@ pub enum ValueKind {
     /// A binary64.
     Double,
     /// Text.
-    Text,
+    String,
     /// Bytes.
     Bytes,
     /// A duration.
@@ -444,6 +499,34 @@ pub enum ValueKind {
     TaggedUnion,
 }
 
+// Codec refusals print these category names.
+impl fmt::Debug for ValueKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Bool => "Bool",
+            Self::Number => "Number",
+            Self::Double => "Double",
+            Self::String => "Text",
+            Self::Bytes => "Bytes",
+            Self::Duration => "Duration",
+            Self::Timestamp => "Timestamp",
+            Self::Date => "Date",
+            Self::Time => "Time",
+            Self::TimestampNtz => "TimestampNtz",
+            Self::Interval => "Interval",
+            Self::Uuid => "Uuid",
+            Self::Null => "Null",
+            Self::Array => "Array",
+            Self::Map => "Map",
+            Self::Struct => "Struct",
+            Self::Decimal => "Decimal",
+            Self::Enum => "Enum",
+            Self::StructuralUnion => "StructuralUnion",
+            Self::TaggedUnion => "TaggedUnion",
+        })
+    }
+}
+
 impl ValueKind {
     /// Returns the stable category of `value`.
     #[must_use]
@@ -452,7 +535,7 @@ impl ValueKind {
             Value::Bool(_) => Self::Bool,
             Value::Int(_) | Value::Uint(_) => Self::Number,
             Value::Double(_) => Self::Double,
-            Value::Text(_) => Self::Text,
+            Value::String(_) => Self::String,
             Value::Bytes(_) => Self::Bytes,
             Value::Duration(_) => Self::Duration,
             Value::Timestamp(_) => Self::Timestamp,
@@ -480,7 +563,7 @@ impl fmt::Display for ValueKind {
             Self::Bool => "bool",
             Self::Number => "number",
             Self::Double => "double",
-            Self::Text => "string",
+            Self::String => "string",
             Self::Bytes => "bytes",
             Self::Duration => "duration",
             Self::Timestamp => "timestamp",
@@ -618,12 +701,12 @@ mod tests {
     #[test]
     fn keyed_map_order_is_presentation_not_value_identity() {
         let ascending = Value::KeyedMap(alloc::vec![
-            (Value::Int(1), Value::Text(String::from("a"))),
-            (Value::Int(2), Value::Text(String::from("b"))),
+            (Value::Int(1), Value::String(String::from("a"))),
+            (Value::Int(2), Value::String(String::from("b"))),
         ]);
         let descending = Value::KeyedMap(alloc::vec![
-            (Value::Int(2), Value::Text(String::from("b"))),
-            (Value::Int(1), Value::Text(String::from("a"))),
+            (Value::Int(2), Value::String(String::from("b"))),
+            (Value::Int(1), Value::String(String::from("a"))),
         ]);
         assert_eq!(ascending, descending);
         assert_eq!(

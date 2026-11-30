@@ -420,13 +420,13 @@ graph app : App {
         plan::PortDecl {
             port: Port::new("in").unwrap(),
             direction: PortDirection::Input,
-            ty: Some(DataType::Text),
+            ty: Some(DataType::String),
             annotations: Default::default(),
         },
         plan::PortDecl {
             port: Port::new("out").unwrap(),
             direction: PortDirection::Output,
-            ty: Some(DataType::Text),
+            ty: Some(DataType::String),
             annotations: Default::default(),
         },
     ];
@@ -677,7 +677,7 @@ fn a_persistent_graph_owned_instance_is_a_valid_route_scope() {
             String::from("sys"),
             String::from("id"),
         ]),
-        ty: DataType::Text,
+        ty: DataType::String,
     });
     ValidatedExecutionPlan::try_new(raw).expect("R3 routes through Graph-owned key frames");
 }
@@ -687,7 +687,7 @@ fn a_data_key_without_an_admission_signature_never_trusts_its_claimed_type() {
     let mut raw = bare_operator_plan();
     raw.nodes[1].instance.key = Some(expr::Tree {
         root: expr::Expr::Path(vec![String::from("data")]),
-        ty: DataType::Text,
+        ty: DataType::String,
     });
 
     assert_eq!(
@@ -713,7 +713,7 @@ fn instance_key_type_is_a_derived_fact_not_a_package_claim() {
         ValidatedExecutionPlan::try_new(metadata).unwrap_err(),
         PlanValidationError::InstanceKeyTypeMismatch {
             owner: String::from("worker"),
-            expected: DataType::Text,
+            expected: DataType::String,
             found: DataType::BYTES,
         }
     );
@@ -727,7 +727,7 @@ fn instance_key_type_is_a_derived_fact_not_a_package_claim() {
         ValidatedExecutionPlan::try_new(data).unwrap_err(),
         PlanValidationError::InstanceKeyTypeMismatch {
             owner: String::from("relay"),
-            expected: DataType::Text,
+            expected: DataType::String,
             found: DataType::BYTES,
         }
     );
@@ -741,7 +741,7 @@ fn instance_key_type_is_a_derived_fact_not_a_package_claim() {
         ValidatedExecutionPlan::try_from_lowered(lowering_claim).unwrap_err(),
         PlanValidationError::InstanceKeyTypeMismatch {
             owner: String::from("relay"),
-            expected: DataType::Text,
+            expected: DataType::String,
             found: DataType::BYTES,
         },
         "the compiler-only door closes only an actual inference placeholder"
@@ -901,7 +901,7 @@ fn validation_rebuilds_indexes_from_changed_reference_wiring() {
         .iter_mut()
         .find(|decl| decl.port.name() == "out")
         .unwrap()
-        .ty = Some(DataType::Text);
+        .ty = Some(DataType::String);
     let shell = owner_slot(&changed, "shell");
     let rule = wiring(&mut changed)
         .iter_mut()
@@ -1017,10 +1017,10 @@ fn an_owner_value_cannot_lie_about_its_evaluation_site() {
         name: String::from("workdir"),
         site: plan::EvaluationSite::Instance,
         expr: expr::Tree {
-            root: expr::Expr::Literal(rastok::value::Value::Text(String::from("/tmp"))),
-            ty: DataType::Text,
+            root: expr::Expr::Literal(rastok::value::Value::String(String::from("/tmp"))),
+            ty: DataType::String,
         },
-        resolved: Some(rastok::value::Value::Text(String::from("/tmp"))),
+        resolved: Some(rastok::value::Value::String(String::from("/tmp"))),
         annotations: Default::default(),
     });
 
@@ -1131,8 +1131,8 @@ fn an_owner_value_cannot_claim_a_later_phase_for_a_literal() {
         name: String::from("workdir"),
         site: plan::EvaluationSite::Instance,
         expr: expr::Tree {
-            root: expr::Expr::Literal(rastok::value::Value::Text(String::from("/tmp"))),
-            ty: DataType::Text,
+            root: expr::Expr::Literal(rastok::value::Value::String(String::from("/tmp"))),
+            ty: DataType::String,
         },
         resolved: None,
         annotations: Default::default(),
@@ -1167,8 +1167,8 @@ fn a_dynamic_attribute_cannot_claim_a_later_phase_for_a_literal() {
     *command = plan::AttrSetting::Expr {
         site: plan::EvaluationSite::Instance,
         expr: expr::Tree {
-            root: expr::Expr::Literal(rastok::value::Value::Text(String::from("cat"))),
-            ty: DataType::Text,
+            root: expr::Expr::Literal(rastok::value::Value::String(String::from("cat"))),
+            ty: DataType::String,
         },
     };
 
@@ -1200,14 +1200,14 @@ fn a_dynamic_attribute_requires_a_registry_free_contract_authority() {
             site: plan::EvaluationSite::Instance,
             expr: expr::Tree {
                 root: expr::Expr::Path(vec![String::from("instance"), String::from("key")]),
-                ty: DataType::Text,
+                ty: DataType::String,
             },
         },
     )];
     let owner = owner_slot(&raw, "shell");
     raw.nodes[owner.index()].instance.key = Some(expr::Tree {
-        root: expr::Expr::Literal(rastok::value::Value::Text(String::from("tenant"))),
-        ty: DataType::Text,
+        root: expr::Expr::Literal(rastok::value::Value::String(String::from("tenant"))),
+        ty: DataType::String,
     });
 
     assert_eq!(
@@ -1224,15 +1224,15 @@ fn instance_values_and_authorized_connector_settings_share_one_phase_judge() {
     let mut raw = raw_probe();
     let shell_owner = owner_slot(&raw, "shell");
     raw.nodes[shell_owner.index()].instance.key = Some(expr::Tree {
-        root: expr::Expr::Literal(rastok::value::Value::Text(String::from("tenant"))),
-        ty: DataType::Text,
+        root: expr::Expr::Literal(rastok::value::Value::String(String::from("tenant"))),
+        ty: DataType::String,
     });
     raw.nodes[shell_owner.index()].vals.push(plan::OwnerValue {
         name: String::from("workdir"),
         site: plan::EvaluationSite::Instance,
         expr: expr::Tree {
             root: expr::Expr::Path(vec![String::from("instance"), String::from("key")]),
-            ty: DataType::Text,
+            ty: DataType::String,
         },
         resolved: None,
         annotations: Default::default(),
@@ -1255,7 +1255,7 @@ fn instance_values_and_authorized_connector_settings_share_one_phase_judge() {
         site: plan::EvaluationSite::Instance,
         expr: expr::Tree {
             root: expr::Expr::Path(vec![String::from("workdir")]),
-            ty: DataType::Text,
+            ty: DataType::String,
         },
     };
 
@@ -1273,7 +1273,7 @@ fn a_raw_instance_key_admits_sys_but_not_destination_context() {
                 String::from("sys"),
                 String::from("id"),
             ]),
-            ty: DataType::Text,
+            ty: DataType::String,
         }),
         lifetime: instance::Lifetime::Persistent,
         closing: None,
@@ -1284,7 +1284,7 @@ fn a_raw_instance_key_admits_sys_but_not_destination_context() {
 
     owner_mut(&mut raw, "relay").instance.key = Some(expr::Tree {
         root: expr::Expr::Path(vec![String::from("instance"), String::from("key")]),
-        ty: DataType::Text,
+        ty: DataType::String,
     });
     assert_eq!(
         ValidatedExecutionPlan::try_new(raw).unwrap_err(),
@@ -2330,7 +2330,7 @@ graph app : App {
     };
     *value = plan::EmitValue::Data(expr::Tree {
         root: expr::Expr::Path(vec!["data".into()]),
-        ty: DataType::Text,
+        ty: DataType::String,
     });
     let result = ValidatedExecutionPlan::try_new(raw);
     assert!(
@@ -2387,7 +2387,7 @@ fn a_duplicated_map_literal_key_refuses() {
 fn an_unbound_asset_call_has_its_own_plan_refusal() {
     let plan = with_setvar_root(expr::Expr::Call {
         function: expr::Function::Asset,
-        args: vec![expr::Expr::Literal(rastok::value::Value::Text(
+        args: vec![expr::Expr::Literal(rastok::value::Value::String(
             String::from("assets/logo.png"),
         ))],
     });

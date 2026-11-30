@@ -779,7 +779,7 @@ mod tests {
 
     #[test]
     fn loop_expiry_keeps_the_exact_iteration_carrier() {
-        let DataType::TaggedUnion(union) = loop_expired_type(DataType::Text).unwrap() else {
+        let DataType::TaggedUnion(union) = loop_expired_type(DataType::String).unwrap() else {
             panic!("LoopExpired is a tagged union");
         };
         let [case] = union.cases() else {
@@ -790,6 +790,6 @@ mod tests {
             panic!("LoopExpired keeps one last_state field");
         };
         assert_eq!(field.name(), "last_state");
-        assert_eq!(field.ty(), &DataType::Text);
+        assert_eq!(field.ty(), &DataType::String);
     }
 }

@@ -20,7 +20,7 @@ use alloc::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PortDataType {
     /// UTF-8 text.
-    Text,
+    String,
     /// Variable-size opaque bytes.
     Bytes,
     /// Explicit dynamic payload tree.
@@ -44,7 +44,7 @@ impl PortDataType {
     /// Returns the canonical type constructor's invariant violation.
     pub fn resolve(self) -> Result<crate::datatype::DataType, crate::datatype::TypeError> {
         match self {
-            Self::Text => Ok(crate::datatype::DataType::Text),
+            Self::String => Ok(crate::datatype::DataType::String),
             Self::Bytes => Ok(crate::datatype::DataType::BYTES),
             Self::Variant => Ok(crate::datatype::DataType::Variant),
             Self::ProcessExit => crate::connector::stdlib::process_exit_type(),
@@ -424,18 +424,18 @@ pub enum DefaultValue {
 /// DECLARED for deferred modes (the sheet says exactly what it knows) and
 /// admitted only behind [`ModeSupport::Deferred`]. Hosted catalogue validation
 /// checks this before accepting a definition.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum ValueDomain {
     /// A plan-constant boolean guarantee, not a choice word.
     Boolean,
     /// One of a closed set of bare words.
     Choice(&'static [&'static str]),
     /// A constant text value.
-    Text,
+    String,
     /// A constant opaque byte value.
     Bytes,
     /// A constant list of text values.
-    TextList,
+    StringList,
     /// A non-empty, duplicate-free ordered list drawn from a closed text set.
     ChoiceList(&'static [&'static str]),
     /// A constant duration value.
@@ -445,7 +445,7 @@ pub enum ValueDomain {
     /// share: what validates is what executes.
     ByteSize,
     /// A string-keyed map whose values are all strings.
-    TextMap,
+    StringMap,
     /// Known request fields as a typed, width-subtyped struct. V1 owns
     /// `content_type: string(255)`; absent fields remain absent.
     TypedHttpHeaders,
@@ -461,6 +461,28 @@ pub enum ValueDomain {
     Map,
 }
 
+// Attribute diagnostics predate the public domain names in the catalog.
+impl core::fmt::Debug for ValueDomain {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::Boolean => "Boolean",
+            Self::Choice(v) => return f.debug_tuple("Choice").field(v).finish(),
+            Self::String => "Text",
+            Self::Bytes => "Bytes",
+            Self::StringList => "TextList",
+            Self::ChoiceList(v) => return f.debug_tuple("ChoiceList").field(v).finish(),
+            Self::Duration => "Duration",
+            Self::ByteSize => "ByteSize",
+            Self::StringMap => "TextMap",
+            Self::TypedHttpHeaders => "TypedHttpHeaders",
+            Self::CustomHttpHeaders => "CustomHttpHeaders",
+            Self::ExprPath => "ExprPath",
+            Self::Struct => "Struct",
+            Self::Map => "Map",
+        })
+    }
+}
+
 impl ValueDomain {
     /// Whether this domain is implemented by the current build's
     /// validation — the others may only appear behind a deferred
@@ -471,13 +493,13 @@ impl ValueDomain {
             self,
             Self::Boolean
                 | Self::Choice(_)
-                | Self::Text
+                | Self::String
                 | Self::Bytes
-                | Self::TextList
+                | Self::StringList
                 | Self::ChoiceList(_)
                 | Self::Duration
                 | Self::ByteSize
-                | Self::TextMap
+                | Self::StringMap
                 | Self::TypedHttpHeaders
                 | Self::CustomHttpHeaders
                 | Self::ExprPath
@@ -491,21 +513,21 @@ impl ValueDomain {
     pub fn expression_type(&self) -> Option<crate::datatype::DataType> {
         match self {
             Self::Boolean => Some(crate::datatype::DataType::Bool),
-            Self::Text | Self::ByteSize => Some(crate::datatype::DataType::Text),
+            Self::String | Self::ByteSize => Some(crate::datatype::DataType::String),
             Self::Bytes => Some(crate::datatype::DataType::BYTES),
-            Self::TextList => Some(crate::datatype::DataType::array(
-                crate::datatype::DataType::Text,
+            Self::StringList => Some(crate::datatype::DataType::array(
+                crate::datatype::DataType::String,
             )),
             Self::ChoiceList(_) => Some(crate::datatype::DataType::array(
-                crate::datatype::DataType::Text,
+                crate::datatype::DataType::String,
             )),
             Self::Duration => Some(crate::datatype::DataType::DURATION),
-            Self::TextMap => Some(crate::datatype::DataType::text_map(
-                crate::datatype::DataType::Text,
+            Self::StringMap => Some(crate::datatype::DataType::text_map(
+                crate::datatype::DataType::String,
             )),
             Self::TypedHttpHeaders => None,
             Self::CustomHttpHeaders => Some(crate::plan::custom_http_headers_type()),
-            Self::ExprPath => Some(crate::datatype::DataType::Text),
+            Self::ExprPath => Some(crate::datatype::DataType::String),
             Self::Choice(_) | Self::Struct | Self::Map => None,
         }
     }
@@ -529,19 +551,19 @@ impl ValueDomain {
         match self {
             Self::Boolean => matches!(value, crate::value::Value::Bool(_)),
             Self::Choice(_) | Self::ExprPath | Self::Struct | Self::Map => false,
-            Self::Text => matches!(value, crate::value::Value::Text(_)),
+            Self::String => matches!(value, crate::value::Value::String(_)),
             Self::Bytes => matches!(value, crate::value::Value::Bytes(_)),
-            Self::TextList => match value {
+            Self::StringList => match value {
                 crate::value::Value::Array(items) => items
                     .iter()
-                    .all(|item| matches!(item, crate::value::Value::Text(_))),
+                    .all(|item| matches!(item, crate::value::Value::String(_))),
                 _ => false,
             },
             Self::ChoiceList(words) => match value {
                 crate::value::Value::Array(items) if !items.is_empty() => {
                     let mut seen = alloc::collections::BTreeSet::new();
                     items.iter().all(|item| match item {
-                        crate::value::Value::Text(word) => {
+                        crate::value::Value::String(word) => {
                             words.contains(&word.as_str()) && seen.insert(word.as_str())
                         }
                         _ => false,
@@ -551,12 +573,12 @@ impl ValueDomain {
             },
             Self::Duration => matches!(value, crate::value::Value::Duration(_)),
             Self::ByteSize => {
-                matches!(value, crate::value::Value::Text(text) if byte_size(text).is_some())
+                matches!(value, crate::value::Value::String(text) if byte_size(text).is_some())
             }
-            Self::TextMap => match value {
+            Self::StringMap => match value {
                 crate::value::Value::Map(entries) => entries
                     .values()
-                    .all(|value| matches!(value, crate::value::Value::Text(_))),
+                    .all(|value| matches!(value, crate::value::Value::String(_))),
                 _ => false,
             },
             Self::TypedHttpHeaders => crate::plan::typed_http_headers_value_holds(value),

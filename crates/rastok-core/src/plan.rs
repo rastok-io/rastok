@@ -74,7 +74,7 @@ pub fn standard_ext_field_type(field: &str) -> Option<DataType> {
         | "http_version"
         | "session_id"
         | "websocket_origin"
-        | "websocket_subprotocol" => Some(DataType::Text),
+        | "websocket_subprotocol" => Some(DataType::String),
         "http_headers" => Some(http_headers_type()),
         "http_status" => Some(DataType::INT),
         _ => None,
@@ -152,7 +152,7 @@ pub fn typed_http_headers_value_holds(value: &crate::value::Value) -> bool {
         return false;
     };
     fields.iter().all(|(name, value)| match name.as_str() {
-        "content_type" => matches!(value, crate::value::Value::Text(s) if crate::datatype::canonical_media_type(s).is_ok()),
+        "content_type" => matches!(value, crate::value::Value::String(s) if crate::datatype::canonical_media_type(s).is_ok()),
         _ => false,
     })
 }
@@ -161,7 +161,7 @@ pub fn typed_http_headers_value_holds(value: &crate::value::Value) -> bool {
 /// casing in source, while values are explicit ordered UTF-8 field lines.
 #[must_use]
 pub fn custom_http_headers_type() -> DataType {
-    DataType::text_map(DataType::array(DataType::Text))
+    DataType::text_map(DataType::array(DataType::String))
 }
 
 fn http_header_token_holds(name: &str) -> bool {
@@ -235,7 +235,7 @@ pub fn custom_http_headers_value_holds(value: &crate::value::Value) -> bool {
             && canonical_names.insert(canonical)
             && matches!(values, crate::value::Value::Array(values)
                 if !values.is_empty() && values.iter().all(|value|
-                    matches!(value, crate::value::Value::Text(text)
+                    matches!(value, crate::value::Value::String(text)
                         if http_header_text_holds(text))))
     })
 }
@@ -261,7 +261,7 @@ pub fn canonical_request_headers(
     };
     for (name, value) in fields {
         match (name.as_str(), value) {
-            ("content_type", crate::value::Value::Text(value)) => {
+            ("content_type", crate::value::Value::String(value)) => {
                 result.insert(
                     String::from("content-type"),
                     crate::value::Value::Array(alloc::vec![crate::value::Value::Bytes(
@@ -285,7 +285,7 @@ pub fn canonical_request_headers(
         let values = values
             .iter()
             .map(|value| match value {
-                crate::value::Value::Text(value) => {
+                crate::value::Value::String(value) => {
                     Some(crate::value::Value::Bytes(value.as_bytes().to_vec()))
                 }
                 _ => None,

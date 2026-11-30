@@ -38,7 +38,7 @@ impl OutboundDrivers for World {
         self.starts += 1;
         let channel = || {
             (0..self.frames)
-                .map(|_| Data::materialized(Value::Text("x".repeat(self.bytes))))
+                .map(|_| Data::materialized(Value::String("x".repeat(self.bytes))))
                 .collect()
         };
         self.ready.push(CallResponse {
@@ -89,7 +89,7 @@ pub(super) fn run(plan: &ValidatedExecutionPlan, hash: SemanticHash) -> usize {
                 provenance: IngressProvenance::single(Path::new(["spike"]).unwrap()),
                 draft: EnvelopeDraft {
                     port: Port::new("in").unwrap(),
-                    data: Data::materialized(Value::Text(String::from("request"))),
+                    data: Data::materialized(Value::String(String::from("request"))),
                     ext: Namespace::new(),
                 },
                 sequence: IngressSequence::Next,

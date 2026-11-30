@@ -197,7 +197,7 @@ impl OutboundCall for RoutingDriver {
         self.answers.push(CallResponse {
             call_id: intent.call_id,
             completion: Completion::process(
-                vec![Data::materialized(Value::Text(self.family.clone()))],
+                vec![Data::materialized(Value::String(self.family.clone()))],
                 Vec::new(),
                 ProcessExit::Exited {
                     exit_code: 0,
@@ -548,7 +548,7 @@ fn a_both_role_family_exposes_one_shared_bound_object() {
     let preparation = OutboundDrivers::prepare_request(
         &mut drivers,
         &node::Path::new(["first"]).unwrap(),
-        &Data::materialized(Value::Text(String::from("request"))),
+        &Data::materialized(Value::String(String::from("request"))),
         &BTreeMap::new(),
     )
     .unwrap();
@@ -777,7 +777,7 @@ fn one_both_role_session_driver_correlates_concurrent_openings_and_writes() {
             provenance: IngressProvenance::single(node::Path::new(["world"]).unwrap()),
             draft: EnvelopeDraft {
                 port: node::Port::new("in").unwrap(),
-                data: Data::materialized(Value::Text(String::from("hello"))),
+                data: Data::materialized(Value::String(String::from("hello"))),
                 ext: Namespace::new(),
             },
             sequence: IngressSequence::Next,
@@ -923,12 +923,12 @@ fn a_session_driver_passes_the_exchange_specific_conformance_fixture() {
         plan: &plan,
         connector: node::Path::new(["first"]).unwrap(),
         openings: [
-            Data::materialized(Value::Text(String::from("open-a"))),
-            Data::materialized(Value::Text(String::from("open-b"))),
+            Data::materialized(Value::String(String::from("open-a"))),
+            Data::materialized(Value::String(String::from("open-b"))),
         ],
         writes: [
-            Data::materialized(Value::Text(String::from("write-a"))),
-            Data::materialized(Value::Text(String::from("write-b"))),
+            Data::materialized(Value::String(String::from("write-a"))),
+            Data::materialized(Value::String(String::from("write-b"))),
         ],
         terminal,
         resolved_settings: BTreeMap::new(),
@@ -1170,7 +1170,7 @@ fn inbound_proposal(reference: u64, port: &str) -> PendingIngress {
             provenance: IngressProvenance::single(node::Path::new(["source"]).unwrap()),
             draft: EnvelopeDraft {
                 port: node::Port::new(port).unwrap(),
-                data: Data::materialized(Value::Text(format!("event-{reference}"))),
+                data: Data::materialized(Value::String(format!("event-{reference}"))),
                 ext: Namespace::new(),
             },
             sequence: IngressSequence::Next,
@@ -1283,7 +1283,7 @@ codec = string
                 provenance: IngressProvenance::single(node::Path::new(["server"]).unwrap()),
                 draft: EnvelopeDraft {
                     port: node::Port::conventional_out(),
-                    data: Data::materialized(Value::Text(String::from("request"))),
+                    data: Data::materialized(Value::String(String::from("request"))),
                     ext: Namespace::new(),
                 },
                 sequence: IngressSequence::Next,
@@ -1417,7 +1417,7 @@ fn a_graph_response_closes_its_original_inbound_call_without_an_outbound_call() 
                 provenance: IngressProvenance::single(node::Path::new(["server"]).unwrap()),
                 draft: EnvelopeDraft {
                     port: node::Port::conventional_out(),
-                    data: Data::materialized(Value::Text(String::from("request"))),
+                    data: Data::materialized(Value::String(String::from("request"))),
                     ext: Namespace::new(),
                 },
                 sequence: IngressSequence::Next,
@@ -1505,7 +1505,7 @@ fn a_graph_response_closes_its_original_inbound_call_without_an_outbound_call() 
         assert_eq!(state.responses[0].call_id, call_id);
         assert_eq!(
             state.responses[0].response.data(),
-            &Data::materialized(Value::Text(String::from("response")))
+            &Data::materialized(Value::String(String::from("response")))
         );
     }
     let report = drivers.poll_inbound_call_events(&mut execution).unwrap();
@@ -1554,7 +1554,7 @@ fn a_response_after_the_inbound_call_closed_is_discarded_and_journaled() {
                 provenance: IngressProvenance::single(node::Path::new(["server"]).unwrap()),
                 draft: EnvelopeDraft {
                     port: node::Port::conventional_out(),
-                    data: Data::materialized(Value::Text(String::from("late"))),
+                    data: Data::materialized(Value::String(String::from("late"))),
                     ext: Namespace::new(),
                 },
                 sequence: IngressSequence::Next,
@@ -1812,7 +1812,7 @@ fn an_event_driver_passes_the_exchange_specific_conformance_fixture() {
     let fixture = crate::connector::drivers::conformance::EventTestFixture {
         contract,
         plan: &plan,
-        expected_outputs: vec![Data::materialized(Value::Text(String::from("event-4")))],
+        expected_outputs: vec![Data::materialized(Value::String(String::from("event-4")))],
     };
 
     let report = crate::connector::drivers::conformance::verify_event(&fixture, &registry);
@@ -1849,7 +1849,7 @@ fn two_connector_families_bind_and_route_without_execution_name_dispatch() {
                 provenance: IngressProvenance::single(node::Path::new(["test"]).unwrap()),
                 draft: EnvelopeDraft {
                     port: node::Port::new("in").unwrap(),
-                    data: Data::materialized(Value::Text(String::from("request"))),
+                    data: Data::materialized(Value::String(String::from("request"))),
                     ext: Namespace::new(),
                 },
                 sequence: IngressSequence::Next,
@@ -1876,7 +1876,7 @@ fn two_connector_families_bind_and_route_without_execution_name_dispatch() {
     );
     assert_eq!(
         execution.outputs()[0].envelope.data(),
-        &Data::materialized(Value::Text(String::from("org.rastok.test/beta@1")))
+        &Data::materialized(Value::String(String::from("org.rastok.test/beta@1")))
     );
     assert!(
         drivers.calls.is_empty(),

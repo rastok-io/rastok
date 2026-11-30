@@ -190,7 +190,7 @@ mod tests {
     fn fixture() -> (Decoder, Envelope, rp::OperationId, RetryRecord) {
         let source = Envelope::new(
             Meta::new(MetaSys::root(Id::from_bytes([1; 16]), 1)),
-            Data::materialized(Value::Text("request".into())),
+            Data::materialized(Value::String("request".into())),
         );
         let mut reader = Decoder::default();
         reader.envelope(&envelope(&source)).unwrap();
@@ -208,7 +208,7 @@ mod tests {
                     envelope: source.meta().sys().id(),
                     prepared: PreparedRequest::seal(vec![0, 1, 255]),
                     settings: BTreeMap::from([
-                        ("command".into(), Value::Text("cat".into())),
+                        ("command".into(), Value::String("cat".into())),
                         ("timeout".into(), Value::Duration(100)),
                     ]),
                     key: Some("stable-key".into()),

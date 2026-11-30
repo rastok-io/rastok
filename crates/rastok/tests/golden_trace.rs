@@ -118,7 +118,7 @@ fn run(source: &str) -> Vec<Record> {
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
     let mut world = EchoWorld::default();
-    let data = vec![(String::from("text"), Value::Text(String::from("salut")))];
+    let data = vec![(String::from("text"), Value::String(String::from("salut")))];
     execution
         .accept_input(
             &mut journal,

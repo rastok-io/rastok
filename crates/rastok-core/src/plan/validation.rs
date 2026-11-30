@@ -1333,9 +1333,9 @@ fn instance_key_signature(
 ) -> expr::Signature {
     let mut signature = expr::Signature::new()
         .with("data", input)
-        .with("meta.sys.id", DataType::Text)
+        .with("meta.sys.id", DataType::String)
         .with("meta.sys.parent_id", DataType::Variant)
-        .with("meta.sys.origin_id", DataType::Text)
+        .with("meta.sys.origin_id", DataType::String)
         .with("meta.sys.graph_version", DataType::INT);
     for field in crate::plan::STANDARD_EXT_FIELDS {
         if let Some(ty) = crate::plan::standard_ext_field_type(field) {
@@ -1514,7 +1514,7 @@ fn schema_well_formed(
         // EXACTLY the checker's static list and `meta_conforms`'s
         // vocabulary — a schema no value can satisfy must not
         // validate (uint has no leaf representation).
-        matches!(ty, DataType::Bool | DataType::Text | DataType::Variant)
+        matches!(ty, DataType::Bool | DataType::String | DataType::Variant)
             || ty == &DataType::INT
             || ty == &DataType::DOUBLE
             || ty == &DataType::BYTES
@@ -3853,7 +3853,7 @@ fn collect_writable_meta_reads(expression: &expr::Expr, reads: &mut BTreeSet<Wri
         expr::Expr::Call {
             function: expr::Function::OptionalMember,
             args,
-        } if matches!(args.as_slice(), [expr::Expr::Path(p), expr::Expr::Literal(crate::value::Value::Text(_))]
+        } if matches!(args.as_slice(), [expr::Expr::Path(p), expr::Expr::Literal(crate::value::Value::String(_))]
                 if matches!(p.as_slice(), [meta, zone] if meta == "meta" && matches!(zone.as_str(), "app" | "ext"))) =>
             {}
         expr::Expr::Call { args, .. } | expr::Expr::List(args) => {

@@ -995,7 +995,7 @@ fn substitute_constants(
         }) {
             let rendered = expr::Tree {
                 root: expression.clone(),
-                ty: DataType::Text,
+                ty: DataType::String,
             };
             // Leave a fault on its original execution path; folding must
             // not execute an otherwise unreachable handler at build time.
@@ -1033,7 +1033,7 @@ fn substitute_constants(
         for segment in &segments[1..] {
             result = expr::Expr::Index {
                 base: Box::new(result),
-                index: Box::new(expr::Expr::Literal(crate::value::Value::Text(
+                index: Box::new(expr::Expr::Literal(crate::value::Value::String(
                     segment.clone(),
                 ))),
             };
@@ -1484,7 +1484,7 @@ impl Writer<'_> {
             return;
         }
         if let DataType::Map(map) = ty
-            && map.key() == &DataType::Text
+            && map.key() == &DataType::String
         {
             self.tag(12);
             self.ty(map.value());
@@ -1493,8 +1493,8 @@ impl Writer<'_> {
 
         match ty {
             DataType::Bool => self.tag(1),
-            DataType::Text => self.tag(5),
-            DataType::BoundedText(max) => {
+            DataType::String => self.tag(5),
+            DataType::BoundedString(max) => {
                 self.tag(26);
                 self.u32(*max);
             }
@@ -2156,7 +2156,7 @@ impl Writer<'_> {
                 self.tag(4);
                 self.hasher.update(&d.to_bits().to_le_bytes());
             }
-            crate::value::Value::Text(text) => {
+            crate::value::Value::String(text) => {
                 self.tag(5);
                 self.str(text);
             }
@@ -2322,7 +2322,7 @@ graph m0_probe : App {
         assert_eq!(spec.roles, crate::connector::ConnectorDirection::Outbound);
         assert_eq!(
             spec.attribute("command"),
-            Some(&AttrSetting::Value(crate::value::Value::Text(
+            Some(&AttrSetting::Value(crate::value::Value::String(
                 String::from("cat")
             )))
         );
@@ -2358,7 +2358,7 @@ graph m0_probe : App {
                 .find(|port| port.port().name() == "out")
                 .expect("the operator output")
                 .ty(),
-            &DataType::Text
+            &DataType::String
         );
     }
 
@@ -2807,9 +2807,9 @@ graph app : App {
             ),
             draft: crate::connector::exchange::EnvelopeDraft {
                 port: node::Port::new("in").expect("valid port"),
-                data: crate::envelope::Data::materialized(crate::value::Value::Text(String::from(
-                    "classified",
-                ))),
+                data: crate::envelope::Data::materialized(crate::value::Value::String(
+                    String::from("classified"),
+                )),
                 ext: crate::envelope::Namespace::new(),
             },
             sequence: crate::connector::exchange::IngressSequence::Next,
@@ -2923,9 +2923,9 @@ graph app : App {
             ),
             draft: crate::connector::exchange::EnvelopeDraft {
                 port: node::Port::new("in").expect("valid port"),
-                data: crate::envelope::Data::materialized(crate::value::Value::Text(String::from(
-                    "subject-42",
-                ))),
+                data: crate::envelope::Data::materialized(crate::value::Value::String(
+                    String::from("subject-42"),
+                )),
                 ext: crate::envelope::Namespace::new(),
             },
             sequence: crate::connector::exchange::IngressSequence::Next,

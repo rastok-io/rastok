@@ -766,7 +766,7 @@ mod tests {
                 provenance: IngressProvenance::single(node::Path::new(["lab"]).unwrap()),
                 draft: EnvelopeDraft {
                     port: node::Port::new("in").unwrap(),
-                    data: Data::materialized(Value::Text("request".into())),
+                    data: Data::materialized(Value::String("request".into())),
                     ext: Namespace::new(),
                 },
                 sequence: IngressSequence::Next,

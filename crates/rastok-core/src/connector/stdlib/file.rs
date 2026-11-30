@@ -208,7 +208,7 @@ pub const FILE: ConnectorContract = ConnectorContract {
         AttributeSpec {
             name: "path",
             presence: Presence::Required,
-            domain: ValueDomain::Text,
+            domain: ValueDomain::String,
             latest_site: EvaluationSite::Invocation,
         },
         AttributeSpec {
@@ -303,10 +303,10 @@ pub(super) fn validate(node: &Node, spec: &ConnectorSpec) -> Result<(), PlanVali
         }
     };
     match spec.attribute("path") {
-        Some(crate::plan::AttrSetting::Value(crate::value::Value::Text(_))) => {}
+        Some(crate::plan::AttrSetting::Value(crate::value::Value::String(_))) => {}
         Some(crate::plan::AttrSetting::Expr { site, expr })
             if matches!(site, EvaluationSite::Instance | EvaluationSite::Invocation)
-                && expr.ty == DataType::Text => {}
+                && expr.ty == DataType::String => {}
         Some(_) => {
             return Err(PlanValidationError::ContractAttributeMismatch {
                 node: node.path.clone(),
@@ -336,7 +336,7 @@ pub(super) fn validate(node: &Node, spec: &ConnectorSpec) -> Result<(), PlanVali
         }
     }
     match (mode, spec.attribute("max_read")) {
-        ("read", Some(crate::plan::AttrSetting::Value(crate::value::Value::Text(value))))
+        ("read", Some(crate::plan::AttrSetting::Value(crate::value::Value::String(value))))
             if crate::connector::byte_size(value).is_some() => {}
         ("read", None) => {
             return Err(PlanValidationError::MissingContractAttribute {

@@ -359,7 +359,7 @@ fn nested_dispositions_are_rederived_even_after_flattening() {
         .iter_mut()
         .find(|port| port.port.name() == "first")
         .unwrap()
-        .ty = Some(rastok::datatype::DataType::Text);
+        .ty = Some(rastok::datatype::DataType::String);
     assert!(matches!(plan::ValidatedExecutionPlan::try_new(forged),
         Err(plan::PlanValidationError::InvalidRouting(error))
         if error.kind == plan::RouteErrorKind::BoundaryTypeMismatch));

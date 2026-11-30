@@ -32,7 +32,7 @@ fn boot() -> BootBindings {
         DeploymentProfile::new(
             BTreeMap::from([(
                 EnvironmentName::new("MODEL_URL").unwrap(),
-                Value::Text("https://api.openai.com/v1/responses".into()),
+                Value::String("https://api.openai.com/v1/responses".into()),
             )]),
             BTreeMap::from([(
                 reference.clone(),

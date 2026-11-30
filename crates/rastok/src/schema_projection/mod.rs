@@ -174,7 +174,7 @@ pub(crate) fn object(entries: impl IntoIterator<Item = (String, Value)>) -> Valu
 }
 
 pub(crate) fn text(value: impl Into<String>) -> Value {
-    Value::Text(value.into())
+    Value::String(value.into())
 }
 
 pub(crate) fn as_object<'a>(
@@ -204,7 +204,7 @@ pub(crate) fn as_array<'a>(value: &'a Value, path: &str) -> Result<&'a [Value], 
 
 pub(crate) fn as_text<'a>(value: &'a Value, path: &str) -> Result<&'a str, ProjectionError> {
     match value {
-        Value::Text(text) => Ok(text),
+        Value::String(text) => Ok(text),
         _ => Err(ProjectionError::new(
             path,
             LossReason::InvalidSchema,

@@ -882,7 +882,7 @@ fn the_core_rejects_network_sheet_forgeries_without_a_contract_catalog() {
             .iter_mut()
             .find(|port| port.port.name() == "exit")
             .expect("the terminal port")
-            .ty = Some(rastok::datatype::DataType::Text);
+            .ty = Some(rastok::datatype::DataType::String);
     });
     assert!(matches!(
         wrong_exit,
@@ -952,13 +952,13 @@ fn a_duplicate_attribute_is_a_sheet_defect() {
         AttributeSpec {
             name: "x",
             presence: Presence::Optional,
-            domain: ValueDomain::Text,
+            domain: ValueDomain::String,
             latest_site: EvaluationSite::Plan,
         },
         AttributeSpec {
             name: "x",
             presence: Presence::Optional,
-            domain: ValueDomain::Text,
+            domain: ValueDomain::String,
             latest_site: EvaluationSite::Plan,
         },
     ];
@@ -1210,7 +1210,7 @@ fn same_as_and_mode_selected_ports_resolve_without_a_second_type_authority() {
                     choices: &[
                         PortTypeChoice {
                             word: "textual",
-                            ty: PortDataType::Text,
+                            ty: PortDataType::String,
                         },
                         PortTypeChoice {
                             word: "binary",
@@ -1287,7 +1287,7 @@ fn a_mode_local_attribute_cannot_ambiguously_select_a_port_type() {
                 attribute: "shape",
                 choices: &[PortTypeChoice {
                     word: "text",
-                    ty: PortDataType::Text,
+                    ty: PortDataType::String,
                 }],
             },
         }],
@@ -1344,7 +1344,7 @@ fn a_port_type_selector_is_structurally_plan_bound() {
                 attribute: "shape",
                 choices: &[PortTypeChoice {
                     word: "text",
-                    ty: PortDataType::Text,
+                    ty: PortDataType::String,
                 }],
             },
         }],
@@ -1473,7 +1473,7 @@ fn a_file_path_closes_at_invocation_and_defaults_travel() {
     assert_eq!(
         spec.attribute("max_read"),
         Some(&rastok::plan::AttrSetting::Value(
-            rastok::value::Value::Text(String::from("8MiB"))
+            rastok::value::Value::String(String::from("8MiB"))
         ))
     );
     assert!(matches!(
@@ -1481,7 +1481,7 @@ fn a_file_path_closes_at_invocation_and_defaults_travel() {
         Some(rastok::plan::AttrSetting::Expr {
             site: EvaluationSite::Invocation,
             expr,
-        }) if expr.ty == rastok::datatype::DataType::Text
+        }) if expr.ty == rastok::datatype::DataType::String
     ));
     let bytes = rastok::plan::encode(&compilation.plan, &compilation.hash);
     let (decoded, _) = rastok::plan::decode(&bytes).expect("the dynamic path round-trips");
@@ -1650,7 +1650,7 @@ fn a_selector_colliding_with_an_attribute_is_a_sheet_defect() {
     const MODE: &[AttributeSpec] = &[AttributeSpec {
         name: "mode",
         presence: Presence::Optional,
-        domain: ValueDomain::Text,
+        domain: ValueDomain::String,
         latest_site: EvaluationSite::Plan,
     }];
     const SELECTOR: ModeSelector = ModeSelector {
@@ -1677,7 +1677,7 @@ fn an_uncompilable_expression_default_is_a_sheet_defect() {
     const BAD: &[AttributeSpec] = &[AttributeSpec {
         name: "x",
         presence: Presence::Defaulted(DefaultValue::Expression("] not expr [")),
-        domain: ValueDomain::Text,
+        domain: ValueDomain::String,
         latest_site: EvaluationSite::Plan,
     }];
     assert!(matches!(
@@ -1695,7 +1695,7 @@ fn a_default_outside_its_domain_is_a_sheet_defect() {
     const MISFIT: &[AttributeSpec] = &[AttributeSpec {
         name: "x",
         presence: Presence::Defaulted(DefaultValue::Expression("1")),
-        domain: ValueDomain::Text,
+        domain: ValueDomain::String,
         latest_site: EvaluationSite::Plan,
     }];
     assert!(matches!(
@@ -1820,7 +1820,7 @@ fn every_default_travels_in_the_plan() {
     assert_eq!(
         get("max_output"),
         Some(rastok::plan::AttrSetting::Value(
-            rastok::value::Value::Text(String::from("8MiB"))
+            rastok::value::Value::String(String::from("8MiB"))
         ))
     );
     assert_eq!(
@@ -1993,7 +1993,7 @@ fn the_plan_gate_drops_no_argument_silently() {
         for (name, setting) in &mut spec.attributes {
             if name == "args" {
                 *setting = rastok::plan::AttrSetting::Value(rastok::value::Value::Array(vec![
-                    rastok::value::Value::Text(String::from("ok")),
+                    rastok::value::Value::String(String::from("ok")),
                     rastok::value::Value::Int(7),
                 ]));
             }
@@ -2076,7 +2076,7 @@ fn a_forged_process_cannot_smuggle_an_unknown_attribute() {
         if let rastok::plan::NodeKind::Connector(spec) = &mut node.body {
             spec.attributes.push((
                 String::from("mystery"),
-                rastok::plan::AttrSetting::Value(rastok::value::Value::Text(String::from(
+                rastok::plan::AttrSetting::Value(rastok::value::Value::String(String::from(
                     "hidden",
                 ))),
             ));
@@ -2111,14 +2111,14 @@ fn the_global_binder_requires_callable_connectors_but_skips_pure_outbound_source
                     port: rastok::node::Port::new("in").expect("a conventional port"),
                     direction: rastok::node::PortDirection::Input,
 
-                    ty: Some(rastok::datatype::DataType::Text),
+                    ty: Some(rastok::datatype::DataType::String),
                     annotations: Default::default(),
                 },
                 rastok::plan::PortDecl {
                     port: rastok::node::Port::new("out").expect("a conventional port"),
                     direction: rastok::node::PortDirection::Output,
 
-                    ty: Some(rastok::datatype::DataType::Text),
+                    ty: Some(rastok::datatype::DataType::String),
                     annotations: Default::default(),
                 },
                 rastok::plan::PortDecl {
@@ -2541,14 +2541,14 @@ fn constant_process_cwd_and_env_are_effective_plan_attributes() {
     assert_eq!(
         spec.attribute("cwd"),
         Some(&rastok::plan::AttrSetting::Value(
-            rastok::value::Value::Text(String::from("/"))
+            rastok::value::Value::String(String::from("/"))
         ))
     );
     assert!(matches!(
         spec.attribute("env"),
         Some(rastok::plan::AttrSetting::Value(rastok::value::Value::Map(entries)))
             if entries.get("RASTOK_PHASE_PROBE")
-                == Some(&rastok::value::Value::Text(String::from("bound")))
+                == Some(&rastok::value::Value::String(String::from("bound")))
     ));
 
     let invalid = process_graph(&format!("{FULL}\n    env = {{ \"COUNT\": 2 }}"));
@@ -2576,7 +2576,7 @@ fn sibling_modes_may_share_an_attribute_name() {
     const SHARED: &AttributeSpec = &AttributeSpec {
         name: "shared",
         presence: Presence::Optional,
-        domain: ValueDomain::Text,
+        domain: ValueDomain::String,
         latest_site: EvaluationSite::Plan,
     };
     const SELECTOR: ModeSelector = ModeSelector {
@@ -2631,7 +2631,7 @@ fn an_inexpressible_sheet_name_is_a_sheet_defect() {
     const BAD_ATTR: &[AttributeSpec] = &[AttributeSpec {
         name: "not a name",
         presence: Presence::Optional,
-        domain: ValueDomain::Text,
+        domain: ValueDomain::String,
         latest_site: EvaluationSite::Plan,
     }];
     assert_eq!(
@@ -2816,7 +2816,7 @@ fn a_registered_frontend_owns_framing_without_becoming_a_keyword() {
     assert_eq!(
         ContractCatalog::default().try_with_frontend(FrontendContract {
             name: "bad name",
-            reader: FrontendReader::Text,
+            reader: FrontendReader::String,
         }),
         Err(ContractValidationError::InexpressibleName("bad name")),
         "an admitted frontend contract must be writable before `!`"

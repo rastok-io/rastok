@@ -85,7 +85,7 @@ pub(crate) fn parse(
     for entry in raw.environment {
         let name = EnvironmentName::new(entry.name).map_err(DeploymentConfigError::Profile)?;
         if environment
-            .insert(name.clone(), Value::Text(entry.value))
+            .insert(name.clone(), Value::String(entry.value))
             .is_some()
         {
             return Err(DeploymentConfigError::DuplicateEnvironment(name));

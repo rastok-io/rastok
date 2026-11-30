@@ -375,7 +375,7 @@ impl Projector {
             ArrowType::FixedBinary(length) => ByteLength::new(*length)
                 .map(|length| DataType::Bytes(BinaryType::Fixed(length)))
                 .map_err(|error| type_error(path, error))?,
-            ArrowType::Text(_) => DataType::Text,
+            ArrowType::Text(_) => DataType::String,
             ArrowType::Date(unit) => DataType::Temporal(TemporalType::Date(*unit)),
             ArrowType::Time(unit) => DataType::Temporal(TemporalType::Time(*unit)),
             ArrowType::Timestamp {
@@ -553,8 +553,8 @@ fn reverse_type(
             precision: u32::from(decimal.precision()),
             scale: i32::from(decimal.scale()),
         },
-        DataType::Text => ArrowType::Text(ArrowTextKind::Utf8),
-        DataType::BoundedText(max) => {
+        DataType::String => ArrowType::Text(ArrowTextKind::Utf8),
+        DataType::BoundedString(max) => {
             return Err(ProjectionError::new(
                 path,
                 LossReason::LossyProjection,

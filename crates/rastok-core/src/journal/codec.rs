@@ -182,7 +182,7 @@ fn scalar(value: Value) -> Result<Scalar, Error> {
         Value::Bool(value) => Scalar::Bool(value),
         Value::Int(value) => Scalar::Int(value),
         Value::Double(value) => Scalar::Double(value),
-        Value::Text(value) => Scalar::Text(value),
+        Value::String(value) => Scalar::String(value),
         Value::Bytes(value) => Scalar::Bytes(value),
         Value::Decimal { unscaled, scale } => Scalar::Decimal { unscaled, scale },
         _ => return Err(Error::Invalid("metadata scalar")),

@@ -137,7 +137,7 @@ fn submission(text: &str, marker: u8) -> IngressProposal {
         provenance: IngressProvenance::single(Path::new(["pico"]).unwrap()),
         draft: EnvelopeDraft {
             port: rastok_core::node::Port::new("in").unwrap(),
-            data: Data::materialized(Value::Text(String::from(text))),
+            data: Data::materialized(Value::String(String::from(text))),
             ext,
         },
         sequence: IngressSequence::Next,

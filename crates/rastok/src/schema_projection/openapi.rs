@@ -91,7 +91,7 @@ fn project_schema(
         }
         let concrete = names.remove(1);
         let mut normalized = map.clone();
-        normalized.insert(String::from("type"), Value::Text(concrete));
+        normalized.insert(String::from("type"), Value::String(concrete));
         let projected = project_schema(&Value::Map(normalized), path, schemas, active)?;
         return projected
             .optional()
@@ -217,7 +217,7 @@ fn project_string(map: &BTreeMap<String, Value>, path: &str) -> Result<DataType,
     }
     if let Some(max) = map.get("maxLength") {
         ensure_only_annotations(map, path, &["type", "maxLength", "nullable"])?;
-        return super::as_u32(max, &field_path(path, "maxLength")).map(DataType::BoundedText);
+        return super::as_u32(max, &field_path(path, "maxLength")).map(DataType::BoundedString);
     }
     ensure_only_annotations(map, path, &["type", "format", "nullable"])?;
     let format = map
@@ -225,14 +225,14 @@ fn project_string(map: &BTreeMap<String, Value>, path: &str) -> Result<DataType,
         .map(|value| as_text(value, &field_path(path, "format")))
         .transpose()?;
     Ok(match format {
-        None => DataType::Text,
+        None => DataType::String,
         Some("uuid") => DataType::Uuid,
         Some("date") => DataType::Temporal(crate::datatype::TemporalType::Date(
             crate::datatype::DateUnit::Day,
         )),
         Some("date-time") => DataType::TIMESTAMP,
         Some("binary" | "byte") => DataType::BYTES,
-        Some("media-type") => DataType::Text,
+        Some("media-type") => DataType::String,
         Some(other) => {
             return Err(ProjectionError::new(
                 field_path(path, "format"),
@@ -339,7 +339,7 @@ fn project_object(
             schemas,
             active,
         )?;
-        return MapType::new(DataType::Text, value)
+        return MapType::new(DataType::String, value)
             .map(DataType::Map)
             .map_err(|error| type_error(path, error));
     }
@@ -444,7 +444,7 @@ mod tests {
             panic!("Payment is a struct")
         };
         assert_eq!(payment.fields()[0].name(), "amount");
-        assert_eq!(payment.fields()[1].ty(), &DataType::Text);
+        assert_eq!(payment.fields()[1].ty(), &DataType::String);
 
         let optional = document.replace(
             "\"required\":[\"amount\",\"content_type\"]",

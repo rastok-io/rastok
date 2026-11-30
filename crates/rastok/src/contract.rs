@@ -28,7 +28,7 @@ pub enum FrontendReader {
     /// Canonical JSON value reader; result type is `variant`.
     Json,
     /// Verbatim UTF-8 text reader; result type is `string`.
-    Text,
+    String,
     /// RFC 4648 decoder over a verbatim block; result type is `bytes`.
     Base64,
     /// The name and framing are known, but no compiler/reader ships in this
@@ -48,7 +48,7 @@ impl FrontendReader {
     pub const fn framing(self) -> FrontendFraming {
         match self {
             Self::Json => FrontendFraming::JsonValue,
-            Self::Text | Self::Base64 => FrontendFraming::VerbatimBraced,
+            Self::String | Self::Base64 => FrontendFraming::VerbatimBraced,
             Self::Deferred { framing, .. } => framing,
         }
     }
@@ -58,7 +58,7 @@ impl FrontendReader {
     pub const fn result_type(self) -> Option<crate::datatype::DataType> {
         match self {
             Self::Json => Some(crate::datatype::DataType::Variant),
-            Self::Text => Some(crate::datatype::DataType::Text),
+            Self::String => Some(crate::datatype::DataType::String),
             Self::Base64 => Some(crate::datatype::DataType::BYTES),
             Self::Deferred { .. } => None,
         }

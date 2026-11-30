@@ -36,7 +36,7 @@ fn arrow_lists_of_bytes_share_the_compact_binary_type() {
 
 #[test]
 fn string_length_projects_only_where_the_schema_carries_it() {
-    let bounded = DataType::BoundedText(8);
+    let bounded = DataType::BoundedString(8);
     for (ty, path) in [
         (bounded.clone(), "$"),
         (structure([("name", bounded)]), "$.name"),
@@ -52,9 +52,9 @@ fn string_length_projects_only_where_the_schema_carries_it() {
             assert_eq!(refusal.path(), path);
         }
     }
-    assert_eq!(avro::reverse(&DataType::Text).unwrap(), "\"string\"");
+    assert_eq!(avro::reverse(&DataType::String).unwrap(), "\"string\"");
     assert_eq!(
-        arrow::reverse(&DataType::Text).unwrap(),
+        arrow::reverse(&DataType::String).unwrap(),
         ArrowType::Text(ArrowTextKind::Utf8)
     );
 }
@@ -80,7 +80,7 @@ fn json_schema_supported_rows_project_to_the_exact_logical_type() {
     let rows = [
         (r#"{"type":"null"}"#, DataType::Null),
         (r#"{"type":"boolean"}"#, DataType::Bool),
-        (r#"{"type":"string"}"#, DataType::Text),
+        (r#"{"type":"string"}"#, DataType::String),
         (
             r#"{"type":"integer","minimum":-128,"maximum":127}"#,
             DataType::Integer(IntegerType::Signed(IntegerWidth::Bits8)),
@@ -91,7 +91,7 @@ fn json_schema_supported_rows_project_to_the_exact_logical_type() {
         ),
         (r#"{"type":"number"}"#, DataType::DOUBLE),
         (r#"{"type":"integer"}"#, DataType::LONG),
-        (r#"{"type":["string"]}"#, DataType::Text),
+        (r#"{"type":["string"]}"#, DataType::String),
         (
             r#"{"type":"string","enum":["ready","done"]}"#,
             DataType::Enum(
@@ -105,9 +105,9 @@ fn json_schema_supported_rows_project_to_the_exact_logical_type() {
         ),
         (
             r#"{"type":"object","properties":{},"additionalProperties":{"type":"string"}}"#,
-            DataType::text_map(DataType::Text),
+            DataType::text_map(DataType::String),
         ),
-        (r#"{"type":["null","string"]}"#, optional(DataType::Text)),
+        (r#"{"type":["null","string"]}"#, optional(DataType::String)),
     ];
 
     for (document, expected) in rows {
@@ -136,7 +136,7 @@ fn json_schema_order_and_local_names_are_not_logical_identity() {
             "age",
             DataType::Integer(IntegerType::Unsigned(IntegerWidth::Bits8)),
         ),
-        ("name", DataType::Text),
+        ("name", DataType::String),
     ]);
     assert_eq!(json_schema::project(left), Ok(expected.clone()));
     assert_eq!(json_schema::project(right), Ok(expected));
@@ -149,11 +149,11 @@ fn json_schema_reverse_projection_round_trips_or_refuses_a_named_loss() {
         DataType::Integer(IntegerType::Unsigned(IntegerWidth::Bits64)),
         DataType::DOUBLE,
         structure([
-            ("a", DataType::Text),
+            ("a", DataType::String),
             ("z", DataType::array(DataType::Bool)),
         ]),
-        DataType::text_map(DataType::Text),
-        optional(DataType::Text),
+        DataType::text_map(DataType::String),
+        optional(DataType::String),
     ];
     for ty in exact {
         let document = json_schema::reverse(&ty).expect("the type has an exact standard schema");
@@ -245,14 +245,14 @@ fn a_json_value_selects_the_one_canonical_schema_branch() {
     let text_branch = branches
         .branches()
         .iter()
-        .position(|branch| branch == &DataType::Text)
+        .position(|branch| branch == &DataType::String)
         .and_then(|index| u16::try_from(index).ok())
         .expect("the text branch has a wire-sized index");
     assert_eq!(
-        union.narrow(Value::Text(String::from("ready")), None),
+        union.narrow(Value::String(String::from("ready")), None),
         Ok(Value::StructuralUnion {
             branch: text_branch,
-            value: Box::new(Value::Text(String::from("ready"))),
+            value: Box::new(Value::String(String::from("ready"))),
         })
     );
 }
@@ -304,7 +304,7 @@ fn avro_names_and_field_order_resolve_before_canonical_identity() {
     let left = r#"{"type":"record","name":"Person","namespace":"app","fields":[{"name":"z","type":"long"},{"name":"a","type":"string"}]}"#;
     let right = r#"{"fields":[{"type":"string","name":"a"},{"type":"long","name":"z"}],"name":"other.Person","type":"record"}"#;
     let expected = structure([
-        ("a", DataType::Text),
+        ("a", DataType::String),
         (
             "z",
             DataType::Integer(IntegerType::Signed(IntegerWidth::Bits64)),
@@ -323,10 +323,12 @@ fn avro_union_indexes_are_explicit_and_outside_logical_identity() {
         &[UnionSelection::Structural(1), UnionSelection::Structural(0)]
     );
     assert_eq!(
-        disjoint.ty().narrow(Value::Text(String::from("ok")), None),
+        disjoint
+            .ty()
+            .narrow(Value::String(String::from("ok")), None),
         Ok(Value::StructuralUnion {
             branch: 1,
-            value: Box::new(Value::Text(String::from("ok"))),
+            value: Box::new(Value::String(String::from("ok"))),
         })
     );
 
@@ -350,22 +352,22 @@ fn avro_reverse_projection_round_trips_exact_types() {
         TaggedUnionType::new(vec![
             TaggedCase::new(
                 "A",
-                StructType::new(vec![TypeField::new("value", DataType::Text)]).expect("payload"),
+                StructType::new(vec![TypeField::new("value", DataType::String)]).expect("payload"),
             )
             .expect("case"),
             TaggedCase::new(
                 "B",
-                StructType::new(vec![TypeField::new("value", DataType::Text)]).expect("payload"),
+                StructType::new(vec![TypeField::new("value", DataType::String)]).expect("payload"),
             )
             .expect("case"),
         ])
         .expect("union"),
     );
     let exact = [
-        DataType::Text,
+        DataType::String,
         DataType::Decimal(DecimalType::new(12, 2).expect("decimal")),
         DataType::array(DataType::Bool),
-        structure([("id", DataType::LONG), ("name", DataType::Text)]),
+        structure([("id", DataType::LONG), ("name", DataType::String)]),
         tagged,
     ];
     for ty in exact {
@@ -443,7 +445,7 @@ fn arrow_supported_rows_project_to_the_exact_logical_type() {
             ArrowType::Binary(ArrowBinaryKind::LargeBinary),
             DataType::BYTES,
         ),
-        (ArrowType::Text(ArrowTextKind::Utf8View), DataType::Text),
+        (ArrowType::Text(ArrowTextKind::Utf8View), DataType::String),
         (
             ArrowType::Timestamp {
                 unit: TimeUnit::Nanosecond,
@@ -456,7 +458,7 @@ fn arrow_supported_rows_project_to_the_exact_logical_type() {
         ),
         (
             ArrowType::Dictionary(Box::new(ArrowType::Text(ArrowTextKind::Utf8))),
-            DataType::Text,
+            DataType::String,
         ),
         (
             ArrowType::RunEndEncoded(Box::new(ArrowType::Bool)),
@@ -484,10 +486,10 @@ fn arrow_fields_collections_and_union_codes_keep_all_logical_information() {
         ),
     ]);
     let expected = structure([
-        ("name", optional(DataType::Text)),
+        ("name", optional(DataType::String)),
         (
             "labels",
-            DataType::Map(MapType::new(DataType::Text, optional(DataType::Bool)).expect("map")),
+            DataType::Map(MapType::new(DataType::String, optional(DataType::Bool)).expect("map")),
         ),
     ]);
     assert_eq!(arrow::project(&source).expect("struct").ty(), &expected);
@@ -516,7 +518,7 @@ fn arrow_fields_collections_and_union_codes_keep_all_logical_information() {
             String::from("value"),
             Value::StructuralUnion {
                 branch: 1,
-                value: Box::new(Value::Text(String::from("ready"))),
+                value: Box::new(Value::String(String::from("ready"))),
             },
         )],
     }));
@@ -530,7 +532,7 @@ fn arrow_reverse_projection_round_trips_exact_types() {
             TaggedCase::new("no", StructType::new(vec![]).expect("payload")).expect("case"),
             TaggedCase::new(
                 "yes",
-                StructType::new(vec![TypeField::new("value", DataType::Text)]).expect("payload"),
+                StructType::new(vec![TypeField::new("value", DataType::String)]).expect("payload"),
             )
             .expect("case"),
         ])
@@ -540,7 +542,7 @@ fn arrow_reverse_projection_round_trips_exact_types() {
         DataType::Integer(IntegerType::Signed(IntegerWidth::Bits8)),
         DataType::Decimal(DecimalType::new(38, -4).expect("decimal")),
         DataType::Array(ArrayType::fixed(optional(DataType::Bool), 4).expect("array")),
-        structure([("a", optional(DataType::Text)), ("z", DataType::BYTES)]),
+        structure([("a", optional(DataType::String)), ("z", DataType::BYTES)]),
         tagged,
     ];
     for ty in exact {

@@ -594,7 +594,7 @@ lab app {
     );
     assert_eq!(
         state.state.data(),
-        &Data::materialized(Value::Text("same request".into()))
+        &Data::materialized(Value::String("same request".into()))
     );
     let concurrent = source
         .replace(

@@ -458,7 +458,7 @@ mod tests {
         let payload = Data::materialized(Value::Struct(vec![
             (
                 String::from("prompt"),
-                Value::Text(String::from("never print this")),
+                Value::String(String::from("never print this")),
             ),
             (String::from("tokens"), Value::Int(7)),
         ]));

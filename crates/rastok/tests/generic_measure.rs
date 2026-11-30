@@ -75,8 +75,8 @@ fn removed_measure_arguments_refuse_with_a_migration_explanation() {
 #[test]
 fn the_old_protected_definition_cannot_claim_the_new_schema() {
     let arguments = Value::Struct(vec![
-        ("id".into(), Value::Text("amount".into())),
-        ("unit".into(), Value::Text("USD".into())),
+        ("id".into(), Value::String("amount".into())),
+        ("unit".into(), Value::String("USD".into())),
     ]);
     let schema = measure_argument_type().expect("standard schema");
     assert!(

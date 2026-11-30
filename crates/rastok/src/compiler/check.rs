@@ -111,7 +111,7 @@ pub const E_CONTENT_TYPE: Code = Code::new("E-CONTENT-TYPE");
 /// shape gate; placement and payload decoding follow.
 enum FrontendCall {
     Json(crate::value::Value),
-    Text,
+    String,
     Base64 { content_type: Option<String> },
 }
 
@@ -836,8 +836,8 @@ impl Checker<'_, '_> {
                             self.port_type_refusal(
                                 span,
                                 expected.map_or("value", |(_, port)| port),
-                                &DataType::BoundedText(max),
-                                &DataType::Text,
+                                &DataType::BoundedString(max),
+                                &DataType::String,
                                 &diagnostic.message,
                             );
                             continue;
@@ -917,7 +917,9 @@ impl Checker<'_, '_> {
             } => {
                 let literal = |checker: &mut Self, value: &expr::Expr| -> Option<String> {
                     match value {
-                        expr::Expr::Literal(crate::value::Value::Text(text)) => Some(text.clone()),
+                        expr::Expr::Literal(crate::value::Value::String(text)) => {
+                            Some(text.clone())
+                        }
                         _ => {
                             checker.bag.push(
                                 Diagnostic::new(
@@ -2724,9 +2726,9 @@ impl Checker<'_, '_> {
                     .with("meta", DataType::Variant)
                     // These are the current handler-facing carriers. R2
                     // transports the exact envelope schema beside the key.
-                    .with("meta.sys.id", DataType::Text)
+                    .with("meta.sys.id", DataType::String)
                     .with("meta.sys.parent_id", DataType::Variant)
-                    .with("meta.sys.origin_id", DataType::Text)
+                    .with("meta.sys.origin_id", DataType::String)
                     .with("meta.sys.graph_version", DataType::INT);
                 for field in crate::plan::STANDARD_EXT_FIELDS {
                     if let Some(ty) = crate::plan::standard_ext_field_type(field) {
@@ -2869,9 +2871,9 @@ impl Checker<'_, '_> {
                 .clone()
                 .with("data", input_type)
                 .with("meta", DataType::Variant)
-                .with("meta.sys.id", DataType::Text)
+                .with("meta.sys.id", DataType::String)
                 .with("meta.sys.parent_id", DataType::Variant)
-                .with("meta.sys.origin_id", DataType::Text)
+                .with("meta.sys.origin_id", DataType::String)
                 .with("meta.sys.graph_version", DataType::INT);
             for field in crate::plan::STANDARD_EXT_FIELDS {
                 if let Some(ty) = crate::plan::standard_ext_field_type(field) {
@@ -3451,7 +3453,7 @@ impl Checker<'_, '_> {
                             object,
                             DataType::text_map(DataType::Variant),
                         )),
-                        index: Box::new(expr::Expr::Literal(Value::Text(member.clone()))),
+                        index: Box::new(expr::Expr::Literal(Value::String(member.clone()))),
                     };
                     return Some(expr::Expr::As {
                         expr: Box::new(read),
@@ -4108,7 +4110,7 @@ impl Checker<'_, '_> {
                     crate::connector::contract::ValueDomain::Choice(words),
                     AttrValue::Const(constant),
                 ) => match &constant.value {
-                    crate::value::Value::Text(text) if words.contains(&text.as_str()) => {
+                    crate::value::Value::String(text) if words.contains(&text.as_str()) => {
                         Some(format!(
                             "expected one of {words:?} as a bare word; `\"{text}\"` is Rastok expression \
                              text — write `{text}`"
@@ -4122,12 +4124,12 @@ impl Checker<'_, '_> {
                 ) => Some(format!("expected one of {words:?} as a bare word")),
                 (
                     crate::connector::contract::ValueDomain::Boolean
-                    | crate::connector::contract::ValueDomain::Text
+                    | crate::connector::contract::ValueDomain::String
                     | crate::connector::contract::ValueDomain::Bytes
-                    | crate::connector::contract::ValueDomain::TextList
+                    | crate::connector::contract::ValueDomain::StringList
                     | crate::connector::contract::ValueDomain::ChoiceList(_)
                     | crate::connector::contract::ValueDomain::Duration
-                    | crate::connector::contract::ValueDomain::TextMap
+                    | crate::connector::contract::ValueDomain::StringMap
                     | crate::connector::contract::ValueDomain::TypedHttpHeaders
                     | crate::connector::contract::ValueDomain::CustomHttpHeaders,
                     AttrValue::Word(word),
@@ -5077,8 +5079,8 @@ impl Checker<'_, '_> {
                     }
                 }
             }
-            BaseType::Scalar(ScalarType::Text) => DataType::Text,
-            BaseType::Scalar(ScalarType::BoundedText(max)) => DataType::BoundedText(*max),
+            BaseType::Scalar(ScalarType::String) => DataType::String,
+            BaseType::Scalar(ScalarType::BoundedString(max)) => DataType::BoundedString(*max),
             BaseType::Scalar(ScalarType::Null) => DataType::Null,
             BaseType::Scalar(ScalarType::Decimal { precision, scale }) => {
                 let scale = match i32::try_from(*scale) {
@@ -5987,7 +5989,7 @@ impl Checker<'_, '_> {
                 };
                 Some(FrontendCall::Json(value.clone()))
             }
-            crate::contract::FrontendReader::Text => {
+            crate::contract::FrontendReader::String => {
                 if frontend.parens {
                     refuse(
                         self,
@@ -5997,7 +5999,7 @@ impl Checker<'_, '_> {
                     );
                     return None;
                 }
-                Some(FrontendCall::Text)
+                Some(FrontendCall::String)
             }
             crate::contract::FrontendReader::Base64 => {
                 if frontend.parens && frontend.args.is_empty() {
@@ -6065,7 +6067,7 @@ impl Checker<'_, '_> {
         let crate::compiler::syntax::FrontendPayload::Raw { text, .. } = &frontend.payload else {
             return None;
         };
-        Some(crate::value::Value::Text(strip_verbatim_margin(text)))
+        Some(crate::value::Value::String(strip_verbatim_margin(text)))
     }
 
     /// The decoded payload of a shape-validated `base64!` call —
@@ -6550,7 +6552,7 @@ impl Checker<'_, '_> {
         if let (expr::Expr::MapLit(entries), DataType::Map(map)) = (&tree.root, expected)
             && entries.is_empty()
         {
-            let root = if map.key() == &DataType::Text {
+            let root = if map.key() == &DataType::String {
                 tree.root
             } else {
                 expr::Expr::Literal(crate::value::Value::Map(BTreeMap::new()))
@@ -6598,7 +6600,7 @@ impl Checker<'_, '_> {
                 span,
             );
         }
-        if tree.ty == DataType::Text || matches!(expected, DataType::BoundedText(_)) {
+        if tree.ty == DataType::String || matches!(expected, DataType::BoundedString(_)) {
             match expr::bind_string_literal(&mut tree.root, expected) {
                 Ok(true) => {
                     tree.ty = expected.clone();
@@ -6704,7 +6706,7 @@ impl Checker<'_, '_> {
                         Some((_, value)) => value.clone(),
                         None => expr::Expr::Index {
                             base: Box::new(tree.root.clone()),
-                            index: Box::new(expr::Expr::Literal(crate::value::Value::Text(
+                            index: Box::new(expr::Expr::Literal(crate::value::Value::String(
                                 source.name().to_string(),
                             ))),
                         },
@@ -6751,8 +6753,8 @@ impl Checker<'_, '_> {
             expected,
             &tree.ty,
             if tree.ty.is_numeric() && expected.is_numeric()
-                || matches!(tree.ty, DataType::Text | DataType::BoundedText(_))
-                    && matches!(expected, DataType::BoundedText(_))
+                || matches!(tree.ty, DataType::String | DataType::BoundedString(_))
+                    && matches!(expected, DataType::BoundedString(_))
             {
                 if let expr::Expr::Path(path) = &tree.root {
                     detail = format!(
@@ -7247,9 +7249,9 @@ impl Checker<'_, '_> {
                 let call = self.frontend_data(frontend)?;
                 match call {
                     FrontendCall::Json(value) => Some(literal_tree(value, DataType::Variant)),
-                    FrontendCall::Text => self
+                    FrontendCall::String => self
                         .verbatim_body(frontend)
-                        .map(|value| literal_tree(value, DataType::Text)),
+                        .map(|value| literal_tree(value, DataType::String)),
                     FrontendCall::Base64 { content_type: None } => {
                         let bytes = self.base64_body(frontend)?;
                         Some(literal_tree(
@@ -7293,7 +7295,7 @@ impl Checker<'_, '_> {
                     Some(map)
                 }
                 branches => branches.iter().find_map(|branch| match branch {
-                    DataType::Map(map) if matches!(map.key(), DataType::BoundedText(_)) => {
+                    DataType::Map(map) if matches!(map.key(), DataType::BoundedString(_)) => {
                         Some(map)
                     }
                     _ => None,
@@ -7369,7 +7371,7 @@ impl Checker<'_, '_> {
                         at,
                         "map key",
                         map.key(),
-                        &DataType::Text,
+                        &DataType::String,
                         &format!("the string exceeds {max} characters"),
                     );
                     return None;
@@ -7408,7 +7410,7 @@ impl Checker<'_, '_> {
     fn string_literal(&mut self, expr: &ExprSource) -> Option<String> {
         let tree = self.expr(expr, &expr::Signature::new())?;
         match tree.root {
-            expr::Expr::Literal(crate::value::Value::Text(text)) => Some(text),
+            expr::Expr::Literal(crate::value::Value::String(text)) => Some(text),
             _ => {
                 self.bag.push(
                     Diagnostic::new(
@@ -7464,7 +7466,7 @@ impl Checker<'_, '_> {
                 args,
             } if let [
                 expr::Expr::Path(segments),
-                expr::Expr::Literal(crate::value::Value::Text(field)),
+                expr::Expr::Literal(crate::value::Value::String(field)),
             ] = args.as_slice()
                 && let Some(mut path) = metadata_path(segments) =>
             {
@@ -7714,7 +7716,7 @@ impl Checker<'_, '_> {
                         FieldWrite {
                             target: crate::envelope::WriteTarget::Ext(String::from("content_type")),
                             value: literal_tree(
-                                crate::value::Value::Text(content_type),
+                                crate::value::Value::String(content_type),
                                 DataType::CONTENT_TYPE,
                             ),
                         },
@@ -7737,9 +7739,9 @@ impl Checker<'_, '_> {
                 let call = self.frontend_data(frontend)?;
                 let (tree, content_type) = match call {
                     FrontendCall::Json(value) => (literal_tree(value, DataType::Variant), None),
-                    FrontendCall::Text => (
+                    FrontendCall::String => (
                         self.verbatim_body(frontend)
-                            .map(|value| literal_tree(value, DataType::Text))?,
+                            .map(|value| literal_tree(value, DataType::String))?,
                         None,
                     ),
                     FrontendCall::Base64 { content_type } => (
@@ -7763,7 +7765,7 @@ impl Checker<'_, '_> {
                         FieldWrite {
                             target: crate::envelope::WriteTarget::Ext(String::from("content_type")),
                             value: literal_tree(
-                                crate::value::Value::Text(content_type),
+                                crate::value::Value::String(content_type),
                                 DataType::CONTENT_TYPE,
                             ),
                         },
@@ -7980,8 +7982,9 @@ impl Checker<'_, '_> {
                                 let tree = if matches!(&target, crate::envelope::WriteTarget::Ext(field) if field == "content_type")
                                 {
                                     let mut tree = tree;
-                                    if let expr::Expr::Literal(crate::value::Value::Text(written)) =
-                                        &mut tree.root
+                                    if let expr::Expr::Literal(crate::value::Value::String(
+                                        written,
+                                    )) = &mut tree.root
                                     {
                                         match crate::datatype::canonical_media_type(written) {
                                             Ok(canonical) => *written = canonical,
@@ -8037,7 +8040,7 @@ impl Checker<'_, '_> {
                                             "content_type",
                                         )),
                                         value: literal_tree(
-                                            crate::value::Value::Text(content_type),
+                                            crate::value::Value::String(content_type),
                                             DataType::CONTENT_TYPE,
                                         ),
                                     });
@@ -8072,9 +8075,9 @@ impl Checker<'_, '_> {
                                 FrontendCall::Json(value) => {
                                     (literal_tree(value, DataType::Variant), None)
                                 }
-                                FrontendCall::Text => (
+                                FrontendCall::String => (
                                     self.verbatim_body(frontend)
-                                        .map(|value| literal_tree(value, DataType::Text))?,
+                                        .map(|value| literal_tree(value, DataType::String))?,
                                     None,
                                 ),
                                 FrontendCall::Base64 { content_type } => (
@@ -8107,7 +8110,7 @@ impl Checker<'_, '_> {
                                         "content_type",
                                     )),
                                     value: literal_tree(
-                                        crate::value::Value::Text(content_type),
+                                        crate::value::Value::String(content_type),
                                         DataType::CONTENT_TYPE,
                                     ),
                                 });
@@ -8780,7 +8783,7 @@ fn meta_type_refusal(ty: &DataType) -> Option<&'static str> {
     let leaf_scalar = |candidate: &DataType| {
         matches!(
             candidate,
-            DataType::Bool | DataType::Text | DataType::BoundedText(_) | DataType::Variant
+            DataType::Bool | DataType::String | DataType::BoundedString(_) | DataType::Variant
         ) || candidate == &DataType::INT
             || candidate == &DataType::DOUBLE
             || candidate == &DataType::BYTES
@@ -9101,7 +9104,7 @@ fn value_type(value: &crate::value::Value) -> Result<DataType, TypeError> {
         }
         crate::value::Value::Uint(value) => DataType::unsigned_literal(*value),
         crate::value::Value::Double(_) => DataType::DOUBLE,
-        crate::value::Value::Text(_) => DataType::Text,
+        crate::value::Value::String(_) => DataType::String,
         crate::value::Value::Bytes(_) => DataType::BYTES,
         crate::value::Value::Duration(_) => DataType::DURATION,
         crate::value::Value::Timestamp(_) => DataType::TIMESTAMP,

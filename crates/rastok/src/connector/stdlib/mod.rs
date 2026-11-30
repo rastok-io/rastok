@@ -225,11 +225,11 @@ mod tests {
         assert!(!crate::plan::http_headers_value_holds(&pseudo_field));
         let typed = crate::value::Value::Struct(vec![(
             String::from("content_type"),
-            crate::value::Value::Text(String::from("application/problem+json")),
+            crate::value::Value::String(String::from("application/problem+json")),
         )]);
         let custom = crate::value::Value::Map(std::collections::BTreeMap::from([(
             String::from("X-Trace-Id"),
-            crate::value::Value::Array(vec![crate::value::Value::Text(String::from("one"))]),
+            crate::value::Value::Array(vec![crate::value::Value::String(String::from("one"))]),
         )]));
         assert_eq!(
             crate::plan::canonical_request_headers(&typed, &custom),
@@ -252,7 +252,7 @@ mod tests {
         );
         let managed_custom = crate::value::Value::Map(std::collections::BTreeMap::from([(
             String::from("Content-Type"),
-            crate::value::Value::Array(vec![crate::value::Value::Text(String::from(
+            crate::value::Value::Array(vec![crate::value::Value::String(String::from(
                 "application/json",
             ))]),
         )]));

@@ -2036,7 +2036,7 @@ impl<'plan> Execution<'plan> {
                     }
                     exit.ext.insert(
                         String::from("session_id"),
-                        crate::envelope::MetaValue::Scalar(crate::envelope::Scalar::Text(
+                        crate::envelope::MetaValue::Scalar(crate::envelope::Scalar::String(
                             session_id.to_string(),
                         )),
                     );
@@ -4727,7 +4727,7 @@ impl<'plan> Execution<'plan> {
             return Ok(None);
         }
         if spec.attribute("correlate").is_some() {
-            let Some(crate::value::Value::Text(value)) = settings.get("correlate") else {
+            let Some(crate::value::Value::String(value)) = settings.get("correlate") else {
                 return Err(ExecutionFault::PlanInvariant {
                     node: node::OwnerPath::new(["session"])
                         .unwrap_or_else(|_| unreachable!("a literal path is valid")),
@@ -4741,7 +4741,7 @@ impl<'plan> Execution<'plan> {
             .ext()
             .get("session_id")
             .and_then(|value| match value {
-                crate::envelope::MetaValue::Scalar(crate::envelope::Scalar::Text(value)) => {
+                crate::envelope::MetaValue::Scalar(crate::envelope::Scalar::String(value)) => {
                     SessionId::parse_projection(value)
                 }
                 crate::envelope::MetaValue::Scalar(
@@ -5515,7 +5515,7 @@ impl<'plan> Execution<'plan> {
             &data,
         )
         .map_err(ExecutionFault::Fault)?;
-        let crate::value::Value::Text(selected) = selected else {
+        let crate::value::Value::String(selected) = selected else {
             return Err(ExecutionFault::PlanInvariant {
                 node: node::OwnerPath::new(["inbound-call"])
                     .unwrap_or_else(|_| unreachable!("a literal path is valid")),

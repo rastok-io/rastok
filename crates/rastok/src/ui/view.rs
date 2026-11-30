@@ -1380,7 +1380,7 @@ fn scalar_json(value: &Scalar) -> JsonValue {
         Scalar::Int(value) => json_integer(i128::from(*value), "int"),
         Scalar::Double(value) if value.is_finite() => JsonValue::from(*value),
         Scalar::Double(value) => json!({ "kind": "double", "exact": value.to_string() }),
-        Scalar::Text(value) => JsonValue::String(value.clone()),
+        Scalar::String(value) => JsonValue::String(value.clone()),
         Scalar::Bytes(value) => json!({ "kind": "bytes", "hex": hex(value) }),
         Scalar::Decimal { unscaled, scale } => json!({
             "kind": "decimal",
@@ -2039,7 +2039,10 @@ graph inspected : App {
         .expect("one canonical path");
         let value = Value::Struct(vec![
             (String::from("public"), Value::Int(7)),
-            (String::from("private"), Value::Text(String::from("secret"))),
+            (
+                String::from("private"),
+                Value::String(String::from("secret")),
+            ),
         ]);
         let rendered = materialized_value_json(&value, &annotations);
         assert_eq!(rendered["kind"], "struct");
@@ -2048,7 +2051,7 @@ graph inspected : App {
         assert_eq!(rendered["content"]["private"], json!({"redacted": true}));
         assert!(!rendered.to_string().contains("secret"));
 
-        let scalar_value = Value::Text(String::from("visible"));
+        let scalar_value = Value::String(String::from("visible"));
         let scalar = materialized_value_json(&scalar_value, &EMPTY_ANNOTATIONS);
         assert_eq!(scalar["kind"], "string");
         assert_eq!(scalar["materialized"], true);
@@ -2079,7 +2082,7 @@ graph inspected : App {
         .expect("one canonical path");
         let value = Value::Struct(vec![(
             String::from("email"),
-            Value::Text(String::from("alice@example.test")),
+            Value::String(String::from("alice@example.test")),
         )]);
         let rendered = materialized_value_json(&value, &annotations).to_string();
         assert!(!rendered.contains("alice@example.test"));
@@ -2096,7 +2099,7 @@ graph inspected : App {
         let ty = crate::datatype::DataType::Struct(
             crate::datatype::StructType::new(vec![
                 crate::datatype::TypeField::new("count", crate::datatype::DataType::INT),
-                crate::datatype::TypeField::new("name", crate::datatype::DataType::Text),
+                crate::datatype::TypeField::new("name", crate::datatype::DataType::String),
             ])
             .expect("two fields"),
         );
@@ -2107,7 +2110,7 @@ graph inspected : App {
             annotations: AnnotationTable::empty(),
             data: Data::materialized(Value::Struct(vec![
                 (String::from("count"), Value::Int(3)),
-                (String::from("name"), Value::Text(String::from("alice"))),
+                (String::from("name"), Value::String(String::from("alice"))),
             ])),
             ext: Namespace::new(),
             edited: false,
@@ -2156,14 +2159,14 @@ graph inspected : App {
             ty: crate::datatype::DataType::Struct(
                 crate::datatype::StructType::new(vec![crate::datatype::TypeField::new(
                     "name",
-                    crate::datatype::DataType::Text,
+                    crate::datatype::DataType::String,
                 )])
                 .expect("one field"),
             ),
             annotations,
             data: Data::materialized(Value::Struct(vec![(
                 String::from("name"),
-                Value::Text(String::from("alice")),
+                Value::String(String::from("alice")),
             )])),
             ext: Namespace::new(),
             edited: false,

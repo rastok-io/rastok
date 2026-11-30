@@ -843,7 +843,7 @@ fn graph_response(
     *response.status_mut() = status;
     *response.headers_mut() = route.response_headers.clone();
     if !response.headers().contains_key(http::header::CONTENT_TYPE)
-        && let Some(MetaValue::Scalar(Scalar::Text(content_type))) =
+        && let Some(MetaValue::Scalar(Scalar::String(content_type))) =
             envelope.meta().ext().get("content_type")
         && let Ok(content_type) = http::HeaderValue::from_str(content_type)
     {
@@ -1763,7 +1763,7 @@ fn http_request_metadata(
     {
         ext.insert(
             String::from("content_type"),
-            MetaValue::Scalar(Scalar::Text(content_type)),
+            MetaValue::Scalar(Scalar::String(content_type)),
         );
     }
     ext.insert(
@@ -1782,15 +1782,15 @@ fn http_request_metadata(
     );
     ext.insert(
         String::from("http_method"),
-        MetaValue::Scalar(Scalar::Text(method)),
+        MetaValue::Scalar(Scalar::String(method)),
     );
     ext.insert(
         String::from("http_uri"),
-        MetaValue::Scalar(Scalar::Text(uri)),
+        MetaValue::Scalar(Scalar::String(uri)),
     );
     ext.insert(
         String::from("http_version"),
-        MetaValue::Scalar(Scalar::Text(String::from(version.observation()))),
+        MetaValue::Scalar(Scalar::String(String::from(version.observation()))),
     );
     Ok(ext)
 }
@@ -2000,13 +2000,13 @@ graph api : App {
         replace(
             &mut server.attributes,
             "listen",
-            crate::plan::AttrSetting::Value(crate::value::Value::Text(listen.to_string())),
+            crate::plan::AttrSetting::Value(crate::value::Value::String(listen.to_string())),
         );
         replace(
             &mut server.attributes,
             "versions",
             crate::plan::AttrSetting::Value(crate::value::Value::Array(vec![
-                crate::value::Value::Text(String::from("http/3")),
+                crate::value::Value::String(String::from("http/3")),
             ])),
         );
         replace(
@@ -2065,19 +2065,21 @@ graph api : App {
         let proposal = wait_for_proposal(server);
         assert_eq!(
             proposal.proposal.draft.data.materialized_value(),
-            Some(&Value::Text(expected_body.to_string()))
+            Some(&Value::String(expected_body.to_string()))
         );
         assert_eq!(
             proposal.proposal.draft.ext.get("content_type"),
-            Some(&MetaValue::Scalar(Scalar::Text(String::from("text/plain"))))
+            Some(&MetaValue::Scalar(Scalar::String(String::from(
+                "text/plain"
+            ))))
         );
         assert_eq!(
             proposal.proposal.draft.ext.get("http_method"),
-            Some(&MetaValue::Scalar(Scalar::Text(String::from("POST"))))
+            Some(&MetaValue::Scalar(Scalar::String(String::from("POST"))))
         );
         assert_eq!(
             proposal.proposal.draft.ext.get("http_version"),
-            Some(&MetaValue::Scalar(Scalar::Text(String::from(
+            Some(&MetaValue::Scalar(Scalar::String(String::from(
                 match expected_version {
                     Version::HTTP_11 => "http/1.1",
                     Version::HTTP_2 => "http/2",
@@ -2763,7 +2765,8 @@ graph api : App {
             .data
             .materialized_value()
             .expect("the request body is materialized");
-        let (accepted_response, rejected_response) = if body == &Value::Text(String::from("one")) {
+        let (accepted_response, rejected_response) = if body == &Value::String(String::from("one"))
+        {
             (&first, &second)
         } else {
             (&second, &first)

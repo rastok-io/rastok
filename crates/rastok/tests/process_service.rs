@@ -296,7 +296,7 @@ fn independent_core_validation_rejects_forged_service_modes() {
                     .iter_mut()
                     .find(|(name, _)| name == "mode")
                     .unwrap()
-                    .1 = AttrSetting::Value(rastok::value::Value::Text("service".into()))
+                    .1 = AttrSetting::Value(rastok::value::Value::String("service".into()))
             }
             7 => spec.contract = ContractId::parse("std/process@4").unwrap(),
             8 => spec.contract = ContractId::parse("std/process@5").unwrap(),
@@ -453,7 +453,7 @@ mod real {
             provenance: IngressProvenance::single(rastok::node::Path::new(["test"]).unwrap()),
             draft: EnvelopeDraft {
                 port: rastok::node::Port::new(port).unwrap(),
-                data: Data::materialized(Value::Text(text.into())),
+                data: Data::materialized(Value::String(text.into())),
                 ext: Namespace::new(),
             },
             sequence: IngressSequence::Next,
@@ -505,7 +505,7 @@ mod real {
             // a Process resource. Its exact Node instance owns that choice.
             submission.draft.ext.insert(
                 "session_id".into(),
-                MetaValue::Scalar(Scalar::Text("00000000000000000000000000000001".into())),
+                MetaValue::Scalar(Scalar::String("00000000000000000000000000000001".into())),
             );
             execution.accept_input(&mut journal, submission).unwrap();
             until(&mut execution, &mut journal, &mut world, |execution, _| {

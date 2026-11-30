@@ -11,9 +11,10 @@ use alloc::{
 #[test]
 fn prepare_lines_frames_exactly_one_trailing_newline() {
     use crate::envelope::{Data, Encoding, Value};
-    let framed = prepare_lines(&Data::materialized(Value::Text(String::from("ligne")))).unwrap();
+    let framed = prepare_lines(&Data::materialized(Value::String(String::from("ligne")))).unwrap();
     assert_eq!(framed.bytes(), b"ligne\n");
-    let already = prepare_lines(&Data::materialized(Value::Text(String::from("ligne\n")))).unwrap();
+    let already =
+        prepare_lines(&Data::materialized(Value::String(String::from("ligne\n")))).unwrap();
     assert_eq!(already.bytes(), b"ligne\n");
     let raw = prepare_lines(&Data::encoded(Encoding::Raw, *b"verbatim")).unwrap();
     assert_eq!(raw.bytes(), b"verbatim");
@@ -37,7 +38,7 @@ fn the_bytes_codec_never_falls_back_to_lines() {
     assert!(
         prepare_request(
             RequestCodec::Bytes,
-            &Data::materialized(Value::Text(String::from("not bytes"))),
+            &Data::materialized(Value::String(String::from("not bytes"))),
         )
         .is_err()
     );
@@ -79,7 +80,7 @@ fn network_codecs_frame_one_body_or_message_without_transport_delimiters() {
     assert_eq!(
         network_payload_bytes(
             "string",
-            &Data::materialized(Value::Text(String::from("line\n"))),
+            &Data::materialized(Value::String(String::from("line\n"))),
         )
         .unwrap(),
         b"line\n"

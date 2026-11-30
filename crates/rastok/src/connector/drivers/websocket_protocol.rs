@@ -108,7 +108,7 @@ fn required_static_text(
     name: &str,
 ) -> Result<String, super::DriverFactoryError> {
     match static_value(spec, name)? {
-        Some(Value::Text(value)) => Ok(value),
+        Some(Value::String(value)) => Ok(value),
         _ => Err(super::DriverFactoryError::new(format!(
             "the hosted WebSocketServer requires a resolved string `{name}` setting"
         ))),
@@ -121,7 +121,7 @@ fn optional_static_text(
     name: &str,
 ) -> Result<Option<String>, super::DriverFactoryError> {
     match static_value(spec, name)? {
-        Some(Value::Text(value)) => Ok(Some(value)),
+        Some(Value::String(value)) => Ok(Some(value)),
         None => Ok(None),
         _ => Err(super::DriverFactoryError::new(format!(
             "the hosted WebSocketServer `{name}` setting is not text"
@@ -205,7 +205,7 @@ pub(crate) fn bind_server_routes(
             )));
         }
         let max_message = match static_value(spec, "max_message")? {
-            Some(Value::Text(value)) => crate::connector::byte_size(&value),
+            Some(Value::String(value)) => crate::connector::byte_size(&value),
             _ => None,
         }
         .ok_or_else(|| {
@@ -256,7 +256,7 @@ fn prepared_value(prepared: &PreparedRequest) -> Option<Value> {
 fn optional_text(value: Value) -> Option<Option<String>> {
     match value {
         Value::Null => Some(None),
-        Value::Text(value) => Some(Some(value)),
+        Value::String(value) => Some(Some(value)),
         _ => None,
     }
 }
@@ -278,7 +278,7 @@ fn text_array(value: Value) -> Option<Vec<String>> {
     values
         .into_iter()
         .map(|value| match value {
-            Value::Text(value) | Value::Enum(value) => Some(value),
+            Value::String(value) | Value::Enum(value) => Some(value),
             _ => None,
         })
         .collect()
@@ -316,7 +316,7 @@ pub(crate) fn decode_message(prepared: &PreparedRequest) -> Option<WebSocketMess
     let Value::Bytes(body) = fields.remove("body")? else {
         return None;
     };
-    let Value::Text(codec) = fields.remove("codec")? else {
+    let Value::String(codec) = fields.remove("codec")? else {
         return None;
     };
     fields
@@ -331,7 +331,7 @@ pub(crate) fn decode_client_open(prepared: &PreparedRequest) -> Option<WebSocket
     };
     let mut fields: BTreeMap<_, _> = fields.into_iter().collect();
     let auth_bearer = optional_text(fields.remove("auth_bearer")?)?;
-    let Value::Text(codec) = fields.remove("codec")? else {
+    let Value::String(codec) = fields.remove("codec")? else {
         return None;
     };
     let headers = header_map(fields.remove("headers")?)?;
@@ -342,7 +342,7 @@ pub(crate) fn decode_client_open(prepared: &PreparedRequest) -> Option<WebSocket
     let tls_ca = optional_bytes(fields.remove("tls_ca")?)?;
     let tls_certificate = optional_bytes(fields.remove("tls_certificate")?)?;
     let tls_private_key = optional_bytes(fields.remove("tls_private_key")?)?;
-    let Value::Text(url) = fields.remove("url")? else {
+    let Value::String(url) = fields.remove("url")? else {
         return None;
     };
     let versions = text_array(fields.remove("versions")?)?;
@@ -441,7 +441,7 @@ impl WebSocketLabDriver {
         let (codec, body) = self.message_bytes(connector, data)?;
         let descriptor = Value::Struct(vec![
             (String::from("body"), Value::Bytes(body)),
-            (String::from("codec"), Value::Text(codec)),
+            (String::from("codec"), Value::String(codec)),
         ]);
         Ok(PreparedRequest::seal(crate::canonical_cbor::encode(
             &crate::canonical::value(&descriptor),
@@ -467,7 +467,7 @@ impl WebSocketLabDriver {
             .unwrap_or_else(|| Value::Map(BTreeMap::new()));
         let headers = crate::plan::canonical_request_headers(&typed_headers, &custom_headers)
             .ok_or(crate::connector::stdlib::WebSocketExit::ProtocolFailed)?;
-        let Some(Value::Text(url)) = Self::value(spec, resolved, "url") else {
+        let Some(Value::String(url)) = Self::value(spec, resolved, "url") else {
             return Err(crate::connector::stdlib::WebSocketExit::ProtocolFailed);
         };
         let descriptor = Value::Struct(vec![
@@ -475,7 +475,7 @@ impl WebSocketLabDriver {
                 String::from("auth_bearer"),
                 Self::value(spec, resolved, "auth_bearer").unwrap_or(Value::Null),
             ),
-            (String::from("codec"), Value::Text(codec)),
+            (String::from("codec"), Value::String(codec)),
             (String::from("headers"), headers),
             (
                 String::from("initial_message"),
@@ -498,7 +498,7 @@ impl WebSocketLabDriver {
                 String::from("tls_private_key"),
                 Self::value(spec, resolved, "tls_private_key").unwrap_or(Value::Null),
             ),
-            (String::from("url"), Value::Text(url)),
+            (String::from("url"), Value::String(url)),
             (
                 String::from("versions"),
                 Self::value(spec, resolved, "versions")
@@ -536,14 +536,14 @@ impl WebSocketLabDriver {
             return None;
         };
         let max_message = match spec.attribute("max_message") {
-            Some(AttrSetting::Value(Value::Text(value))) => crate::connector::byte_size(value)?,
+            Some(AttrSetting::Value(Value::String(value))) => crate::connector::byte_size(value)?,
             _ => return None,
         };
         let versions = match spec.attribute("versions") {
             Some(AttrSetting::Value(Value::Array(values))) => values
                 .iter()
                 .map(|value| match value {
-                    Value::Enum(value) | Value::Text(value) => Some(value.clone()),
+                    Value::Enum(value) | Value::String(value) => Some(value.clone()),
                     _ => None,
                 })
                 .collect::<Option<Vec<_>>>()?,

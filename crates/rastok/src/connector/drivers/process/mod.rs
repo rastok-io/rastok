@@ -86,7 +86,7 @@ impl ProcessBinding {
                 continue;
             }
             let value = match name.as_str() {
-                "command" | "cwd" => Value::Text(String::new()),
+                "command" | "cwd" => Value::String(String::new()),
                 "args" => Value::Array(Vec::new()),
                 "env" => Value::Map(std::collections::BTreeMap::new()),
                 "timeout" => Value::Duration(1),
@@ -365,7 +365,7 @@ impl ProcessSettings {
             Some(_) => return Err(E::OnTimeoutNotKill),
             None => return Err(E::Unresolved("on_timeout")),
         }
-        let Some(AttrSetting::Value(crate::value::Value::Text(command))) =
+        let Some(AttrSetting::Value(crate::value::Value::String(command))) =
             spec.attribute("command")
         else {
             return Err(E::CommandNotText);
@@ -375,7 +375,7 @@ impl ProcessSettings {
                 let mut args = Vec::with_capacity(items.len());
                 for item in items {
                     match item {
-                        crate::value::Value::Text(text) => args.push(text.clone()),
+                        crate::value::Value::String(text) => args.push(text.clone()),
                         other => {
                             return Err(E::ArgNotText(format!(
                                 "{:?}",
@@ -389,7 +389,7 @@ impl ProcessSettings {
             _ => return Err(E::Unresolved("args")),
         };
         let cwd = match spec.attribute("cwd") {
-            Some(AttrSetting::Value(crate::value::Value::Text(cwd))) => Some(cwd.clone()),
+            Some(AttrSetting::Value(crate::value::Value::String(cwd))) => Some(cwd.clone()),
             Some(_) => return Err(E::CwdNotText),
             None => None,
         };
@@ -397,7 +397,7 @@ impl ProcessSettings {
             Some(AttrSetting::Value(crate::value::Value::Map(entries))) => {
                 let mut env = std::collections::BTreeMap::new();
                 for (name, value) in entries {
-                    let crate::value::Value::Text(value) = value else {
+                    let crate::value::Value::String(value) = value else {
                         return Err(E::EnvValueNotText(name.clone()));
                     };
                     env.insert(name.clone(), value.clone());
@@ -435,7 +435,7 @@ impl ProcessSettings {
         };
         let budget_name = if service { "max_frame" } else { "max_output" };
         let max_output = match spec.attribute(budget_name) {
-            Some(AttrSetting::Value(crate::value::Value::Text(text))) => {
+            Some(AttrSetting::Value(crate::value::Value::String(text))) => {
                 match crate::connector::byte_size(text) {
                     Some(size) => {
                         // The SYNTAX bound is target-independent
@@ -1010,7 +1010,7 @@ fn frame_channel(
             })?;
             Ok(decode_lines(&text)
                 .into_iter()
-                .map(|line| Data::materialized(Value::Text(line)))
+                .map(|line| Data::materialized(Value::String(line)))
                 .collect())
         }
         crate::connector::stdlib::RequestCodec::Jsonl => {
@@ -1229,7 +1229,7 @@ graph real : App {
     fn submission(text: &str) -> IngressProposal {
         submission_data(Data::materialized(Value::Struct(vec![(
             String::from("text"),
-            Value::Text(String::from(text)),
+            Value::String(String::from(text)),
         )])))
     }
 
@@ -1337,7 +1337,7 @@ graph real : App {
         // `lines` publishes one envelope per line without its delimiter.
         assert_eq!(
             outputs[0].data(),
-            &Data::materialized(Value::Text(String::from("salut")))
+            &Data::materialized(Value::String(String::from("salut")))
         );
         let exit = one_exit(&observed, "Exited");
         assert_eq!(exit[0], (String::from("exit_code"), Value::Int(0)));
@@ -1395,17 +1395,17 @@ graph lines : App {
 "#;
         let (_, outputs, errors, observed) = run_submission(
             source,
-            submission_data(Data::materialized(Value::Text(String::from("unused")))),
+            submission_data(Data::materialized(Value::String(String::from("unused")))),
         );
         assert!(errors.is_empty());
         assert_eq!(outputs.len(), 2);
         assert_eq!(
             outputs[0].data(),
-            &Data::materialized(Value::Text(String::from("first")))
+            &Data::materialized(Value::String(String::from("first")))
         );
         assert_eq!(
             outputs[1].data(),
-            &Data::materialized(Value::Text(String::from("second")))
+            &Data::materialized(Value::String(String::from("second")))
         );
         one_exit(&observed, "Exited");
     }
@@ -1429,12 +1429,12 @@ graph configured : App {
 "#;
         let (_, outputs, errors, observed) = run_submission(
             source,
-            submission_data(Data::materialized(Value::Text(String::from("unused")))),
+            submission_data(Data::materialized(Value::String(String::from("unused")))),
         );
         assert!(errors.is_empty(), "{errors:?}");
         assert_eq!(
             outputs[0].data(),
-            &Data::materialized(Value::Text(String::from("bound:/")))
+            &Data::materialized(Value::String(String::from("bound:/")))
         );
         one_exit(&observed, "Exited");
     }
@@ -1458,7 +1458,7 @@ graph binary_err : App {
 "#;
         let (_, outputs, errors, observed) = run_submission(
             source,
-            submission_data(Data::materialized(Value::Text(String::from("unused")))),
+            submission_data(Data::materialized(Value::String(String::from("unused")))),
         );
         assert!(outputs.is_empty());
         assert_eq!(errors.len(), 1);
@@ -1508,7 +1508,7 @@ graph failing : App {
         assert_eq!(errors.len(), 1);
         assert_eq!(
             errors[0].data(),
-            &Data::materialized(Value::Text(String::from("broken")))
+            &Data::materialized(Value::String(String::from("broken")))
         );
         let exit = one_exit(&observed, "Exited");
         assert_eq!(exit[0], (String::from("exit_code"), Value::Int(3)));
@@ -1660,7 +1660,7 @@ graph orphaning : App {
         assert!(errors.is_empty(), "{errors:?}");
         assert_eq!(
             outputs[0].data(),
-            &Data::materialized(Value::Text(String::from("done")))
+            &Data::materialized(Value::String(String::from("done")))
         );
         one_exit(&observed, "Exited");
         assert!(
@@ -1734,7 +1734,7 @@ graph flood : App {
         assert_eq!(errors.len(), 1, "stderr is ordinary output");
         assert_eq!(
             outputs[0].data(),
-            &Data::materialized(Value::Text(String::from("done")))
+            &Data::materialized(Value::String(String::from("done")))
         );
         one_exit(&observed, "Exited");
     }

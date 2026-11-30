@@ -172,7 +172,7 @@ mod tests {
     fn the_domain_comes_from_the_type_not_the_arm_claims() {
         for ty in [
             DataType::INT,
-            DataType::Text,
+            DataType::String,
             DataType::Variant,
             DataType::Bool.optional().unwrap(),
         ] {

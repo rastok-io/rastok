@@ -751,7 +751,7 @@ impl TaggedUnionType {
 /// The enum contains no inference or recovery case. `Variant` is the one
 /// explicit dynamic type. Source aliases such as `int` and `double` resolve
 /// before entering this tree.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub enum DataType {
     /// Null.
     Null,
@@ -766,9 +766,9 @@ pub enum DataType {
     /// Exact integer-or-decimal dynamic numeric domain.
     Number,
     /// UTF-8 text.
-    Text,
+    String,
     /// UTF-8 text with at most this many Unicode scalar values.
-    BoundedText(u32),
+    BoundedString(u32),
     /// Variable or fixed bytes.
     Bytes(BinaryType),
     /// Canonical temporal family.
@@ -789,6 +789,34 @@ pub enum DataType {
     TaggedUnion(TaggedUnionType),
     /// Explicitly dynamic self-describing tree.
     Variant,
+}
+
+// A rejected package reports its effective port types in this notation,
+// including nested fields and collections. Its spelling predates the Rust API.
+impl fmt::Debug for DataType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (tag, payload): (&str, &dyn fmt::Debug) = match self {
+            Self::Null => return f.write_str("Null"),
+            Self::Bool => return f.write_str("Bool"),
+            Self::Integer(v) => ("Integer", v),
+            Self::Float(v) => ("Float", v),
+            Self::Decimal(v) => ("Decimal", v),
+            Self::Number => return f.write_str("Number"),
+            Self::String => return f.write_str("Text"),
+            Self::BoundedString(v) => ("BoundedText", v),
+            Self::Bytes(v) => ("Bytes", v),
+            Self::Temporal(v) => ("Temporal", v),
+            Self::Uuid => return f.write_str("Uuid"),
+            Self::Struct(v) => ("Struct", v),
+            Self::Map(v) => ("Map", v),
+            Self::Array(v) => ("Array", v),
+            Self::Enum(v) => ("Enum", v),
+            Self::StructuralUnion(v) => ("StructuralUnion", v),
+            Self::TaggedUnion(v) => ("TaggedUnion", v),
+            Self::Variant => return f.write_str("Variant"),
+        };
+        f.debug_tuple(tag).field(payload).finish()
+    }
 }
 
 /// A boundary-declared discriminator used when a self-describing struct is
@@ -1003,8 +1031,8 @@ enum TypeOrderKey<'a> {
     Float(&'a FloatType),
     Decimal(&'a DecimalType),
     Number,
-    Text,
-    BoundedText(u32),
+    String,
+    BoundedString(u32),
     Bytes(&'a BinaryType),
     Temporal(&'a TemporalType),
     Uuid,
@@ -1065,7 +1093,7 @@ impl DataType {
     /// Variable opaque bytes.
     pub const BYTES: Self = Self::Bytes(BinaryType::Variable);
     /// Type of the complete external Content-Type field, parameters included.
-    pub const CONTENT_TYPE: Self = Self::BoundedText(crate::envelope::CONTENT_TYPE_MAX_CHARS);
+    pub const CONTENT_TYPE: Self = Self::BoundedString(crate::envelope::CONTENT_TYPE_MAX_CHARS);
     /// Nanosecond duration, the friendly default.
     pub const DURATION: Self = Self::Temporal(TemporalType::Duration(TimeUnit::Nanosecond));
     /// Nanosecond UTC timestamp, the friendly default.
@@ -1082,8 +1110,8 @@ impl DataType {
             Self::Float(float) => TypeOrderKey::Float(float),
             Self::Decimal(decimal) => TypeOrderKey::Decimal(decimal),
             Self::Number => TypeOrderKey::Number,
-            Self::Text => TypeOrderKey::Text,
-            Self::BoundedText(max) => TypeOrderKey::BoundedText(*max),
+            Self::String => TypeOrderKey::String,
+            Self::BoundedString(max) => TypeOrderKey::BoundedString(*max),
             Self::Bytes(binary) => TypeOrderKey::Bytes(binary),
             Self::Temporal(temporal) => TypeOrderKey::Temporal(temporal),
             Self::Uuid => TypeOrderKey::Uuid,
@@ -1111,7 +1139,7 @@ impl DataType {
     #[must_use]
     pub fn text_map(value: DataType) -> Self {
         Self::Map(MapType {
-            key: Box::new(Self::Text),
+            key: Box::new(Self::String),
             value: Box::new(value),
         })
     }
@@ -1152,11 +1180,11 @@ impl DataType {
         match (self, target) {
             (Self::Integer(a), Self::Integer(b)) => integer_assignable(*a, *b).then_some(Existing),
             (Self::Integer(_) | Self::Decimal(_), Self::Number)
-            | (Self::BoundedText(_), Self::Text)
+            | (Self::BoundedString(_), Self::String)
             | (Self::Bytes(BinaryType::Fixed(_)), Self::Bytes(BinaryType::Variable)) => {
                 Some(Existing)
             }
-            (Self::BoundedText(a), Self::BoundedText(b)) => (a <= b).then_some(Existing),
+            (Self::BoundedString(a), Self::BoundedString(b)) => (a <= b).then_some(Existing),
             (Self::Float(a), Self::Float(b)) => (a.bits() <= b.bits()).then_some(Existing),
             (Self::Integer(IntegerType::Signed(w) | IntegerType::Unsigned(w)), Self::Float(f)) => {
                 let bits =
@@ -1443,7 +1471,7 @@ impl DataType {
     pub(crate) fn read_materialized(&self, value: Value) -> Option<Value> {
         if self.is_numeric() {
             let value = match value {
-                Value::Text(text)
+                Value::String(text)
                     if matches!(self, Self::Decimal(_) | Self::Number)
                         || self == &Self::LONG
                         || self == &Self::ULONG =>
@@ -1733,7 +1761,7 @@ impl DataType {
                         field: discriminator.field().to_string(),
                     });
                 };
-                let Value::Text(discriminant) = discriminant else {
+                let Value::String(discriminant) = discriminant else {
                     return Err(NarrowingFailure::NonTextDiscriminator {
                         field: discriminator.field().to_string(),
                     });
@@ -1883,9 +1911,9 @@ impl DataType {
             }
             (Self::Number, Value::Int(_) | Value::Uint(_) | Value::Decimal { .. }) => None,
             (Self::Bool, Value::Bool(_))
-            | (Self::Text, Value::Text(_))
+            | (Self::String, Value::String(_))
             | (Self::Null, Value::Null) => None,
-            (Self::BoundedText(max), Value::Text(text)) => {
+            (Self::BoundedString(max), Value::String(text)) => {
                 if string_fits(text, *max) {
                     None
                 } else {
@@ -2020,10 +2048,10 @@ impl DataType {
             (Self::Map(_), Value::Map(entries)) if entries.is_empty() => None,
             (Self::Map(_), Value::KeyedMap(entries)) if entries.is_empty() => None,
             (Self::Map(map), Value::Map(entries))
-                if matches!(map.key(), Self::Text | Self::BoundedText(_)) =>
+                if matches!(map.key(), Self::String | Self::BoundedString(_)) =>
             {
                 for (key, item) in entries {
-                    if let Self::BoundedText(max) = map.key()
+                    if let Self::BoundedString(max) = map.key()
                         && !string_fits(key, *max)
                     {
                         path.push(ValuePathSegment::MapKey(key.clone()));
@@ -2031,7 +2059,7 @@ impl DataType {
                             name,
                             path,
                             map.key(),
-                            &Value::Text(key.clone()),
+                            &Value::String(key.clone()),
                             ConformanceReason::StringTooLong { max: *max },
                         );
                         path.pop();
@@ -2047,7 +2075,7 @@ impl DataType {
                 None
             }
             (Self::Map(map), Value::KeyedMap(entries))
-                if !matches!(map.key(), Self::Text | Self::BoundedText(_)) =>
+                if !matches!(map.key(), Self::String | Self::BoundedString(_)) =>
             {
                 for (key, item) in entries {
                     let label = map_key_label(key);
@@ -2170,8 +2198,8 @@ impl DataType {
             Self::Bool
                 | Self::Integer(_)
                 | Self::Decimal(_)
-                | Self::Text
-                | Self::BoundedText(_)
+                | Self::String
+                | Self::BoundedString(_)
                 | Self::Bytes(_)
                 | Self::Temporal(TemporalType::Date(_))
                 | Self::Temporal(TemporalType::Time(_))
@@ -2218,8 +2246,8 @@ impl DataType {
             | (Self::Number, Self::Integer(_) | Self::Decimal(_))
             | (Self::Integer(_) | Self::Decimal(_), Self::Number) => true,
             (Self::Float(_), Self::Float(_)) => true,
-            (Self::BoundedText(_), Self::Text | Self::BoundedText(_))
-            | (Self::Text, Self::BoundedText(_)) => true,
+            (Self::BoundedString(_), Self::String | Self::BoundedString(_))
+            | (Self::String, Self::BoundedString(_)) => true,
             (Self::Decimal(left), Self::Decimal(right)) => left.scale() == right.scale(),
             (Self::Temporal(TemporalType::Date(_)), Self::Temporal(TemporalType::Date(_)))
             | (Self::Temporal(TemporalType::Time(_)), Self::Temporal(TemporalType::Time(_)))
@@ -2628,8 +2656,8 @@ impl fmt::Display for DataType {
                 write!(f, "decimal({},{})", decimal.precision(), decimal.scale())
             }
             Self::Number => f.write_str("decimal"),
-            Self::Text => f.write_str("string"),
-            Self::BoundedText(max) => write!(f, "string({max})"),
+            Self::String => f.write_str("string"),
+            Self::BoundedString(max) => write!(f, "string({max})"),
             Self::Bytes(BinaryType::Variable) => f.write_str("array<byte>"),
             Self::Bytes(BinaryType::Fixed(length)) => write!(f, "array<byte,{}>", length.get()),
             &Self::DURATION => f.write_str("duration"),
@@ -2899,7 +2927,7 @@ mod tests {
             (DataType::DURATION, "duration"),
             (DataType::TIMESTAMP, "timestamp"),
             (
-                DataType::array(DataType::Text.optional().unwrap()),
+                DataType::array(DataType::String.optional().unwrap()),
                 "array<string?>",
             ),
             (
@@ -2907,7 +2935,7 @@ mod tests {
                 "map<string,int?>",
             ),
             (
-                DataType::structural_union(alloc::vec![DataType::Text, DataType::Bool]).unwrap(),
+                DataType::structural_union(alloc::vec![DataType::String, DataType::Bool]).unwrap(),
                 "bool | string",
             ),
             (
@@ -2934,7 +2962,7 @@ mod tests {
     #[test]
     fn instance_keys_add_closed_structs_without_widening_map_keys() {
         let scope = StructType::new(alloc::vec![
-            TypeField::new("region", DataType::Text),
+            TypeField::new("region", DataType::String),
             TypeField::new("sequence", DataType::UINT),
         ])
         .expect("the nested key type is closed");
@@ -2949,11 +2977,11 @@ mod tests {
         assert!(key.is_instance_key());
         assert!(!key.is_canonical_key());
         assert!(matches!(
-            MapType::new(key, DataType::Text),
+            MapType::new(key, DataType::String),
             Err(TypeError::InvalidMapKey(_))
         ));
 
-        let optional = DataType::Text
+        let optional = DataType::String
             .optional()
             .expect("text and null are disjoint");
         let optional_field = DataType::Struct(
@@ -2985,10 +3013,10 @@ mod tests {
                 DataType::Float(FloatType::Binary16),
                 DataType::Float(FloatType::Binary64),
             ),
-            (DataType::Text, DataType::BoundedText(0)),
-            (DataType::BoundedText(0), DataType::BoundedText(1)),
+            (DataType::String, DataType::BoundedString(0)),
+            (DataType::BoundedString(0), DataType::BoundedString(1)),
             (
-                DataType::BoundedText(1),
+                DataType::BoundedString(1),
                 DataType::Bytes(BinaryType::Variable),
             ),
             (
@@ -3028,7 +3056,10 @@ mod tests {
     fn conformance_reports_the_exact_nested_path() {
         let value = Value::Map(BTreeMap::from([(
             String::from("items"),
-            Value::Array(alloc::vec![Value::Int(7), Value::Text(String::from("no"))]),
+            Value::Array(alloc::vec![
+                Value::Int(7),
+                Value::String(String::from("no"))
+            ]),
         )]));
         let ty = DataType::text_map(DataType::array(DataType::INT));
         let violation = ty
@@ -3042,7 +3073,7 @@ mod tests {
             ]
         );
         assert_eq!(violation.expected, DataType::INT);
-        assert_eq!(violation.found, ValueKind::Text);
+        assert_eq!(violation.found, ValueKind::String);
         assert_eq!(
             violation.to_string(),
             "`payload[*][1]` is declared int; a string cannot enter it"
@@ -3055,7 +3086,7 @@ mod tests {
         let ty = DataType::text_map(DataType::INT);
         let value = Value::Map(BTreeMap::from([(
             sentinel.clone(),
-            Value::Text(sentinel.clone()),
+            Value::String(sentinel.clone()),
         )]));
         let rendered = ty
             .check_value_type("payload", &value)
@@ -3222,17 +3253,17 @@ mod tests {
     #[test]
     fn non_text_maps_have_one_canonical_materialized_form() {
         let ty = DataType::Map(
-            MapType::new(DataType::INT, DataType::Text).expect("int is a canonical map key"),
+            MapType::new(DataType::INT, DataType::String).expect("int is a canonical map key"),
         );
         let value = Value::KeyedMap(alloc::vec![
-            (Value::Int(2), Value::Text(String::from("b"))),
-            (Value::Int(1), Value::Text(String::from("a"))),
+            (Value::Int(2), Value::String(String::from("b"))),
+            (Value::Int(1), Value::String(String::from("a"))),
         ]);
         assert!(ty.accepts(&value));
 
         let wrong_key = Value::KeyedMap(alloc::vec![(
             Value::Uint(1),
-            Value::Text(String::from("wrong signedness")),
+            Value::String(String::from("wrong signedness")),
         )]);
         let violation = ty
             .check_value_type("payload", &wrong_key)
@@ -3243,14 +3274,14 @@ mod tests {
         ));
         assert_eq!(violation.expected, DataType::INT);
 
-        let text_in_the_non_text_form =
-            Value::KeyedMap(alloc::vec![
-                (Value::Text(String::from("k")), Value::Int(1),)
-            ]);
+        let text_in_the_non_text_form = Value::KeyedMap(alloc::vec![(
+            Value::String(String::from("k")),
+            Value::Int(1),
+        )]);
         assert!(matches!(
             text_in_the_non_text_form.check_consistency(),
             Err(crate::value::ValueError {
-                defect: ValueDefect::NonCanonicalMapKey(ValueKind::Text),
+                defect: ValueDefect::NonCanonicalMapKey(ValueKind::String),
                 ..
             })
         ));
@@ -3274,7 +3305,7 @@ mod tests {
             ByteLength::new(4).expect("a valid fixed binary length"),
         ));
         let fixed_pair = DataType::Array(
-            ArrayType::fixed(DataType::Text, 2).expect("a valid fixed array length"),
+            ArrayType::fixed(DataType::String, 2).expect("a valid fixed array length"),
         );
         let status = DataType::Enum(
             EnumType::new(alloc::vec![String::from("done"), String::from("pending")])
@@ -3359,8 +3390,8 @@ mod tests {
                 "arrow fixed-size list",
                 fixed_pair,
                 Value::Array(alloc::vec![
-                    Value::Text(String::from("a")),
-                    Value::Text(String::from("b")),
+                    Value::String(String::from("a")),
+                    Value::String(String::from("b")),
                 ]),
             ),
             (
@@ -3392,7 +3423,7 @@ mod tests {
     #[test]
     fn composites_are_canonical_at_construction() {
         let structure = StructType::new(alloc::vec![
-            TypeField::new("z", DataType::Text),
+            TypeField::new("z", DataType::String),
             TypeField::new("a", DataType::INT),
         ])
         .expect("unique fields");
@@ -3431,12 +3462,12 @@ mod tests {
             Err(TypeError::ByteLength { length: 0 })
         ));
         assert!(matches!(
-            MapType::new(DataType::FLOAT, DataType::Text),
+            MapType::new(DataType::FLOAT, DataType::String),
             Err(TypeError::InvalidMapKey(_))
         ));
         assert!(matches!(
             StructType::new(alloc::vec![
-                TypeField::new("same", DataType::Text),
+                TypeField::new("same", DataType::String),
                 TypeField::new("same", DataType::INT),
             ]),
             Err(TypeError::DuplicateStructField(name)) if name == "same"
@@ -3506,18 +3537,18 @@ mod tests {
             Err(TypeError::OverlappingUnionBranches { .. })
         ));
 
-        let optional = DataType::Text
+        let optional = DataType::String
             .optional()
             .expect("text and null are disjoint");
         let DataType::StructuralUnion(union) = optional else {
             panic!("optional is a structural union");
         };
-        assert_eq!(union.branches(), &[DataType::Null, DataType::Text]);
+        assert_eq!(union.branches(), &[DataType::Null, DataType::String]);
     }
 
     #[test]
     fn narrowing_distinguishes_no_match_from_ambiguous_match() {
-        let union = DataType::structural_union(alloc::vec![DataType::Text, DataType::INT])
+        let union = DataType::structural_union(alloc::vec![DataType::String, DataType::INT])
             .expect("the branches are disjoint");
         assert!(matches!(
             union.narrow(Value::Bool(true), None),
@@ -3668,14 +3699,14 @@ mod tests {
 
     #[test]
     fn bounded_strings_count_characters_and_preserve_their_spelling() {
-        let a = DataType::BoundedText(1);
-        let b = DataType::BoundedText(2);
-        assert!(a.is_assignable_to(&b) && b.is_assignable_to(&DataType::Text));
-        assert!(!b.is_assignable_to(&a) && !DataType::Text.is_assignable_to(&b));
+        let a = DataType::BoundedString(1);
+        let b = DataType::BoundedString(2);
+        assert!(a.is_assignable_to(&b) && b.is_assignable_to(&DataType::String));
+        assert!(!b.is_assignable_to(&a) && !DataType::String.is_assignable_to(&b));
         assert!(a.is_canonical_key());
         let map = DataType::Map(MapType::new(a.clone(), DataType::INT).unwrap());
         for (text, fits) in [("", true), ("🍐", true), ("e\u{301}", false)] {
-            let v = Value::Text(String::from(text));
+            let v = Value::String(String::from(text));
             assert_eq!(a.narrow(v.clone(), None).ok(), fits.then_some(v));
             let v = Value::Map(BTreeMap::from([(String::from(text), Value::Int(1))]));
             assert_eq!(map.narrow(v.clone(), None).ok(), fits.then_some(v));
@@ -3684,11 +3715,14 @@ mod tests {
 
     #[test]
     fn structural_union_widening_reselects_the_target_branch() {
-        let source = DataType::structural_union(alloc::vec![DataType::INT, DataType::Text])
+        let source = DataType::structural_union(alloc::vec![DataType::INT, DataType::String])
             .expect("source branches are disjoint");
-        let target =
-            DataType::structural_union(alloc::vec![DataType::Bool, DataType::INT, DataType::Text,])
-                .expect("target branches are disjoint");
+        let target = DataType::structural_union(alloc::vec![
+            DataType::Bool,
+            DataType::INT,
+            DataType::String,
+        ])
+        .expect("target branches are disjoint");
 
         assert!(source.is_assignable_to(&target));
         let source_value = source
@@ -3791,12 +3825,12 @@ mod tests {
         assert!(DataType::INT.is_assignable_to(&DataType::Variant));
         assert!(!DataType::Variant.is_assignable_to(&DataType::INT));
 
-        let optional_text = DataType::Text
+        let optional_text = DataType::String
             .optional()
             .expect("text and null are disjoint");
-        assert!(DataType::Text.is_assignable_to(&optional_text));
+        assert!(DataType::String.is_assignable_to(&optional_text));
         assert!(DataType::Null.is_assignable_to(&optional_text));
-        assert!(!optional_text.is_assignable_to(&DataType::Text));
+        assert!(!optional_text.is_assignable_to(&DataType::String));
 
         let narrow = DataType::Struct(
             StructType::new(alloc::vec![TypeField::new("n", DataType::INT)]).expect("one field"),
@@ -3810,7 +3844,7 @@ mod tests {
 
     #[test]
     fn global_type_budgets_are_checked_iteratively() {
-        let mut at_limit = DataType::Text;
+        let mut at_limit = DataType::String;
         for _ in 1..MAX_TYPE_NESTING {
             at_limit = DataType::array(at_limit);
         }
@@ -3842,7 +3876,7 @@ mod tests {
         ));
 
         let child_fields = (0..16)
-            .map(|index| TypeField::new(alloc::format!("f{index}"), DataType::Text))
+            .map(|index| TypeField::new(alloc::format!("f{index}"), DataType::String))
             .collect();
         let child =
             DataType::Struct(StructType::new(child_fields).expect("sixteen unique child fields"));

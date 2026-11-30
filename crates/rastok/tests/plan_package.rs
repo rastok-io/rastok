@@ -219,7 +219,9 @@ fn v16_retains_one_operator_loop_without_a_graph_handler_or_command_port() {
         port.port.name() == "err"
             && port.direction == rastok::node::PortDirection::Output
             && port.ty.as_ref()
-                == Some(&rastok::node::loop_expired_type(rastok::datatype::DataType::Text).unwrap())
+                == Some(
+                    &rastok::node::loop_expired_type(rastok::datatype::DataType::String).unwrap(),
+                )
     }));
     assert!(compiled.nodes[1].ports.iter().all(|port| !matches!(
         port.port.name(),
@@ -252,7 +254,7 @@ fn v16_retains_one_operator_loop_without_a_graph_handler_or_command_port() {
                 provenance: IngressProvenance::single(rastok::node::Path::new(["probe"]).unwrap()),
                 draft: EnvelopeDraft {
                     port: rastok::node::Port::new("in").unwrap(),
-                    data: Data::materialized(rastok::value::Value::Text(String::from("go"))),
+                    data: Data::materialized(rastok::value::Value::String(String::from("go"))),
                     ext: Namespace::new(),
                 },
                 sequence: IngressSequence::Next,
@@ -266,7 +268,7 @@ fn v16_retains_one_operator_loop_without_a_graph_handler_or_command_port() {
     assert_eq!(execution.outputs().len(), 1);
     assert_eq!(
         rastok::runtime::data_value(execution.outputs()[0].envelope.data()).unwrap(),
-        rastok::value::Value::Text(String::from("go"))
+        rastok::value::Value::String(String::from("go"))
     );
 
     let registry = rastok::connector::drivers::DriverRegistry::default();
@@ -441,7 +443,7 @@ graph g : App {
         .expect("the lowered node has an owner");
     assert_eq!(
         before.key.as_ref().expect("the node is keyed").ty,
-        rastok::datatype::DataType::Text
+        rastok::datatype::DataType::String
     );
     assert!(matches!(
         before.lifetime,
@@ -1033,7 +1035,7 @@ fn run_boundary_probe(plan: &rastok::plan::ValidatedExecutionPlan) -> (Vec<Strin
         provenance: IngressProvenance::single(rastok::node::Path::new(["probe"]).unwrap()),
         draft: EnvelopeDraft {
             port: rastok::node::Port::new("in").unwrap(),
-            data: Data::materialized(Value::Text(String::from("go"))),
+            data: Data::materialized(Value::String(String::from("go"))),
             ext: Namespace::new(),
         },
         sequence: IngressSequence::Next,

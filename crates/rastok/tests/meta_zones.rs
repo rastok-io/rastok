@@ -315,7 +315,7 @@ fn content_type_follows_the_payload_not_the_merge() {
         let mut ext = Namespace::new();
         ext.insert(
             String::from("content_type"),
-            MetaValue::Scalar(Scalar::Text(String::from("text/csv"))),
+            MetaValue::Scalar(Scalar::String(String::from("text/csv"))),
         );
         execution
             .accept_input(
@@ -326,7 +326,7 @@ fn content_type_follows_the_payload_not_the_merge() {
                     ),
                     draft: EnvelopeDraft {
                         port: rastok::node::Port::new("in").unwrap(),
-                        data: Data::materialized(Value::Text(String::from("a,b"))),
+                        data: Data::materialized(Value::String(String::from("a,b"))),
                         ext,
                     },
                     sequence: IngressSequence::Next,
@@ -344,7 +344,7 @@ fn content_type_follows_the_payload_not_the_merge() {
             .get("content_type")
             .cloned()
     };
-    let csv = Some(MetaValue::Scalar(Scalar::Text(String::from("text/csv"))));
+    let csv = Some(MetaValue::Scalar(Scalar::String(String::from("text/csv"))));
     // Kept witness — every spelling.
     assert_eq!(run("      out = ."), csv, "identity keeps");
     assert_eq!(run("      out = data"), csv, "the bare relay keeps");
@@ -374,7 +374,9 @@ fn content_type_follows_the_payload_not_the_merge() {
     // An explicit write wins over both derivations.
     assert_eq!(
         run("      out = { data = \"fresh\", meta.ext.content_type = \"text/plain\" }"),
-        Some(MetaValue::Scalar(Scalar::Text(String::from("text/plain")))),
+        Some(MetaValue::Scalar(Scalar::String(String::from(
+            "text/plain"
+        )))),
         "the explicit write wins after a strike"
     );
 }

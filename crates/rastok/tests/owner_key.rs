@@ -110,7 +110,7 @@ lab keys {
     assert!(runs[0].report.passed(), "{:?}", runs[0].report);
     assert!(runs[0].records.iter().any(|r| matches!(r,
         rastok::journal::Record::Egress(rastok::journal::EgressRecord::Call(call))
-            if call.intent.resolved_settings.get("args") == Some(&rastok::value::Value::Array(vec![rastok::value::Value::Text("/work/A".into())])))));
+            if call.intent.resolved_settings.get("args") == Some(&rastok::value::Value::Array(vec![rastok::value::Value::String("/work/A".into())])))));
     // A plan-constant Retry policy does not make unrelated owner values constant.
     let retried = program.replace(
         "child : Process {",

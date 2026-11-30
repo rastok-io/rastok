@@ -148,7 +148,7 @@ fn inject_tenant(execution: &mut Execution<'_>, journal: &mut MemJournal, tenant
                 provenance: IngressProvenance::single(node::Path::new(["test"]).unwrap()),
                 draft: EnvelopeDraft {
                     port: node::Port::new("in").unwrap(),
-                    data: Data::materialized(Value::Text(String::from(tenant))),
+                    data: Data::materialized(Value::String(String::from(tenant))),
                     ext: Namespace::new(),
                 },
                 sequence: IngressSequence::Next,
@@ -162,7 +162,7 @@ fn answer(call: &CallOpen, text: &str) -> CallResponse {
     CallResponse {
         call_id: call.call_id,
         completion: Completion::process(
-            vec![Data::materialized(Value::Text(String::from(text)))],
+            vec![Data::materialized(Value::String(String::from(text)))],
             vec![],
             ProcessExit::Exited {
                 exit_code: 0,
@@ -415,7 +415,7 @@ fn json_selection_keeps_interleaved_calls_and_instance_generations_with_their_ob
             .outputs()
             .iter()
             .filter(|output| output.envelope.data()
-                == &Data::materialized(Value::Text(String::from("a"))))
+                == &Data::materialized(Value::String(String::from("a"))))
             .count(),
         2
     );
@@ -424,7 +424,7 @@ fn json_selection_keeps_interleaved_calls_and_instance_generations_with_their_ob
             .outputs()
             .iter()
             .filter(|output| output.envelope.data()
-                == &Data::materialized(Value::Text(String::from("b"))))
+                == &Data::materialized(Value::String(String::from("b"))))
             .count(),
         2
     );
@@ -780,7 +780,7 @@ fn session_proposal(path: &str, session: SessionId) -> PendingIngress {
             provenance: IngressProvenance::single(node::Path::new([path]).unwrap()),
             draft: EnvelopeDraft {
                 port: node::Port::new("out").unwrap(),
-                data: Data::materialized(Value::Text(String::from("alice"))),
+                data: Data::materialized(Value::String(String::from("alice"))),
                 ext: Namespace::new(),
             },
             sequence: IngressSequence::Next,
@@ -878,7 +878,7 @@ fn same_contract_sessions_keep_openings_writes_and_equal_ingress_handles_with_th
         drivers.abort_session(wrong, first[0].session_id),
         Err(DriverRouteError::SessionOwnerMismatch { .. })
     ));
-    let data = Data::materialized(Value::Text(String::from("hello")));
+    let data = Data::materialized(Value::String(String::from("hello")));
     assert!(matches!(
         drivers.prepare_session_write(wrong, first[0].session_id, &data, &BTreeMap::new()),
         Err(DriverRouteError::SessionOwnerMismatch { .. })

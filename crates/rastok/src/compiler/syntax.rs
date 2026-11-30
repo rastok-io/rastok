@@ -853,7 +853,7 @@ pub enum SchemaAnnotationConstant {
     /// Symbolic constant such as `input_tokens` or `USD`, optionally qualified.
     Symbol(Vec<Name>),
     /// String constant, with quotes stripped and source escapes retained.
-    Text {
+    String {
         /// Source content between the quotes.
         text: String,
         /// Source span including quotes.
@@ -965,9 +965,9 @@ pub enum ScalarType {
     /// Compact fixed byte array, `array<byte, N>`.
     FixedBytes(u32),
     /// `string`
-    Text,
+    String,
     /// `string(max)` counts Unicode scalar values.
-    BoundedText(u32),
+    BoundedString(u32),
     /// `null`
     Null,
     /// `decimal(p, s)`
@@ -1077,7 +1077,7 @@ mod tests {
         let ty = TypeRef {
             alternatives: vec![BaseType::Map(
                 Box::new(TypeRef {
-                    alternatives: vec![BaseType::Scalar(ScalarType::Text)],
+                    alternatives: vec![BaseType::Scalar(ScalarType::String)],
                     optional: false,
                     annotations: Vec::new(),
                     span: span(4..8),

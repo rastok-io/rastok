@@ -166,7 +166,7 @@ fn scalar_rendering_folds_constants_and_preserves_dynamic_width_on_transport() {
     };
     assert_eq!(
         fixed.root,
-        Expr::Literal(rastok::value::Value::Text("42".into()))
+        Expr::Literal(rastok::value::Value::String("42".into()))
     );
     assert!(matches!(
         variable.root,
@@ -181,7 +181,7 @@ fn scalar_rendering_folds_constants_and_preserves_dynamic_width_on_transport() {
     )]);
     assert_eq!(
         rastok::expr::eval(variable, &input).unwrap(),
-        rastok::expr::EvalValue::Text("2.1".into())
+        rastok::expr::EvalValue::String("2.1".into())
     );
 }
 
@@ -1309,7 +1309,7 @@ fn verbatim_text_strips_the_closing_margin() {
     let data = emitted("string! {\n      first line\n        indented\n      last line\n    }");
     assert_eq!(
         data,
-        Data::materialized(Value::Text(String::from(
+        Data::materialized(Value::String(String::from(
             "  first line\n    indented\n  last line"
         ))),
         "first newline out, closing-brace margin stripped, no escapes"
@@ -1397,7 +1397,9 @@ fn base64_with_a_content_type_is_whole_payload() {
     );
     assert_eq!(
         output.envelope.meta().ext().get("content_type"),
-        Some(&MetaValue::Scalar(Scalar::Text(String::from("image/png")))),
+        Some(&MetaValue::Scalar(Scalar::String(String::from(
+            "image/png"
+        )))),
         "the content type lands in ext, atomically"
     );
 }
@@ -1453,14 +1455,14 @@ fn json_reads_every_form_directly() {
     assert_eq!(emitted("42"), Data::materialized(Value::Int(42)));
     assert_eq!(
         emitted("\"text\""),
-        Data::materialized(Value::Text(String::from("text")))
+        Data::materialized(Value::String(String::from("text")))
     );
     assert_eq!(emitted("true"), Data::materialized(Value::Bool(true)));
     // Object — a MAP (the variant JSON model), single braces.
     let Data::Materialized(Value::Map(map)) = emitted("json! { \"name\": \"Ada\" }") else {
         panic!("an object is a map");
     };
-    assert_eq!(map.get("name"), Some(&Value::Text(String::from("Ada"))));
+    assert_eq!(map.get("name"), Some(&Value::String(String::from("Ada"))));
     // Array.
     assert_eq!(
         emitted("json! [1, 2, 3]"),
@@ -1672,7 +1674,7 @@ fn an_asset_emission_runs_and_carries_its_type() {
     );
     assert_eq!(
         output.envelope.meta().ext().get("content_type"),
-        Some(&MetaValue::Scalar(Scalar::Text(String::from(
+        Some(&MetaValue::Scalar(Scalar::String(String::from(
             "application/pdf"
         )))),
     );
@@ -1770,7 +1772,7 @@ fn bare_forms_embed_in_records_and_typed_forms_refuse_there() {
             .iter()
             .find(|(name, _)| name == "note")
             .map(|(_, v)| v),
-        Some(&Value::Text(String::from("  hi")))
+        Some(&Value::String(String::from("  hi")))
     );
     assert_eq!(
         fields
@@ -1819,7 +1821,7 @@ fn the_carry_survives_a_dead_earlier_write() {
     let mut ext = Namespace::new();
     ext.insert(
         String::from("content_type"),
-        MetaValue::Scalar(Scalar::Text(String::from(
+        MetaValue::Scalar(Scalar::String(String::from(
             "application/vnd.apache.arrow.stream",
         ))),
     );
@@ -1852,7 +1854,7 @@ fn the_carry_survives_a_dead_earlier_write() {
     );
     assert_eq!(
         output.envelope.meta().ext().get("content_type"),
-        Some(&MetaValue::Scalar(Scalar::Text(String::from(
+        Some(&MetaValue::Scalar(Scalar::String(String::from(
             "application/vnd.apache.arrow.stream"
         )))),
     );
@@ -1880,7 +1882,7 @@ fn inject_holds_the_ext_zone_to_the_schema() {
     let mut ext = Namespace::new();
     ext.insert(
         String::from("invented"),
-        MetaValue::Scalar(Scalar::Text(String::from("x"))),
+        MetaValue::Scalar(Scalar::String(String::from("x"))),
     );
     let refused = execution.accept_input(
         &mut journal,
@@ -2467,7 +2469,7 @@ fn the_validator_only_admits_executable_schemas() {
     .into_inner();
     plan.ext_schema = vec![(
         String::from("content_type.foo"),
-        rastok::datatype::DataType::Text,
+        rastok::datatype::DataType::String,
     )];
     assert!(matches!(
         ValidatedExecutionPlan::try_new(plan).unwrap_err(),
@@ -2482,7 +2484,7 @@ fn the_validator_only_admits_executable_schemas() {
         .expect("valid")
         .plan
         .into_inner();
-        plan.app_schema = vec![(String::from(bad), rastok::datatype::DataType::Text)];
+        plan.app_schema = vec![(String::from(bad), rastok::datatype::DataType::String)];
         assert!(
             matches!(
                 ValidatedExecutionPlan::try_new(plan).unwrap_err(),

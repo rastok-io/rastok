@@ -23,8 +23,8 @@ fn owner(path: &str) -> node::OwnerPath {
 fn instance(path: &str, tenant: &str, generation: u64) -> instance::Generation {
     let frame = instance::Segment::SelectedKey {
         scope: owner("conversation"),
-        ty: DataType::Text,
-        value: Value::Text(tenant.into()),
+        ty: DataType::String,
+        value: Value::String(tenant.into()),
     };
     instance::Generation::new(
         instance::InstanceAddress::new(&owner(path), &[frame]).unwrap(),
@@ -237,8 +237,8 @@ fn multiple_keyed_children_require_an_exact_source_binding() {
     };
     let parent_key = instance::Segment::SelectedKey {
         scope: owner("conversation"),
-        ty: DataType::Text,
-        value: Value::Text("alice".into()),
+        ty: DataType::String,
+        value: Value::String("alice".into()),
     };
     let second = instance::Generation::new(
         instance::InstanceAddress::new(&owner("conversation.worker"), &[parent_key, sibling_key])

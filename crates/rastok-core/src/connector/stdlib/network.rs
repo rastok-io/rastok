@@ -9,9 +9,10 @@ fn setting_holds(domain: &ValueDomain, setting: &crate::plan::AttrSetting) -> bo
         (ValueDomain::Choice(words), crate::plan::AttrSetting::Word(word)) => {
             words.contains(&word.as_str())
         }
-        (ValueDomain::ExprPath, crate::plan::AttrSetting::Value(crate::value::Value::Text(_))) => {
-            true
-        }
+        (
+            ValueDomain::ExprPath,
+            crate::plan::AttrSetting::Value(crate::value::Value::String(_)),
+        ) => true,
         (
             ValueDomain::Duration,
             crate::plan::AttrSetting::Value(crate::value::Value::Duration(value)),
@@ -122,7 +123,7 @@ pub(super) fn validate(
                 }
                 if let Some(crate::plan::AttrSetting::Expr { site, expr }) =
                     spec.attribute("correlate")
-                    && (*site != EvaluationSite::Invocation || expr.ty != DataType::Text)
+                    && (*site != EvaluationSite::Invocation || expr.ty != DataType::String)
                 {
                     return Err(PlanValidationError::ContractAttributeMismatch {
                         node: node.path.clone(),

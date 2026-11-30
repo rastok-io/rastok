@@ -75,7 +75,7 @@ impl Fixture {
         .unwrap();
         let envelope = Envelope::new(
             Meta::new(MetaSys::root(Id::from_bytes([1; 16]), 1)),
-            Data::materialized(Value::Text("request".into())),
+            Data::materialized(Value::String("request".into())),
         );
         let entry = Port::new("in").unwrap();
         let opening = ids::delivery_id("App.in -> pay.in", envelope.meta().sys().id());
@@ -84,7 +84,7 @@ impl Fixture {
         let pin = Pin {
             envelope: envelope.meta().sys().id(),
             prepared: PreparedRequest::seal(vec![1, 2, 3]),
-            settings: BTreeMap::from([("command".into(), Value::Text("cat".into()))]),
+            settings: BTreeMap::from([("command".into(), Value::String("cat".into()))]),
             key: Some("same-operation".into()),
             opened_at: crate::time::LogicalTime::ZERO,
         };
@@ -234,8 +234,8 @@ impl Fixture {
             .meta()
             .sys();
         let emissions: Vec<_> = [
-            ("out", Value::Text("stdout".into())),
-            ("err", Value::Text("stderr".into())),
+            ("out", Value::String("stdout".into())),
+            ("err", Value::String("stderr".into())),
             (
                 "exit",
                 Value::TaggedUnion(Box::new(crate::value::TaggedUnionValue {
@@ -798,7 +798,7 @@ fn atomic_pairs_whole_batch_and_exact_admissions_cannot_be_forged() {
     let mut changed = f.intent(&fold);
     changed
         .resolved_settings
-        .insert("command".into(), Value::Text("different".into()));
+        .insert("command".into(), Value::String("different".into()));
     let before = fold.clone();
     assert_eq!(
         fold.open_call(f.attempt(2), &changed),

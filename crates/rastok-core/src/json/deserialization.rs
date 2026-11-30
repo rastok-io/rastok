@@ -30,8 +30,8 @@ pub fn supports_type(ty: &DataType) -> bool {
             | DataType::Decimal(_)
             | DataType::Number
             | DataType::Float(crate::datatype::FloatType::Binary64)
-            | DataType::Text
-            | DataType::BoundedText(_)
+            | DataType::String
+            | DataType::BoundedString(_)
             | DataType::Enum(_)
             | DataType::Temporal(TemporalType::Timestamp {
                 zone: TimeZone::Utc,
@@ -40,7 +40,7 @@ pub fn supports_type(ty: &DataType) -> bool {
             | DataType::Variant => true,
             DataType::Struct(record) => record.fields().iter().all(|field| supported(field.ty())),
             DataType::Array(array) => supported(array.element()),
-            DataType::Map(map) => map.key() == &DataType::Text && supported(map.value()),
+            DataType::Map(map) => map.key() == &DataType::String && supported(map.value()),
             DataType::StructuralUnion(union) => {
                 union.branches().len() == 2
                     && union.branches().contains(&DataType::Null)
@@ -199,13 +199,13 @@ fn deserialize_at(
         }
         (DataType::Variant, value) => super::schemaless_field(value)
             .ok_or_else(|| refusal(ConformanceReason::TypeMismatch))?,
-        (DataType::Enum(_), Value::Text(symbol)) => Value::Enum(symbol),
+        (DataType::Enum(_), Value::String(symbol)) => Value::Enum(symbol),
         (
             DataType::Temporal(TemporalType::Timestamp {
                 zone: TimeZone::Utc,
                 ..
             }),
-            Value::Text(text),
+            Value::String(text),
         ) => Value::Timestamp(
             crate::time::Timestamp::parse_utc(&text)
                 .ok_or_else(|| refusal(ConformanceReason::TypeMismatch))?,
@@ -344,12 +344,12 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                deserialize(&ty, Value::Text(spelling.into())).unwrap(),
+                deserialize(&ty, Value::String(spelling.into())).unwrap(),
                 expected
             );
             for bad in ["abc", "+7", "01", " 7", "7.", "7e"] {
                 assert!(
-                    deserialize(&ty, Value::Text(bad.into())).is_err(),
+                    deserialize(&ty, Value::String(bad.into())).is_err(),
                     "{ty:?} {bad}"
                 );
             }
@@ -360,7 +360,7 @@ mod tests {
         assert!(read(&DataType::LONG, r#""9223372036854775808""#).is_err());
         assert!(matches!(
             read(&DataType::Variant, r#""7""#).unwrap(),
-            Value::Text(_)
+            Value::String(_)
         ));
         assert_eq!(
             super::super::write_value(&read(&DataType::LONG, r#""9007199254740993""#).unwrap())
@@ -394,7 +394,7 @@ mod tests {
         );
         assert_eq!(
             read(&DataType::Variant, r#""1970-01-01T00:00:00Z""#).unwrap(),
-            Value::Text("1970-01-01T00:00:00Z".into())
+            Value::String("1970-01-01T00:00:00Z".into())
         );
         assert!(!supports_type(&DataType::DURATION));
     }
@@ -465,7 +465,7 @@ mod tests {
     fn projected_members_normalize_without_weakening_ordinary_structs() {
         let ty = record(vec![
             ("count", DataType::UINT.optional().unwrap()),
-            ("required", DataType::Text),
+            ("required", DataType::String),
         ]);
         let project = |json| {
             let (value, _) = crate::json::parse_value(json).unwrap();
@@ -494,7 +494,7 @@ mod tests {
         assert!(
             ty.check_value_type(
                 "data",
-                &Value::Struct(vec![("required".into(), Value::Text("ok".into()))])
+                &Value::Struct(vec![("required".into(), Value::String("ok".into()))])
             )
             .is_err()
         );
@@ -554,7 +554,7 @@ mod tests {
     fn unsupported_encodings_are_not_inferred_from_strings_or_numbers() {
         for ty in [DataType::BYTES, DataType::Uuid, DataType::FLOAT] {
             assert!(!supports_type(&record(vec![("x", ty.clone())])));
-            assert!(deserialize(&ty, Value::Text(String::from("guess"))).is_err());
+            assert!(deserialize(&ty, Value::String(String::from("guess"))).is_err());
         }
     }
 }
