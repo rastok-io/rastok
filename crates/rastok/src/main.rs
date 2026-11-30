@@ -977,9 +977,7 @@ fn simulate(
             total += 1;
             let golden_failures =
                 compare_or_save_golden(report, &run.records, golden, &compilation.plan);
-            let passed = report.passed() && golden_failures.is_empty();
-            print_scenario_verdict(&compilation, report, &golden_failures);
-            if !passed {
+            if !print_scenario_verdict(&compilation, report, &golden_failures) {
                 failed += 1;
             }
         }
@@ -1051,7 +1049,7 @@ fn simulate_with_ui(
         journal: session.journal(),
         fault: None,
         activity: None,
-        scenario: Some(simulation_view(compilation, &session, &[])),
+        scenario: Some(simulation_view(compilation, &session, &[], None)),
         session: session_id,
         boundary: boundary_ordinal,
     }) {
@@ -1074,7 +1072,7 @@ fn simulate_with_ui(
     let mut until_assertion = false;
     let mut until_action = false;
     let mut close_requested = false;
-    let mut reported = false;
+    let mut verdict = None;
     let mut any_failed = false;
     let mut golden_failures = Vec::new();
     loop {
@@ -1138,7 +1136,7 @@ fn simulate_with_ui(
                     match session.next_action() {
                         Ok(Some(action)) => {
                             fault = None;
-                            reported = false;
+                            verdict = None;
                             if command == UiCommand::NextScenarioAction && !session.is_quiescent() {
                                 until_action = true;
                                 state = ExecutionState::Running;
@@ -1182,7 +1180,7 @@ fn simulate_with_ui(
                             activity = None;
                             boundary_ordinal = 0;
                             activity_decided = true;
-                            reported = false;
+                            verdict = None;
                             any_failed = false;
                             golden_failures.clear();
                             until_action = false;
@@ -1207,7 +1205,7 @@ fn simulate_with_ui(
                             activity = None;
                             boundary_ordinal = 0;
                             activity_decided = true;
-                            reported = false;
+                            verdict = None;
                             any_failed = false;
                             golden_failures.clear();
                             until_action = false;
@@ -1428,7 +1426,7 @@ fn simulate_with_ui(
             dirty = true;
         }
 
-        if state == ExecutionState::Completed && !reported {
+        if state == ExecutionState::Completed && verdict.is_none() {
             let report = session.report();
             golden_failures = compare_or_save_golden(
                 &report,
@@ -1436,10 +1434,13 @@ fn simulate_with_ui(
                 golden,
                 &compilation.plan,
             );
-            let passed = report.passed() && golden_failures.is_empty();
+            let passed = print_scenario_verdict(compilation, &report, &golden_failures);
             any_failed |= !passed;
-            print_scenario_verdict(compilation, &report, &golden_failures);
-            reported = true;
+            verdict = Some(rastok::ui::scenario_verdict_json(
+                compilation,
+                &report,
+                passed,
+            ));
             dirty = true;
         }
         dirty |= records_before != session.journal().records().len()
@@ -1466,7 +1467,12 @@ fn simulate_with_ui(
                 journal: session.journal(),
                 fault: fault.as_ref(),
                 activity: activity.as_ref(),
-                scenario: Some(simulation_view(compilation, &session, &golden_failures)),
+                scenario: Some(simulation_view(
+                    compilation,
+                    &session,
+                    &golden_failures,
+                    verdict.as_ref(),
+                )),
                 session: session_id,
                 boundary: boundary_ordinal,
             }) {
@@ -1520,6 +1526,7 @@ fn simulation_view(
     compilation: &Compilation,
     session: &lab::Simulator<'_, '_>,
     golden_failures: &[String],
+    verdict: Option<&serde_json::Value>,
 ) -> serde_json::Value {
     let next_injection = match session.next_injection_draft() {
         Ok(Some(draft)) => rastok::ui::scenario_injection_json(&compilation.plan, &draft),
@@ -1551,6 +1558,7 @@ fn simulation_view(
             "last_action": session.last_action_kind().map(scenario_action_name),
             "quiescent": session.is_quiescent(),
             "complete": session.is_complete(),
+            "verdict": verdict,
             "next_injection": next_injection,
             "failures": session.failures(),
             "golden_failures": golden_failures,
@@ -1610,12 +1618,12 @@ fn compare_or_save_golden(
     }
 }
 
-/// Prints one PASS or FAIL line for a scenario, then its failures.
+/// Prints one PASS or FAIL line and its evidence; returns that same verdict.
 fn print_scenario_verdict(
     compilation: &Compilation,
     report: &lab::ScenarioReport,
     golden_failures: &[String],
-) {
+) -> bool {
     let passed = report.passed() && golden_failures.is_empty();
     let verdict = if passed { "PASS" } else { "FAIL" };
     println!("{verdict} {}.{}", report.simulation, report.scenario);
@@ -1629,6 +1637,7 @@ fn print_scenario_verdict(
             }
         }
     }
+    passed
 }
 
 /// One hex line per canonical record, then the seal — the stored

@@ -2,6 +2,33 @@ use super::*;
 use crate::compiler::hir::ExpectTarget;
 use crate::expr::{BinaryOp, EvalValue, Expr};
 
+/// Add authored context to the verdict already reported by the Lab and CLI.
+/// Only the first failed assertion is a navigation target: a mock fault or
+/// golden divergence must not be attributed to an expectation.
+#[must_use]
+pub fn scenario_verdict_json(
+    compilation: &crate::compiler::Compilation,
+    report: &crate::lab::ScenarioReport,
+    passed: bool,
+) -> JsonValue {
+    let definition = compilation.scenario_definitions.iter().find(|definition| {
+        definition.simulation == report.simulation && definition.scenario == report.scenario
+    });
+    let first_failed = report.assertions.first().map(|failure| {
+        let authored = failure.observed.as_ref().and_then(|_| {
+            let span = definition?.expectations.get(&failure.action_index)?.span;
+            let unit = compilation
+                .sources
+                .iter()
+                .find(|unit| unit.index == span.source().index())?;
+            unit.text.get(span.range())
+        });
+        json!({ "action_index": failure.action_index, "source": authored })
+    });
+    json!({ "passed": passed, "expectation_count": definition.map(|d| d.expectations.len()),
+        "first_failed": first_failed })
+}
+
 /// Explains the last checked assertion from the Lab's exact observation
 /// window. Protected values and predicate results do not enter the read model.
 #[must_use]
@@ -240,7 +267,12 @@ lab hidden { simulation inspect { scenario private {
             )
             .unwrap();
             session.run_to_completion();
-            assert!(!session.report().passed());
+            let report = session.report();
+            assert!(!report.passed());
+            let verdict = scenario_verdict_json(&compilation, &report, report.passed());
+            assert_eq!(verdict["expectation_count"], 1);
+            assert_eq!(verdict["first_failed"]["action_index"], 1);
+            assert!(verdict["first_failed"]["source"].is_null());
             let evidence = expectation_json(&compilation.plan, &session);
             assert_eq!(evidence["redacted"], true);
             assert!(evidence.get("envelopes").is_none());
@@ -253,7 +285,11 @@ lab hidden { simulation inspect { scenario private {
                 .unwrap();
             assert!(decision.get("unavailable").is_some());
             assert!(decision.get("steps").is_none());
-            for value in [evidence.to_string(), decision.to_string()] {
+            for value in [
+                verdict.to_string(),
+                evidence.to_string(),
+                decision.to_string(),
+            ] {
                 assert!(!value.contains("1234567"));
                 assert!(!value.contains("7654321"));
             }

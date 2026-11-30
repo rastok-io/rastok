@@ -978,6 +978,50 @@ test('the explanatory path is reachable with Tab and keyboard alone', { timeout:
   assert.match(await page.locator('#execution-state').innerText(), /playback paused/);
 });
 
+test('the completed scenario reports the Lab verdict and selects its first failed expectation', { timeout: 60000 }, async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'rastok-ui-verdict-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const source = path.join(directory, 'verdict.rkg');
+  await fs.writeFile(source, `graph app : App { input in: int; output out: int; in -> out }
+lab verify {
+  scenario green {
+    app.in = 7
+    expect app.out == 7
+    expect app.out
+  }
+  scenario red {
+    app.in = 7
+    expect app.out == 7
+    expect app.out == 8
+    expect app.out == 9
+    expect app.out == 7
+  }
+}`);
+  const page = await openTour(t, undefined, source);
+  const verdict = page.locator('header #scenario-verdict');
+  assert.equal(await verdict.isVisible(), false);
+  await finish(page);
+  assert.match(await verdict.innerText({ timeout: 3000 }), /passed.*2 expectations/i);
+  await page.locator('#scenario-select').selectOption('verify\u0000red');
+  await page.locator('#timeline-position').filter({ hasText: /Session 1 · transition 0$/ }).waitFor();
+  assert.equal(await verdict.isVisible(), false);
+  const head = await finish(page);
+  assert.match(await verdict.innerText(), /failed.*expect app\.out == 8/is);
+  assert.match(await page.locator('#assertion').innerText(), /Assertion passed/, 'the last expect is not the failed one');
+  await verdict.getByRole('button', { name: /expect app\.out == 8/ }).click();
+  await page.waitForFunction(() => currentSnapshot.scenario.current.next_action_index === 3);
+  assert.ok(Number(await page.locator('#timeline').inputValue()) < Number(head));
+  assert.equal(await page.locator('#tab-assertion').getAttribute('aria-selected'), 'true');
+  assert.match(await page.locator('#assertion').innerText(), /Assertion failed.*expect app\.out == 8/s);
+  assert.equal(await verdict.isVisible(), false, 'history before completion has no verdict');
+
+  const comparison = await openTour(t, undefined, source, ['simulate', source, '--ui', '--compare', directory]);
+  await finish(comparison);
+  const golden = comparison.locator('header #scenario-verdict');
+  assert.match(await golden.innerText(), /failed.*reference trace/is);
+  assert.equal(await golden.getByRole('button').count(), 0, 'a missing trace is not a failed expectation');
+});
+
 test('failed expect shows the observed field difference and absence shows the offender', { timeout: 60000 }, async t => {
   const page = await openTour(t, undefined, 'crates/rastok/tests/fixtures/ui-explanation.rkg');
   await finish(page);
