@@ -176,7 +176,7 @@ pub enum Scalar {
     Int(i64),
     /// IEEE-754 double. Carries no `Eq`: `NaN != NaN` stands.
     Double(f64),
-    /// UTF-8 text.
+    /// UTF-8 string.
     String(String),
     /// Opaque bytes.
     Bytes(Vec<u8>),
@@ -413,7 +413,7 @@ pub enum MetaValue {
     Scalar(Scalar),
     /// Array-of-scalar leaf.
     Array(Vec<Scalar>),
-    /// Text-keyed map whose values are ordered scalar arrays.
+    /// String-keyed map whose values are ordered scalar arrays.
     ///
     /// HTTP's lossless header projection is the first standard metadata
     /// field that needs this shape. Keeping the carrier closed to this one

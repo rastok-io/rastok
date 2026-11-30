@@ -629,7 +629,7 @@ mod tests {
     }
 
     #[test]
-    fn one_selected_text_key_has_architecture_neutral_address_bytes() {
+    fn one_selected_string_key_has_architecture_neutral_address_bytes() {
         let owner = node::OwnerPath::new(["node"]).expect("valid owner");
         let address = InstanceAddress::new(
             &owner,
@@ -639,7 +639,7 @@ mod tests {
                 value: Value::String(String::from("alice")),
             }],
         )
-        .expect("the text key is canonical");
+        .expect("the string key is canonical");
 
         assert_eq!(
             address.as_bytes(),

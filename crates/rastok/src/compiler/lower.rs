@@ -2156,9 +2156,9 @@ impl Writer<'_> {
                 self.tag(4);
                 self.hasher.update(&d.to_bits().to_le_bytes());
             }
-            crate::value::Value::String(text) => {
+            crate::value::Value::String(string) => {
                 self.tag(5);
-                self.str(text);
+                self.str(string);
             }
             crate::value::Value::Bytes(bytes) => {
                 self.tag(6);

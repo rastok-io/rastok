@@ -399,14 +399,14 @@ fn a_typed_graph_rides_the_lab() {
 
 #[test]
 fn a_pinned_input_types_the_handler_data() {
-    // `data` is TEXT in this handler — multiplying it must refuse at
+    // `data` is a string in this handler — multiplying it must refuse at
     // check; with the old `dyn`, this compiled and faulted at run.
     let source = "graph g : App {\n  operator o {\n    input evt : string\n    on evt { out = data * 2 }\n  }\n  in -> o.evt\n  o -> out\n}\n";
     let bag = compile(
         &[source],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
     )
-    .expect_err("text times int refuses");
+    .expect_err("string times int refuses");
     assert!(
         bag.diagnostics()
             .iter()
@@ -422,7 +422,7 @@ fn an_emission_against_a_pinned_output_refuses() {
         &[source],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
     )
-    .expect_err("a text emission into an int port");
+    .expect_err("a string emission into an int port");
     assert!(
         bag.diagnostics()
             .iter()
@@ -438,7 +438,7 @@ fn mismatched_pinned_edge_ends_refuse() {
         &[source],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
     )
-    .expect_err("int wired into text");
+    .expect_err("int wired into string");
     assert!(
         bag.diagnostics()
             .iter()
@@ -454,7 +454,7 @@ fn a_typed_injection_refuses_by_contract() {
         &[source],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
     )
-    .expect_err("a text injection into an int input");
+    .expect_err("a string injection into an int input");
     assert!(
         bag.diagnostics()
             .iter()
@@ -586,7 +586,7 @@ fn conformance_refuses(body: &str) {
 #[test]
 fn every_emit_form_answers_to_the_pin() {
     // The reviewer's counter-examples, one per form. Identity: the
-    // text input crosses an int output unchanged.
+    // string input crosses an int output unchanged.
     conformance_refuses("score = .");
     // Record: a struct construction into a scalar pin.
     conformance_refuses("score = {v = 1}");
@@ -625,7 +625,7 @@ fn conforming_forms_pass() {
         &[echoed],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
     )
-    .expect("text through the text pin, unchanged");
+    .expect("string through the string pin, unchanged");
 }
 
 #[test]
@@ -1547,13 +1547,13 @@ fn a_raw_ingress_holds_the_pin_before_any_append() {
     };
     execution
         .accept_input(&mut journal, submission)
-        .expect_err("a text draft cannot enter an int input");
+        .expect_err("a string draft cannot enter an int input");
     assert_eq!(journal.records().len(), 0, "refused BEFORE the append");
 }
 
 #[test]
 fn an_unchanged_pass_through_holds_the_pin_at_run() {
-    // The identity makes the boundary input int too. A text supplied
+    // The identity makes the boundary input int too. A string supplied
     // by the world is therefore refused at ingress, before a handler
     // or journal record can exist.
     let source = r#"
@@ -1603,7 +1603,7 @@ lab g {
 #[test]
 fn a_typed_destination_holds_against_an_untyped_source() {
     // The formerly "untyped" source is inferred from the destination.
-    // The graph has one int flow, so a text supplied by the world is
+    // The graph has one int flow, so a string supplied by the world is
     // refused at ingress rather than discovered after execution.
     let source = r#"
 graph g : App {
@@ -1695,7 +1695,7 @@ lab g {
         &[source],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
     )
-    .expect_err("text cannot feed an int port");
+    .expect_err("string cannot feed an int port");
     assert!(
         bag.diagnostics()
             .iter()
@@ -1717,7 +1717,7 @@ fn the_validator_refuses_mismatched_edge_pins() {
         .plan
         .into_inner()
     };
-    // Node target: retune `gauge.evt` to int under a text source.
+    // Node target: retune `gauge.evt` to int under a string source.
     let mut plan = compiled();
     let gauge = plan
         .nodes
@@ -1738,7 +1738,7 @@ fn the_validator_refuses_mismatched_edge_pins() {
                 && found == rastok::datatype::DataType::String
     ));
     // Boundary target: the gauge fixture wires `meter.score : int`
-    // into `.measure : int` — retune the boundary side to text.
+    // into `.measure : int` — retune the boundary side to string.
     let gauge = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/gauge.rkg"),
     )
@@ -2061,7 +2061,7 @@ fn an_ingress_pin_violation_is_a_named_error() {
 #[test]
 fn the_lab_builder_seals_structs_before_a_typed_mock_reply() {
     // The Lab draft is held to tag 15. The lines mock answers with
-    // text because its reply must conform to Process.out.
+    // a string because its reply must conform to Process.out.
     let source = r#"
 graph g : App {
   input in: variant

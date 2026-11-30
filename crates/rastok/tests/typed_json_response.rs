@@ -353,7 +353,7 @@ fn the_independent_validator_rejects_forged_codec_capabilities() {
         .1 = AttrSetting::Word(String::from("string"));
     assert!(
         ValidatedExecutionPlan::try_new(forged).is_err(),
-        "text has no JSON deserialization capability"
+        "the string codec has no JSON deserialization capability"
     );
 }
 

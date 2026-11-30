@@ -422,7 +422,7 @@ bounded. It does not change job completion or introduce per-message Calls.
 
 The frame boundaries are exact. For `lines`, a request is one `string` value;
 the Driver appends one `\n` when absent. On output, `\n` is removed from
-each UTF-8 line, an empty line is the empty text value, a final non-empty
+each UTF-8 line, an empty line is the empty string, a final non-empty
 unterminated line is accepted at EOF, and an empty channel emits nothing.
 For `jsonl`, the same newline boundaries contain JSON values; an empty line
 refuses. With `codec = bytes`, request bytes pass unchanged and a non-empty captured

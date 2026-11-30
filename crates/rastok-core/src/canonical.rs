@@ -392,16 +392,16 @@ pub fn decode_value(tree: &Cbor) -> Result<Value, crate::canonical_cbor::DecodeE
 
 fn map_from_canonical(pairs: &[Cbor]) -> Result<Value, crate::canonical_cbor::DecodeError> {
     let mut decoded = Vec::with_capacity(pairs.len());
-    let mut all_text = true;
+    let mut all_strings = true;
     for pair in pairs {
         let [key, value] = tagged_array(pair, "map entry")? else {
             return Err(value_decode_error("map entry"));
         };
         let key = decode_value(key)?;
-        all_text &= matches!(key, Value::String(_));
+        all_strings &= matches!(key, Value::String(_));
         decoded.push((key, decode_value(value)?));
     }
-    if all_text {
+    if all_strings {
         let mut map = BTreeMap::new();
         for (key, value) in decoded {
             let Value::String(key) = key else {
@@ -722,7 +722,7 @@ fn type_parts_from(parts: &[Cbor]) -> Result<DataType, TypeDecodeError> {
             EnumType::new(
                 symbols
                     .iter()
-                    .map(|symbol| Ok(type_text(symbol, "enum symbol")?.to_string()))
+                    .map(|symbol| Ok(type_string(symbol, "enum symbol")?.to_string()))
                     .collect::<Result<Vec<_>, TypeDecodeError>>()?,
             )
             .map_err(|_| TypeDecodeError::Malformed("enum type"))?,
@@ -830,7 +830,7 @@ fn temporal_type_from(parts: &[Cbor]) -> Result<TemporalType, TypeDecodeError> {
 pub(crate) enum TypeDecodeError {
     Malformed(&'static str),
     NotArray(&'static str),
-    NotText(&'static str),
+    NotString(&'static str),
 }
 
 impl core::fmt::Display for TypeDecodeError {
@@ -838,7 +838,7 @@ impl core::fmt::Display for TypeDecodeError {
         match self {
             Self::Malformed(what) => f.write_str(what),
             Self::NotArray(what) => write!(f, "{what}: not an array"),
-            Self::NotText(what) => write!(f, "{what}: not text"),
+            Self::NotString(what) => write!(f, "{what}: not a string"),
         }
     }
 }
@@ -852,10 +852,10 @@ fn type_array<'a>(tree: &'a Cbor, what: &'static str) -> Result<&'a [Cbor], Type
     }
 }
 
-fn type_text<'a>(tree: &'a Cbor, what: &'static str) -> Result<&'a str, TypeDecodeError> {
+fn type_string<'a>(tree: &'a Cbor, what: &'static str) -> Result<&'a str, TypeDecodeError> {
     match tree {
         Cbor::Text(text) => Ok(text),
-        _ => Err(TypeDecodeError::NotText(what)),
+        _ => Err(TypeDecodeError::NotString(what)),
     }
 }
 
@@ -906,15 +906,15 @@ mod tests {
 
     #[test]
     fn empty_maps_keep_one_value_and_encoding_without_a_key_witness() {
-        let text = Value::Map(BTreeMap::new());
+        let string_keyed = Value::Map(BTreeMap::new());
         let keyed = Value::KeyedMap(Vec::new());
         let encoded = Cbor::Array(vec![Cbor::Uint(16), Cbor::Array(vec![])]);
-        assert_eq!(self::value(&text), encoded);
+        assert_eq!(self::value(&string_keyed), encoded);
         assert_eq!(self::value(&keyed), encoded);
         assert_eq!(encode(&encoded), vec![0x82, 0x10, 0x80]);
-        assert_eq!(text, keyed);
+        assert_eq!(string_keyed, keyed);
         let decoded = decode_value(&encoded).unwrap();
-        assert_eq!(decoded, text);
+        assert_eq!(decoded, string_keyed);
         assert_eq!(decoded, keyed);
         for key in [
             DataType::String,
@@ -923,16 +923,16 @@ mod tests {
             DataType::Uuid,
         ] {
             let ty = DataType::Map(MapType::new(key, DataType::String).unwrap());
-            assert!(ty.accepts(&text));
+            assert!(ty.accepts(&string_keyed));
             assert!(ty.accepts(&keyed));
             assert!(ty.accepts(&decoded));
             assert_eq!(ty.narrow(decoded.clone(), None).unwrap(), decoded);
         }
-        assert_eq!(crate::json::write_value(&text).unwrap(), "{}");
+        assert_eq!(crate::json::write_value(&string_keyed).unwrap(), "{}");
         assert_eq!(crate::json::write_value(&keyed).unwrap(), "{}");
         assert!(
             DataType::structural_union(vec![
-                DataType::text_map(DataType::INT),
+                DataType::string_map(DataType::INT),
                 DataType::Map(MapType::new(DataType::INT, DataType::String).unwrap()),
             ])
             .is_err(),

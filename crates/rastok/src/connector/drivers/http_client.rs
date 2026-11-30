@@ -232,7 +232,7 @@ impl HttpClientRequestSettings {
             .get(&(connector.clone(), name.to_string()))
     }
 
-    fn text(
+    fn string_setting(
         &self,
         connector: &crate::node::Path,
         spec: &crate::plan::ConnectorSpec,
@@ -326,11 +326,11 @@ impl HttpClientRequestSettings {
             ),
             (
                 String::from("method"),
-                Value::String(self.text(connector, spec, resolved, "method")?),
+                Value::String(self.string_setting(connector, spec, resolved, "method")?),
             ),
             (
                 String::from("url"),
-                Value::String(self.text(connector, spec, resolved, "url")?),
+                Value::String(self.string_setting(connector, spec, resolved, "url")?),
             ),
         ]);
         let bytes = crate::canonical_cbor::encode(&crate::canonical::value(&request));

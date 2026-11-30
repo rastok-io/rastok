@@ -1969,7 +1969,7 @@ graph bounded_request : App {
         use crate::datatype::DataType;
         let schema = response_field(
             "rows",
-            DataType::text_map(response_field("active", DataType::Bool)),
+            DataType::string_map(response_field("active", DataType::Bool)),
         );
         let message = response_refusal(
             Some(&schema),

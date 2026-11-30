@@ -11,7 +11,7 @@ use crate::datatype::{DataType, EnumType, FloatType, MapType, StructType, TypeFi
 use crate::value::Value;
 
 use super::{
-    LossReason, ProjectionError, as_array, as_object, as_text, field_path, index_path,
+    LossReason, ProjectionError, as_array, as_object, as_string, field_path, index_path,
     parse_json_document, type_error,
 };
 
@@ -33,7 +33,7 @@ pub fn project_components(document: &str) -> Result<BTreeMap<String, DataType>, 
             "missing OpenAPI version",
         )
     })?;
-    let version = as_text(version, "$.openapi")?;
+    let version = as_string(version, "$.openapi")?;
     if !version.starts_with("3.0.") && !version.starts_with("3.1.") {
         return Err(ProjectionError::new(
             "$.openapi",
@@ -78,7 +78,7 @@ fn project_schema(
             .iter()
             .enumerate()
             .map(|(index, value)| {
-                as_text(value, &index_path(&field_path(path, "type"), index)).map(String::from)
+                as_string(value, &index_path(&field_path(path, "type"), index)).map(String::from)
             })
             .collect::<Result<Vec<_>, _>>()?;
         names.sort();
@@ -99,7 +99,7 @@ fn project_schema(
     }
     if let Some(reference) = map.get("$ref") {
         ensure_only_annotations(map, path, &["$ref"])?;
-        let reference = as_text(reference, &field_path(path, "$ref"))?;
+        let reference = as_string(reference, &field_path(path, "$ref"))?;
         let name = component_reference(reference).ok_or_else(|| {
             ProjectionError::new(
                 field_path(path, "$ref"),
@@ -163,7 +163,7 @@ fn project_schema(
                 "a component schema needs `type`, `oneOf` or `$ref`",
             )
         })
-        .and_then(|value| as_text(value, &field_path(path, "type")))?;
+        .and_then(|value| as_string(value, &field_path(path, "type")))?;
     let ty = match kind {
         "null" => {
             ensure_only_annotations(map, path, &["type"])?;
@@ -208,7 +208,7 @@ fn project_string(map: &BTreeMap<String, Value>, path: &str) -> Result<DataType,
             .iter()
             .enumerate()
             .map(|(index, value)| {
-                as_text(value, &index_path(&symbols_path, index)).map(String::from)
+                as_string(value, &index_path(&symbols_path, index)).map(String::from)
             })
             .collect::<Result<Vec<_>, _>>()?;
         return EnumType::new(symbols)
@@ -222,7 +222,7 @@ fn project_string(map: &BTreeMap<String, Value>, path: &str) -> Result<DataType,
     ensure_only_annotations(map, path, &["type", "format", "nullable"])?;
     let format = map
         .get("format")
-        .map(|value| as_text(value, &field_path(path, "format")))
+        .map(|value| as_string(value, &field_path(path, "format")))
         .transpose()?;
     Ok(match format {
         None => DataType::String,
@@ -247,7 +247,7 @@ fn project_integer(map: &BTreeMap<String, Value>, path: &str) -> Result<DataType
     ensure_only_annotations(map, path, &["type", "format", "nullable"])?;
     let format = map
         .get("format")
-        .map(|value| as_text(value, &field_path(path, "format")))
+        .map(|value| as_string(value, &field_path(path, "format")))
         .transpose()?;
     Ok(match format {
         Some("int32") => DataType::INT,
@@ -273,7 +273,7 @@ fn project_number(map: &BTreeMap<String, Value>, path: &str) -> Result<DataType,
     ensure_only_annotations(map, path, &["type", "format", "nullable"])?;
     let format = map
         .get("format")
-        .map(|value| as_text(value, &field_path(path, "format")))
+        .map(|value| as_string(value, &field_path(path, "format")))
         .transpose()?;
     Ok(match format {
         None => DataType::Number,
@@ -320,7 +320,9 @@ fn project_object(
         .unwrap_or_default()
         .iter()
         .enumerate()
-        .map(|(index, value)| as_text(value, &index_path(&required_path, index)).map(String::from))
+        .map(|(index, value)| {
+            as_string(value, &index_path(&required_path, index)).map(String::from)
+        })
         .collect::<Result<BTreeSet<_>, _>>()?;
     if properties.is_empty()
         && let Some(additional) = map.get("additionalProperties")

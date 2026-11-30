@@ -10,9 +10,9 @@ use crate::datatype::{
 use crate::value::Value;
 
 use super::{
-    LossReason, ProjectionError, UnionSelection, as_array, as_object, as_text, as_u32,
-    exact_integer, field_path, index_path, object, parse_json_document, render_json_document, text,
-    type_error,
+    LossReason, ProjectionError, UnionSelection, as_array, as_object, as_string, as_u32,
+    exact_integer, field_path, index_path, object, parse_json_document, render_json_document,
+    string, type_error,
 };
 
 /// One Avro union's physical branch-index mapping.
@@ -301,7 +301,7 @@ impl Projector {
             return self.logical(
                 map,
                 kind,
-                as_text(logical, &field_path(path, "logicalType"))?,
+                as_string(logical, &field_path(path, "logicalType"))?,
                 path,
             );
         }
@@ -351,7 +351,7 @@ impl Projector {
         path: &str,
         full: &str,
     ) -> Result<DataType, ProjectionError> {
-        let kind = as_text(
+        let kind = as_string(
             map.get("type").ok_or_else(|| {
                 ProjectionError::new(path, LossReason::InvalidSchema, "missing Avro type")
             })?,
@@ -375,7 +375,7 @@ impl Projector {
                         let item_path = index_path(&fields_path, index);
                         let field = as_object(field, &item_path)?;
                         let name_path = field_path(&item_path, "name");
-                        let name = as_text(
+                        let name = as_string(
                             field.get("name").ok_or_else(|| {
                                 ProjectionError::new(
                                     &name_path,
@@ -419,7 +419,7 @@ impl Projector {
                     .enumerate()
                     .map(|(index, symbol)| {
                         let item_path = index_path(&symbols_path, index);
-                        let symbol = as_text(symbol, &item_path)?;
+                        let symbol = as_string(symbol, &item_path)?;
                         valid_simple_name(symbol, &item_path)?;
                         Ok(String::from(symbol))
                     })
@@ -433,7 +433,7 @@ impl Projector {
                     return self.logical(
                         map,
                         "fixed",
-                        as_text(logical, &field_path(path, "logicalType"))?,
+                        as_string(logical, &field_path(path, "logicalType"))?,
                         path,
                     );
                 }
@@ -721,13 +721,13 @@ fn primitive(kind: &str) -> Option<DataType> {
 
 fn reverse_type(ty: &DataType, path: &str, name: &str) -> Result<Value, ProjectionError> {
     Ok(match ty {
-        DataType::Null => text("null"),
-        DataType::Bool => text("boolean"),
-        DataType::Integer(IntegerType::Signed(IntegerWidth::Bits32)) => text("int"),
-        DataType::Integer(IntegerType::Signed(IntegerWidth::Bits64)) => text("long"),
-        DataType::Float(FloatType::Binary32) => text("float"),
-        DataType::Float(FloatType::Binary64) => text("double"),
-        DataType::String => text("string"),
+        DataType::Null => string("null"),
+        DataType::Bool => string("boolean"),
+        DataType::Integer(IntegerType::Signed(IntegerWidth::Bits32)) => string("int"),
+        DataType::Integer(IntegerType::Signed(IntegerWidth::Bits64)) => string("long"),
+        DataType::Float(FloatType::Binary32) => string("float"),
+        DataType::Float(FloatType::Binary64) => string("double"),
+        DataType::String => string("string"),
         DataType::BoundedString(max) => {
             return Err(ProjectionError::new(
                 path,
@@ -735,15 +735,15 @@ fn reverse_type(ty: &DataType, path: &str, name: &str) -> Result<Value, Projecti
                 format!("Avro cannot preserve the maximum length of string({max})"),
             ));
         }
-        DataType::Bytes(BinaryType::Variable) => text("bytes"),
+        DataType::Bytes(BinaryType::Variable) => string("bytes"),
         DataType::Bytes(BinaryType::Fixed(length)) => object([
-            (String::from("type"), text("fixed")),
-            (String::from("name"), text(valid_generated_name(name))),
+            (String::from("type"), string("fixed")),
+            (String::from("name"), string(valid_generated_name(name))),
             (String::from("size"), Value::Uint(u64::from(length.get()))),
         ]),
         DataType::Decimal(decimal) if decimal.scale() >= 0 => object([
-            (String::from("type"), text("bytes")),
-            (String::from("logicalType"), text("decimal")),
+            (String::from("type"), string("bytes")),
+            (String::from("logicalType"), string("decimal")),
             (
                 String::from("precision"),
                 Value::Uint(u64::from(decimal.precision())),
@@ -758,12 +758,12 @@ fn reverse_type(ty: &DataType, path: &str, name: &str) -> Result<Value, Projecti
         }
         DataType::Temporal(temporal) => reverse_temporal(temporal, path, name)?,
         DataType::Uuid => object([
-            (String::from("type"), text("string")),
-            (String::from("logicalType"), text("uuid")),
+            (String::from("type"), string("string")),
+            (String::from("logicalType"), string("uuid")),
         ]),
         DataType::Struct(structure) => reverse_record(structure, path, name)?,
         DataType::Map(map) if map.key() == &DataType::String => object([
-            (String::from("type"), text("map")),
+            (String::from("type"), string("map")),
             (
                 String::from("values"),
                 reverse_type(
@@ -775,7 +775,7 @@ fn reverse_type(ty: &DataType, path: &str, name: &str) -> Result<Value, Projecti
         ]),
         DataType::Map(_) => return unsupported_target(path, "Avro map keys must be strings"),
         DataType::Array(array) if array.length().is_none() => object([
-            (String::from("type"), text("array")),
+            (String::from("type"), string("array")),
             (
                 String::from("items"),
                 reverse_type(
@@ -789,8 +789,8 @@ fn reverse_type(ty: &DataType, path: &str, name: &str) -> Result<Value, Projecti
             return unsupported_target(path, "Avro arrays cannot preserve an exact length");
         }
         DataType::Enum(enumeration) => object([
-            (String::from("type"), text("enum")),
-            (String::from("name"), text(valid_generated_name(name))),
+            (String::from("type"), string("enum")),
+            (String::from("name"), string(valid_generated_name(name))),
             (
                 String::from("symbols"),
                 Value::Array(
@@ -845,7 +845,7 @@ fn reverse_record(
             let field_path = field_path(path, field.name());
             valid_simple_name(field.name(), &field_path)?;
             Ok(object([
-                (String::from("name"), text(field.name())),
+                (String::from("name"), string(field.name())),
                 (
                     String::from("type"),
                     reverse_type(
@@ -858,8 +858,8 @@ fn reverse_record(
         })
         .collect::<Result<Vec<_>, ProjectionError>>()?;
     Ok(object([
-        (String::from("type"), text("record")),
-        (String::from("name"), text(valid_generated_name(name))),
+        (String::from("type"), string("record")),
+        (String::from("name"), string(valid_generated_name(name))),
         (String::from("fields"), Value::Array(fields)),
     ]))
 }
@@ -898,8 +898,8 @@ fn reverse_temporal(
 ) -> Result<Value, ProjectionError> {
     let logical = |storage: &str, logical: &str| {
         object([
-            (String::from("type"), text(storage)),
-            (String::from("logicalType"), text(logical)),
+            (String::from("type"), string(storage)),
+            (String::from("logicalType"), string(logical)),
         ])
     };
     Ok(match temporal {
@@ -929,10 +929,10 @@ fn reverse_temporal(
             logical("long", "local-timestamp-nanos")
         }
         TemporalType::Interval(IntervalUnit::MonthDayMillisUnsigned) => object([
-            (String::from("type"), text("fixed")),
-            (String::from("name"), text(valid_generated_name(name))),
+            (String::from("type"), string("fixed")),
+            (String::from("name"), string(valid_generated_name(name))),
             (String::from("size"), Value::Uint(12)),
-            (String::from("logicalType"), text("duration")),
+            (String::from("logicalType"), string("duration")),
         ]),
         _ => return unsupported_target(path, "Avro cannot preserve this temporal parameter set"),
     })
@@ -944,7 +944,7 @@ fn definition_name(
     current_namespace: &str,
 ) -> Result<String, ProjectionError> {
     let name_path = field_path(path, "name");
-    let name = as_text(
+    let name = as_string(
         map.get("name").ok_or_else(|| {
             ProjectionError::new(
                 &name_path,
@@ -956,7 +956,7 @@ fn definition_name(
     )?;
     let explicit_namespace = map
         .get("namespace")
-        .map(|value| as_text(value, &field_path(path, "namespace")))
+        .map(|value| as_string(value, &field_path(path, "namespace")))
         .transpose()?;
     let full = if name.contains('.') {
         name.to_string()
@@ -1000,7 +1000,7 @@ fn case_name(
             Ok(resolve_name(name, namespace, definitions).unwrap_or_else(|| name.clone()))
         }
         Value::Map(map) => {
-            let kind = as_text(
+            let kind = as_string(
                 map.get("type").ok_or_else(|| {
                     ProjectionError::new(path, LossReason::InvalidSchema, "missing Avro type")
                 })?,

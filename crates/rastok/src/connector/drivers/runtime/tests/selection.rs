@@ -158,11 +158,11 @@ fn inject_tenant(execution: &mut Execution<'_>, journal: &mut MemJournal, tenant
         .unwrap();
 }
 
-fn answer(call: &CallOpen, text: &str) -> CallResponse {
+fn answer(call: &CallOpen, payload: &str) -> CallResponse {
     CallResponse {
         call_id: call.call_id,
         completion: Completion::process(
-            vec![Data::materialized(Value::String(String::from(text)))],
+            vec![Data::materialized(Value::String(String::from(payload)))],
             vec![],
             ProcessExit::Exited {
                 exit_code: 0,

@@ -46,8 +46,8 @@ fn command_help(command: &str) -> Option<&'static str> {
         ),
         "run" => concat!(
             "usage: rastok run <file.rkg>... [--file-root <dir>] [--deployment <profile.json>] [--json-logs] [--record <file.rkr>]\n\n",
-            "Executes the App with physical Drivers. Each line of standard input is one\n",
-            "text submission; App outputs go to standard output.\n\n",
+            "Executes the App with physical Drivers. Each line of standard input is submitted\n",
+            "as a string; App outputs go to standard output.\n\n",
             "  --file-root <dir>            enable the File Driver inside this root\n",
             "  --deployment <profile.json>  boot settings, secret coordinates and attestations\n",
             "  --json-logs                  structured events on standard error\n",
@@ -595,7 +595,7 @@ impl rastok::worker::Supervision for CliSupervision<'_> {
 }
 
 /// Runs the App against the real Drivers: each stdin line is one
-/// text submission; public boundary envelopes print to stdout.
+/// string submission; public boundary envelopes print to stdout.
 fn run(
     paths: &[String],
     file_root: Option<&std::path::Path>,

@@ -440,7 +440,7 @@ cannot diverge on bytes for the same journal :
   | 3 | long | signed integer outside i32, within i64 |
   | 4 | double | fixed binary64, canonical NaN, signed zero preserved |
   | 5 | bytes | byte string |
-  | 6 | text | UTF-8 text |
+  | 6 | string | CBOR text string (UTF-8) |
   | 7 | null | null |
   | 8 | decimal | [minimal signed big-endian unscaled bytes, signed scale] |
   | 9 | date | signed days since epoch |

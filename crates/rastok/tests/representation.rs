@@ -53,7 +53,7 @@ fn a_bytes_reader_counts_utf8_bytes_not_characters() {
 }
 
 #[test]
-fn a_text_reader_counts_characters_and_refuses_invalid_utf8() {
+fn a_string_reader_counts_characters_and_refuses_invalid_utf8() {
     assert_eq!(
         count("string", Data::encoded(Encoding::Raw, "é\n".as_bytes())),
         Ok(Value::Int(2)),
@@ -108,14 +108,14 @@ fn a_shared_raw_payload_keeps_independent_reading_port_types() {
     use rastok::datatype::DataType;
     use rastok::runtime::DataSlot;
     let data = Data::encoded(Encoding::Raw, "é\n".as_bytes());
-    let text = DataSlot::typed(&data, &DataType::String);
+    let string = DataSlot::typed(&data, &DataType::String);
     let bytes = DataSlot::typed(&data, &DataType::BYTES);
-    assert_eq!(text.materialize(), Ok(Value::String("é\n".into())));
+    assert_eq!(string.materialize(), Ok(Value::String("é\n".into())));
     assert_eq!(
         bytes.materialize(),
         Ok(Value::Bytes("é\n".as_bytes().to_vec()))
     );
-    assert_eq!(text.materialize(), Ok(Value::String("é\n".into())));
+    assert_eq!(string.materialize(), Ok(Value::String("é\n".into())));
     assert_eq!(
         rastok::runtime::data_value(&data),
         Ok(Value::Bytes("é\n".as_bytes().to_vec()))
@@ -123,7 +123,7 @@ fn a_shared_raw_payload_keeps_independent_reading_port_types() {
 }
 
 #[test]
-fn raw_text_selects_the_same_key_and_handler_value_inside_a_graph() {
+fn raw_string_input_selects_the_same_key_and_handler_value_inside_a_graph() {
     use rastok::connector::exchange::EnvelopeDraft;
     use rastok::connector::exchange::IngressProposal;
     use rastok::connector::exchange::IngressProvenance;

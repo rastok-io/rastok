@@ -535,7 +535,7 @@ fn expiry_matches(cause: Id, state: &Envelope, output: &Envelope) -> bool {
     };
     // The payload states which logical reading it carries. Check that reading
     // against the original bytes; the plan-bound replay separately checks the
-    // host terminal's declared type. Raw UTF-8 is not implicitly text here.
+    // host terminal's declared type. Raw UTF-8 does not implicitly become a string here.
     let expected = match actual {
         crate::value::Value::String(_) => {
             crate::runtime::DataSlot::typed(state.data(), &crate::datatype::DataType::String)

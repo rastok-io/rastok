@@ -53,7 +53,7 @@ fn codec_refusals_describe_value_kinds_without_formatting_payloads() {
         Value::Int(1),
     )])));
     for refusal in [
-        network_payload_bytes("string", &payload).expect_err("map is not text"),
+        network_payload_bytes("string", &payload).expect_err("map is not a string"),
         bytes_payload(&payload).expect_err("map is not bytes"),
         prepare_lines(&payload).expect_err("map is not lines"),
     ] {

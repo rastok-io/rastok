@@ -55,9 +55,9 @@ impl FileBinding {
         let mode = match spec.attribute("mode") {
             Some(AttrSetting::Word(word)) if word == "read" => {
                 let max_read = match spec.attribute("max_read") {
-                    Some(AttrSetting::Value(Value::String(text))) => {
-                        crate::connector::byte_size(text)
-                            .ok_or_else(|| E::NotASize(text.clone()))?
+                    Some(AttrSetting::Value(Value::String(size))) => {
+                        crate::connector::byte_size(size)
+                            .ok_or_else(|| E::NotASize(size.clone()))?
                     }
                     _ => return Err(E::Unresolved("max_read")),
                 };
@@ -70,7 +70,7 @@ impl FileBinding {
         let path = match spec.attribute("path") {
             Some(AttrSetting::Value(Value::String(path))) => Some(path.clone()),
             Some(AttrSetting::Expr { .. }) => None,
-            Some(_) => return Err(E::PathNotText),
+            Some(_) => return Err(E::PathNotString),
             None => return Err(E::Unresolved("path")),
         };
         if let Some(setting) = spec.attribute("timeout")
@@ -217,8 +217,8 @@ pub enum FileSettingsError {
     Unresolved(&'static str),
     /// The selected mode has no Driver in this build.
     UnknownMode(String),
-    /// The path row is not text or a checked expression producing text.
-    PathNotText,
+    /// The path row is neither a string nor a checked expression producing a string.
+    PathNotString,
     /// `max_read` is not a declared byte size.
     NotASize(String),
     /// `timeout` is not a duration.
@@ -242,7 +242,7 @@ impl core::fmt::Display for FileSettingsError {
                     "the File `{mode}` mode has no Driver in this build"
                 )
             }
-            Self::PathNotText => formatter.write_str("the File path attribute is not a string"),
+            Self::PathNotString => formatter.write_str("the File path attribute is not a string"),
             Self::NotASize(text) => write!(formatter, "max_read `{text}` is not a size"),
             Self::TimeoutNotDuration => {
                 formatter.write_str("the File timeout attribute is not a duration")

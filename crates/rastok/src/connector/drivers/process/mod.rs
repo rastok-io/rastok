@@ -231,16 +231,16 @@ pub enum ProcessSettingsError {
     UnknownMode(String),
     /// `on_timeout` is fixed to `kill` on a job.
     OnTimeoutNotKill,
-    /// The command is not text.
-    CommandNotText,
-    /// An argument is not text — nothing is dropped silently.
-    ArgNotText(String),
-    /// `cwd` is present but is not text.
-    CwdNotText,
+    /// The command is not a string.
+    CommandNotString,
+    /// An argument is not a string — nothing is dropped silently.
+    ArgNotString(String),
+    /// `cwd` is present but is not a string.
+    CwdNotString,
     /// `env` is present but is not a string-keyed map.
     EnvNotMap,
     /// One environment entry is not a string.
-    EnvValueNotText(String),
+    EnvValueNotString(String),
     /// A codec word outside the dispatch domain.
     UnknownCodec(String),
     /// `max_output` is not a declared byte size.
@@ -274,11 +274,11 @@ impl core::fmt::Display for ProcessSettingsError {
                     "`on_timeout` is fixed to `kill` for `Process(mode = job)`"
                 )
             }
-            Self::CommandNotText => write!(f, "the command attribute is not a string"),
-            Self::ArgNotText(value) => write!(f, "an argument is not a string: found {value}"),
-            Self::CwdNotText => write!(f, "the cwd attribute is not a string"),
+            Self::CommandNotString => write!(f, "the command attribute is not a string"),
+            Self::ArgNotString(value) => write!(f, "an argument is not a string: found {value}"),
+            Self::CwdNotString => write!(f, "the cwd attribute is not a string"),
             Self::EnvNotMap => write!(f, "the env attribute is not a string-keyed map"),
-            Self::EnvValueNotText(_) => {
+            Self::EnvValueNotString(_) => {
                 write!(f, "one env entry is not a string")
             }
             Self::UnknownCodec(word) => {
@@ -365,16 +365,16 @@ impl ProcessSettings {
         let Some(AttrSetting::Value(crate::value::Value::String(command))) =
             spec.attribute("command")
         else {
-            return Err(E::CommandNotText);
+            return Err(E::CommandNotString);
         };
         let args = match spec.attribute("args") {
             Some(AttrSetting::Value(crate::value::Value::Array(items))) => {
                 let mut args = Vec::with_capacity(items.len());
                 for item in items {
                     match item {
-                        crate::value::Value::String(text) => args.push(text.clone()),
+                        crate::value::Value::String(argument) => args.push(argument.clone()),
                         other => {
-                            return Err(E::ArgNotText(
+                            return Err(E::ArgNotString(
                                 crate::value::ValueKind::of(other).to_string(),
                             ));
                         }
@@ -386,7 +386,7 @@ impl ProcessSettings {
         };
         let cwd = match spec.attribute("cwd") {
             Some(AttrSetting::Value(crate::value::Value::String(cwd))) => Some(cwd.clone()),
-            Some(_) => return Err(E::CwdNotText),
+            Some(_) => return Err(E::CwdNotString),
             None => None,
         };
         let env = match spec.attribute("env") {
@@ -394,7 +394,7 @@ impl ProcessSettings {
                 let mut env = std::collections::BTreeMap::new();
                 for (name, value) in entries {
                     let crate::value::Value::String(value) = value else {
-                        return Err(E::EnvValueNotText(name.clone()));
+                        return Err(E::EnvValueNotString(name.clone()));
                     };
                     env.insert(name.clone(), value.clone());
                 }
@@ -431,8 +431,8 @@ impl ProcessSettings {
         };
         let budget_name = if service { "max_frame" } else { "max_output" };
         let max_output = match spec.attribute(budget_name) {
-            Some(AttrSetting::Value(crate::value::Value::String(text))) => {
-                match crate::connector::byte_size(text) {
+            Some(AttrSetting::Value(crate::value::Value::String(limit))) => {
+                match crate::connector::byte_size(limit) {
                     Some(size) => {
                         // The SYNTAX bound is target-independent
                         // (contract::MAX_BYTE_SIZE). The binding
@@ -447,7 +447,7 @@ impl ProcessSettings {
                         }
                         size
                     }
-                    None => return Err(E::NotASize(text.clone())),
+                    None => return Err(E::NotASize(limit.clone())),
                 }
             }
             _ => return Err(E::Unresolved(budget_name)),
@@ -1222,10 +1222,10 @@ graph real : App {
         }
     }
 
-    fn submission(text: &str) -> IngressProposal {
+    fn submission(message: &str) -> IngressProposal {
         submission_data(Data::materialized(Value::Struct(vec![(
             String::from("text"),
-            Value::String(String::from(text)),
+            Value::String(String::from(message)),
         )])))
     }
 
@@ -1299,9 +1299,9 @@ graph real : App {
 
     fn run(
         source: &str,
-        text: &str,
+        message: &str,
     ) -> (MemJournal, Vec<Envelope>, Vec<Envelope>, Vec<EnvelopeView>) {
-        run_submission(source, submission(text))
+        run_submission(source, submission(message))
     }
 
     fn source_values<'a>(observed: &'a [EnvelopeView], port: &str) -> Vec<&'a Value> {
@@ -1835,14 +1835,14 @@ graph unframeable : App {
             &[source],
             &ContractCatalog::try_m0().expect("the standard catalogue holds"),
         )
-        .expect("the route resolves to text");
+        .expect("the route resolves to string");
         let mut journal = MemJournal::new(GraphVersion(1));
         let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
         assert!(
             execution
                 .accept_input(&mut journal, submission("salut"))
                 .is_err(),
-            "a struct cannot enter a text route"
+            "a struct cannot enter a string route"
         );
         assert!(journal.records().is_empty(), "nothing was journaled");
     }

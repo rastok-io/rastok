@@ -984,7 +984,7 @@ fn r081_multiple_outputs_keep_port_names_and_render_their_values() {
 }
 
 #[test]
-fn r081_non_text_stdin_remains_refused_with_the_named_limit() {
+fn r081_stdin_refuses_an_input_port_that_cannot_receive_a_string() {
     let output = run_with_input("R-081-typed-input.rkg", "{\"id\":\"A\",\"amount\":3}\n");
     assert_status(&output, 1);
     assert!(stdout(&output).is_empty(), "{output:?}");

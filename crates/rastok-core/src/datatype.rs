@@ -532,8 +532,8 @@ impl MapType {
     }
 }
 
-pub(crate) fn string_fits(text: &str, max: u32) -> bool {
-    text.len() <= max as usize || text.chars().count() <= max as usize
+pub(crate) fn string_fits(value: &str, max: u32) -> bool {
+    value.len() <= max as usize || value.chars().count() <= max as usize
 }
 
 /// Homogeneous ordered collection type.
@@ -765,9 +765,9 @@ pub enum DataType {
     Decimal(DecimalType),
     /// Exact integer-or-decimal dynamic numeric domain.
     Number,
-    /// UTF-8 text.
+    /// UTF-8 string.
     String,
-    /// UTF-8 text with at most this many Unicode scalar values.
+    /// UTF-8 string with at most this many Unicode scalar values.
     BoundedString(u32),
     /// Variable or fixed bytes.
     Bytes(BinaryType),
@@ -806,7 +806,7 @@ pub struct Discriminator {
 
 impl Discriminator {
     /// Builds a field discriminator. An empty mapping means that the field's
-    /// text is already the canonical tagged-case name.
+    /// string value is already the canonical tagged-case name.
     ///
     /// # Errors
     ///
@@ -837,7 +837,7 @@ impl Discriminator {
         &self.field
     }
 
-    /// Canonical case selected by one external text.
+    /// Canonical case selected by one external string.
     #[must_use]
     pub fn case_for<'a>(&'a self, external: &'a str) -> Option<&'a str> {
         if self.mapping.is_empty() {
@@ -904,8 +904,8 @@ pub enum NarrowingFailure {
         /// Required field.
         field: String,
     },
-    /// The discriminator field is not text.
-    NonTextDiscriminator {
+    /// The discriminator field is not a string.
+    NonStringDiscriminator {
         /// Offending field.
         field: String,
     },
@@ -947,7 +947,7 @@ impl NarrowingFailure {
             self,
             Self::NoMatch { .. }
                 | Self::MissingDiscriminator { .. }
-                | Self::NonTextDiscriminator { .. }
+                | Self::NonStringDiscriminator { .. }
                 | Self::UnknownDiscriminator { .. }
                 | Self::UnknownCase { .. }
                 | Self::CaseMismatch { .. }
@@ -969,7 +969,7 @@ impl fmt::Display for NarrowingFailure {
             Self::MissingDiscriminator { field } => {
                 write!(f, "the value has no discriminator field `{field}`")
             }
-            Self::NonTextDiscriminator { field } => {
+            Self::NonStringDiscriminator { field } => {
                 write!(f, "the discriminator field `{field}` is not a string")
             }
             Self::UnknownDiscriminator { .. } => {
@@ -1109,9 +1109,9 @@ impl DataType {
         }
     }
 
-    /// Text-keyed homogeneous map, the JSON/Avro-friendly common case.
+    /// String-keyed homogeneous map, the JSON/Avro-friendly common case.
     #[must_use]
-    pub fn text_map(value: DataType) -> Self {
+    pub fn string_map(value: DataType) -> Self {
         Self::Map(MapType {
             key: Box::new(Self::String),
             value: Box::new(value),
@@ -1445,12 +1445,12 @@ impl DataType {
     pub(crate) fn read_materialized(&self, value: Value) -> Option<Value> {
         if self.is_numeric() {
             let value = match value {
-                Value::String(text)
+                Value::String(spelling)
                     if matches!(self, Self::Decimal(_) | Self::Number)
                         || self == &Self::LONG
                         || self == &Self::ULONG =>
                 {
-                    numeric::exact_text(&text)?
+                    numeric::exact_text(&spelling)?
                 }
                 other => other,
             };
@@ -1736,7 +1736,7 @@ impl DataType {
                     });
                 };
                 let Value::String(discriminant) = discriminant else {
-                    return Err(NarrowingFailure::NonTextDiscriminator {
+                    return Err(NarrowingFailure::NonStringDiscriminator {
                         field: discriminator.field().to_string(),
                     });
                 };
@@ -1887,8 +1887,8 @@ impl DataType {
             (Self::Bool, Value::Bool(_))
             | (Self::String, Value::String(_))
             | (Self::Null, Value::Null) => None,
-            (Self::BoundedString(max), Value::String(text)) => {
-                if string_fits(text, *max) {
+            (Self::BoundedString(max), Value::String(string)) => {
+                if string_fits(string, *max) {
                     None
                 } else {
                     refusal(
@@ -2905,7 +2905,7 @@ mod tests {
                 "array<string?>",
             ),
             (
-                DataType::text_map(DataType::INT.optional().unwrap()),
+                DataType::string_map(DataType::INT.optional().unwrap()),
                 "map<string,int?>",
             ),
             (
@@ -2957,7 +2957,7 @@ mod tests {
 
         let optional = DataType::String
             .optional()
-            .expect("text and null are disjoint");
+            .expect("string and null are disjoint");
         let optional_field = DataType::Struct(
             StructType::new(alloc::vec![TypeField::new("maybe", optional)])
                 .expect("the struct itself is closed"),
@@ -3035,10 +3035,10 @@ mod tests {
                 Value::String(String::from("no"))
             ]),
         )]));
-        let ty = DataType::text_map(DataType::array(DataType::INT));
+        let ty = DataType::string_map(DataType::array(DataType::INT));
         let violation = ty
             .check_value_type("payload", &value)
-            .expect_err("the text does not conform");
+            .expect_err("the string does not conform");
         assert_eq!(
             violation.path,
             alloc::vec![
@@ -3057,14 +3057,14 @@ mod tests {
     #[test]
     fn conformance_display_never_formats_runtime_discriminants_or_map_keys() {
         let sentinel = String::from("classified-value-must-not-escape");
-        let ty = DataType::text_map(DataType::INT);
+        let ty = DataType::string_map(DataType::INT);
         let value = Value::Map(BTreeMap::from([(
             sentinel.clone(),
             Value::String(sentinel.clone()),
         )]));
         let rendered = ty
             .check_value_type("payload", &value)
-            .expect_err("text is not int")
+            .expect_err("string is not int")
             .to_string();
         assert_eq!(
             rendered,
@@ -3225,7 +3225,7 @@ mod tests {
     }
 
     #[test]
-    fn non_text_maps_have_one_canonical_materialized_form() {
+    fn non_string_maps_have_one_canonical_materialized_form() {
         let ty = DataType::Map(
             MapType::new(DataType::INT, DataType::String).expect("int is a canonical map key"),
         );
@@ -3248,12 +3248,12 @@ mod tests {
         ));
         assert_eq!(violation.expected, DataType::INT);
 
-        let text_in_the_non_text_form = Value::KeyedMap(alloc::vec![(
+        let string_in_the_non_string_form = Value::KeyedMap(alloc::vec![(
             Value::String(String::from("k")),
             Value::Int(1),
         )]);
         assert!(matches!(
-            text_in_the_non_text_form.check_consistency(),
+            string_in_the_non_string_form.check_consistency(),
             Err(crate::value::ValueError {
                 defect: ValueDefect::NonCanonicalMapKey(ValueKind::String),
                 ..
@@ -3319,8 +3319,8 @@ mod tests {
                 }
             ),
             (
-                "json text map",
-                DataType::text_map(DataType::Bool),
+                "JSON string-keyed map",
+                DataType::string_map(DataType::Bool),
                 Value::Map(BTreeMap::from([(String::from("ready"), Value::Bool(true))])),
             ),
             (
@@ -3369,7 +3369,7 @@ mod tests {
                 ]),
             ),
             (
-                "arrow non-text map",
+                "Arrow map with non-string keys",
                 DataType::Map(
                     MapType::new(DataType::Uuid, DataType::LONG).expect("uuid is a canonical key"),
                 ),
@@ -3513,7 +3513,7 @@ mod tests {
 
         let optional = DataType::String
             .optional()
-            .expect("text and null are disjoint");
+            .expect("string and null are disjoint");
         let DataType::StructuralUnion(union) = optional else {
             panic!("optional is a structural union");
         };
@@ -3652,7 +3652,7 @@ mod tests {
     }
 
     #[test]
-    fn media_types_are_open_canonical_text_not_a_closed_enum() {
+    fn media_types_use_canonical_strings_not_a_closed_enum() {
         assert_eq!(
             canonical_media_type(" Application/Problem+JSON ; Charset=UTF-8 "),
             Ok(String::from("application/problem+json; charset=UTF-8"))
@@ -3679,10 +3679,10 @@ mod tests {
         assert!(!b.is_assignable_to(&a) && !DataType::String.is_assignable_to(&b));
         assert!(a.is_canonical_key());
         let map = DataType::Map(MapType::new(a.clone(), DataType::INT).unwrap());
-        for (text, fits) in [("", true), ("🍐", true), ("e\u{301}", false)] {
-            let v = Value::String(String::from(text));
+        for (key, fits) in [("", true), ("🍐", true), ("e\u{301}", false)] {
+            let v = Value::String(String::from(key));
             assert_eq!(a.narrow(v.clone(), None).ok(), fits.then_some(v));
-            let v = Value::Map(BTreeMap::from([(String::from(text), Value::Int(1))]));
+            let v = Value::Map(BTreeMap::from([(String::from(key), Value::Int(1))]));
             assert_eq!(map.narrow(v.clone(), None).ok(), fits.then_some(v));
         }
     }
@@ -3799,12 +3799,12 @@ mod tests {
         assert!(DataType::INT.is_assignable_to(&DataType::Variant));
         assert!(!DataType::Variant.is_assignable_to(&DataType::INT));
 
-        let optional_text = DataType::String
+        let optional_string = DataType::String
             .optional()
-            .expect("text and null are disjoint");
-        assert!(DataType::String.is_assignable_to(&optional_text));
-        assert!(DataType::Null.is_assignable_to(&optional_text));
-        assert!(!optional_text.is_assignable_to(&DataType::String));
+            .expect("string and null are disjoint");
+        assert!(DataType::String.is_assignable_to(&optional_string));
+        assert!(DataType::Null.is_assignable_to(&optional_string));
+        assert!(!optional_string.is_assignable_to(&DataType::String));
 
         let narrow = DataType::Struct(
             StructType::new(alloc::vec![TypeField::new("n", DataType::INT)]).expect("one field"),

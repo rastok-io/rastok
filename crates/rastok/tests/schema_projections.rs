@@ -9,7 +9,7 @@ use rastok::datatype::{
     TemporalType, TimeUnit, TimeZone, TypeField,
 };
 use rastok::schema_projection::arrow::{
-    self, ArrowBinaryKind, ArrowDecimalWidth, ArrowField, ArrowTextKind, ArrowType,
+    self, ArrowBinaryKind, ArrowDecimalWidth, ArrowField, ArrowStringKind, ArrowType,
     ArrowUnionChild, ArrowUnionMode,
 };
 use rastok::schema_projection::{LossReason, UnionSelection, avro, json_schema};
@@ -55,7 +55,7 @@ fn string_length_projects_only_where_the_schema_carries_it() {
     assert_eq!(avro::reverse(&DataType::String).unwrap(), "\"string\"");
     assert_eq!(
         arrow::reverse(&DataType::String).unwrap(),
-        ArrowType::Text(ArrowTextKind::Utf8)
+        ArrowType::String(ArrowStringKind::Utf8)
     );
 }
 
@@ -105,7 +105,7 @@ fn json_schema_supported_rows_project_to_the_exact_logical_type() {
         ),
         (
             r#"{"type":"object","properties":{},"additionalProperties":{"type":"string"}}"#,
-            DataType::text_map(DataType::String),
+            DataType::string_map(DataType::String),
         ),
         (r#"{"type":["null","string"]}"#, optional(DataType::String)),
     ];
@@ -152,7 +152,7 @@ fn json_schema_reverse_projection_round_trips_or_refuses_a_named_loss() {
             ("a", DataType::String),
             ("z", DataType::array(DataType::Bool)),
         ]),
-        DataType::text_map(DataType::String),
+        DataType::string_map(DataType::String),
         optional(DataType::String),
     ];
     for ty in exact {
@@ -242,16 +242,16 @@ fn a_json_value_selects_the_one_canonical_schema_branch() {
     let DataType::StructuralUnion(branches) = &union else {
         panic!("oneOf projects to a structural union");
     };
-    let text_branch = branches
+    let string_branch = branches
         .branches()
         .iter()
         .position(|branch| branch == &DataType::String)
         .and_then(|index| u16::try_from(index).ok())
-        .expect("the text branch has a wire-sized index");
+        .expect("the string branch has a wire-sized index");
     assert_eq!(
         union.narrow(Value::String(String::from("ready")), None),
         Ok(Value::StructuralUnion {
-            branch: text_branch,
+            branch: string_branch,
             value: Box::new(Value::String(String::from("ready"))),
         })
     );
@@ -445,7 +445,10 @@ fn arrow_supported_rows_project_to_the_exact_logical_type() {
             ArrowType::Binary(ArrowBinaryKind::LargeBinary),
             DataType::BYTES,
         ),
-        (ArrowType::Text(ArrowTextKind::Utf8View), DataType::String),
+        (
+            ArrowType::String(ArrowStringKind::Utf8View),
+            DataType::String,
+        ),
         (
             ArrowType::Timestamp {
                 unit: TimeUnit::Nanosecond,
@@ -457,7 +460,7 @@ fn arrow_supported_rows_project_to_the_exact_logical_type() {
             }),
         ),
         (
-            ArrowType::Dictionary(Box::new(ArrowType::Text(ArrowTextKind::Utf8))),
+            ArrowType::Dictionary(Box::new(ArrowType::String(ArrowStringKind::Utf8))),
             DataType::String,
         ),
         (
@@ -473,13 +476,13 @@ fn arrow_supported_rows_project_to_the_exact_logical_type() {
 #[test]
 fn arrow_fields_collections_and_union_codes_keep_all_logical_information() {
     let source = ArrowType::Struct(vec![
-        ArrowField::nullable("name", ArrowType::Text(ArrowTextKind::LargeUtf8)),
+        ArrowField::nullable("name", ArrowType::String(ArrowStringKind::LargeUtf8)),
         ArrowField::required(
             "labels",
             ArrowType::Map {
                 key: Box::new(ArrowField::required(
                     "key",
-                    ArrowType::Text(ArrowTextKind::Utf8),
+                    ArrowType::String(ArrowStringKind::Utf8),
                 )),
                 value: Box::new(ArrowField::nullable("value", ArrowType::Bool)),
             },
@@ -497,7 +500,7 @@ fn arrow_fields_collections_and_union_codes_keep_all_logical_information() {
     let union = ArrowType::Union {
         mode: ArrowUnionMode::Sparse,
         children: vec![
-            ArrowUnionChild::nullable("text", 42, ArrowType::Text(ArrowTextKind::Utf8)),
+            ArrowUnionChild::nullable("text", 42, ArrowType::String(ArrowStringKind::Utf8)),
             ArrowUnionChild::new(
                 "count",
                 -7,
@@ -590,7 +593,7 @@ fn arrow_refuses_extensions_invalid_keys_and_duplicate_union_codes() {
         key: Box::new(ArrowField::nullable("key", ArrowType::Bool)),
         value: Box::new(ArrowField::required(
             "value",
-            ArrowType::Text(ArrowTextKind::Utf8),
+            ArrowType::String(ArrowStringKind::Utf8),
         )),
     })
     .expect_err("nullable key refuses");

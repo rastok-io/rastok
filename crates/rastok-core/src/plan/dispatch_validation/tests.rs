@@ -625,13 +625,13 @@ fn heterogeneous_collection_constructors_rederive_each_member() {
             ("status".into(), Expr::Literal(Value::String("ok".into()))),
             ("value".into(), Expr::Literal(Value::Int(7))),
         ]),
-        ty: DataType::text_map(member.clone()),
+        ty: DataType::string_map(member.clone()),
     };
     assert_eq!(
         validate_dispatch(&Dispatch::Linear(vec![emit(map.clone())]), &signature),
         Ok(())
     );
-    map.ty = DataType::text_map(DataType::INT);
+    map.ty = DataType::string_map(DataType::INT);
     assert_refusal(
         &Dispatch::Linear(vec![emit(map)]),
         &signature,

@@ -186,6 +186,11 @@ never starts delivery. See the [identity inventory](docs/architecture/language-0
 
 `rastok connectors --json` now reports `string`, `string_list` and `string_map` in `domain.kind` instead of `text`, `text_list` and `text_map`, respectively.
 
+The Rust API uses the same spelling: for example, construct a map with
+`DataType::string_map` and match `NarrowingFailure::NonStringDiscriminator`
+when a discriminator is not a string. There are no aliases for the old
+Rust names. The CBOR text encoding and WebSocket text frames do not change.
+
 Rust hosts that inspect individual port deliveries call
 `Execution::enable_envelope_views()` before driving execution. By default,
 the core delivers the same App outputs and commits the same journal records

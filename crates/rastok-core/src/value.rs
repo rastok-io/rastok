@@ -34,7 +34,7 @@ pub enum Value {
     /// Canonical binary-float carrier. Binary16/32 values promote here exactly;
     /// the resolved type constrains their original width.
     Double(f64),
-    /// UTF-8 text.
+    /// UTF-8 string.
     String(String),
     /// Opaque bytes.
     Bytes(Vec<u8>),
@@ -65,12 +65,12 @@ pub enum Value {
     /// Ordered values. A resolved array type enforces homogeneity; a dynamic
     /// `variant` array may contain different value kinds.
     Array(Vec<Value>),
-    /// Text-keyed values. This is the canonical representation of
+    /// String-keyed values. This is the canonical representation of
     /// `map<string, V>`, including JSON and Avro objects. The resolved map type,
     /// when present, enforces one value type. The decoder also uses this
     /// carrier for every empty map: without keys, there is no key witness.
     Map(BTreeMap<String, Value>),
-    /// Values keyed by a non-text canonical scalar or enum. The resolved map
+    /// Values keyed by a non-string canonical scalar or enum. The resolved map
     /// type enforces homogeneous key and value types. Entry order is
     /// presentation; equality and identity sort keys by canonical value bytes.
     /// When empty, this has the same value and bytes as an empty [`Self::Map`].
@@ -244,7 +244,7 @@ impl Value {
             Self::KeyedMap(entries) => {
                 let mut keys = BTreeSet::new();
                 for (key, value) in entries {
-                    if !is_non_text_map_key(key) {
+                    if !is_non_string_map_key(key) {
                         return Err(ValueError {
                             path: path.clone(),
                             defect: ValueDefect::NonCanonicalMapKey(ValueKind::of(key)),
@@ -347,8 +347,8 @@ pub enum ValueDefect {
     DuplicateStructField(String),
     /// Two map keys have the same canonical value.
     DuplicateMapKey(String),
-    /// A non-text keyed map used a key outside the canonical scalar/enum
-    /// domain, or used text instead of the unique text-map representation.
+    /// A map with non-string keys used a key outside the canonical scalar/enum
+    /// domain, or used a string key instead of the string-keyed representation.
     NonCanonicalMapKey(ValueKind),
     /// An enum value cannot carry an empty symbol.
     EmptyEnumSymbol,
@@ -417,7 +417,7 @@ pub enum ValueKind {
     Number,
     /// A binary64.
     Double,
-    /// Text.
+    /// String.
     String,
     /// Bytes.
     Bytes,
@@ -577,7 +577,7 @@ fn map_entries_eq(a: &[(Value, Value)], b: &[(Value, Value)]) -> bool {
         .all(|((a_key, a_value), (b_key, b_value))| a_key == b_key && a_value == b_value)
 }
 
-fn is_non_text_map_key(value: &Value) -> bool {
+fn is_non_string_map_key(value: &Value) -> bool {
     matches!(
         value,
         Value::Bool(_)

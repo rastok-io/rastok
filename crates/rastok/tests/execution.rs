@@ -512,7 +512,7 @@ fn a_numeric_wire_reads_its_port_type_without_resealing_the_envelope() {
     exec.run_ready(&mut journal).unwrap();
     let encoded =
         |env: &Envelope| rastok::canonical_cbor::encode(&rastok::canonical::envelope(env));
-    for (port, target, output, text) in [
+    for (port, target, output, expected) in [
         ("i", "long_read", "integer", "7"),
         ("f", "float_read", "narrow", "0.1"),
         ("f", "double_read", "wide", "0.1"),
@@ -540,7 +540,7 @@ fn a_numeric_wire_reads_its_port_type_without_resealing_the_envelope() {
             .unwrap();
         assert_eq!(
             observed.envelope.data().materialized_value(),
-            Some(&Value::String(text.into())),
+            Some(&Value::String(expected.into())),
             "{target}"
         );
     }
@@ -588,7 +588,7 @@ fn an_unobserved_execution_delivers_without_retaining_envelope_views() {
     let mut journal = MemJournal::new(version);
     let mut execution = Execution::new(&compilation.plan, version);
     execution
-        .accept_input(&mut journal, text_submission("sample"))
+        .accept_input(&mut journal, string_submission("sample"))
         .unwrap();
     execution.run_ready(&mut journal).unwrap();
     assert_eq!(execution.outputs().len(), 1);
@@ -603,7 +603,7 @@ fn an_unobserved_execution_delivers_without_retaining_envelope_views() {
     let mut observed_journal = MemJournal::new(version);
     observed.enable_envelope_views();
     observed
-        .accept_input(&mut observed_journal, text_submission("sample"))
+        .accept_input(&mut observed_journal, string_submission("sample"))
         .unwrap();
     observed.enable_envelope_views();
     observed.run_ready(&mut observed_journal).unwrap();
@@ -626,8 +626,8 @@ fn an_unobserved_execution_delivers_without_retaining_envelope_views() {
     assert_eq!(observed.envelope_views(), history);
 }
 
-fn submission(text: &str) -> IngressProposal {
-    let data = vec![(String::from("text"), Value::String(String::from(text)))];
+fn submission(message: &str) -> IngressProposal {
+    let data = vec![(String::from("text"), Value::String(String::from(message)))];
     IngressProposal {
         provenance: IngressProvenance::single(node::Path::new(["cli"]).unwrap()),
         draft: EnvelopeDraft {
@@ -640,12 +640,12 @@ fn submission(text: &str) -> IngressProposal {
     }
 }
 
-fn text_submission(text: &str) -> IngressProposal {
+fn string_submission(message: &str) -> IngressProposal {
     IngressProposal {
         provenance: IngressProvenance::single(node::Path::new(["cli"]).unwrap()),
         draft: EnvelopeDraft {
             port: rastok::node::Port::new("in").unwrap(),
-            data: Data::materialized(Value::String(String::from(text))),
+            data: Data::materialized(Value::String(String::from(message))),
             ext: Namespace::new(),
         },
         sequence: IngressSequence::Next,
@@ -653,7 +653,7 @@ fn text_submission(text: &str) -> IngressProposal {
     }
 }
 
-fn websocket_proposal(reference: u64, text: &str, session: InboundSession) -> PendingIngress {
+fn websocket_proposal(reference: u64, payload: &str, session: InboundSession) -> PendingIngress {
     PendingIngress {
         handle: IngressProposalHandle::new(reference),
         proposal: IngressProposal {
@@ -662,7 +662,7 @@ fn websocket_proposal(reference: u64, text: &str, session: InboundSession) -> Pe
             ),
             draft: EnvelopeDraft {
                 port: node::Port::conventional_out(),
-                data: Data::materialized(Value::String(String::from(text))),
+                data: Data::materialized(Value::String(String::from(payload))),
                 ext: Namespace::new(),
             },
             sequence: IngressSequence::Next,
@@ -805,8 +805,8 @@ graph file_path : App {
     let mut world = FileSettingsWorld::default();
 
     execution
-        .accept_input(&mut journal, text_submission("objects/report.bin"))
-        .expect("the text path is admitted");
+        .accept_input(&mut journal, string_submission("objects/report.bin"))
+        .expect("the string path is admitted");
     execution
         .run_ready_with_drivers(&mut journal, &mut CallDriver(&mut world))
         .expect("resolution and call opening succeed");
@@ -1094,7 +1094,7 @@ graph nested : App {
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
     for _ in 0..2 {
         execution
-            .accept_input(&mut journal, text_submission("alice"))
+            .accept_input(&mut journal, string_submission("alice"))
             .unwrap();
         execution.run_ready(&mut journal).unwrap();
     }
@@ -1132,7 +1132,7 @@ graph nested : App {
             value: Value::String(String::from("alice")),
         }],
     )
-    .expect("the selected text key is canonical");
+    .expect("the selected string key is canonical");
     assert!(
         transactions
             .iter()
@@ -1857,7 +1857,7 @@ graph dynamic_binding : App {
     let mut process = rastok::connector::drivers::Process::try_new(&plan)
         .expect("the Driver accepts a validated instance-bound sheet");
     execution
-        .accept_input(&mut journal, text_submission("salut"))
+        .accept_input(&mut journal, string_submission("salut"))
         .unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     loop {
@@ -2304,7 +2304,7 @@ graph nested_lifetimes : App {
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
     let cause = execution
-        .accept_input(&mut journal, text_submission("salut"))
+        .accept_input(&mut journal, string_submission("salut"))
         .unwrap();
     let mut world = ScriptedWorld {
         answers: Vec::new(),
@@ -2419,7 +2419,7 @@ graph draining : App {
     let mut world = EchoWorld::default();
 
     execution
-        .accept_input(&mut journal, text_submission("salut"))
+        .accept_input(&mut journal, string_submission("salut"))
         .unwrap();
     execution
         .run_ready_with_drivers(&mut journal, &mut CallDriver(&mut world))
@@ -2476,7 +2476,7 @@ fn a_confirmed_cancel_keeps_the_observed_exit_and_never_invents_unknown() {
     };
 
     execution
-        .accept_input(&mut journal, text_submission("salut"))
+        .accept_input(&mut journal, string_submission("salut"))
         .unwrap();
     execution
         .run_ready_with_drivers(&mut journal, &mut CallDriver(&mut world))
@@ -2532,7 +2532,7 @@ fn silent_cancel_becomes_one_unknown_only_after_settlement() {
     let mut world = ClosingWorld::default();
 
     execution
-        .accept_input(&mut journal, text_submission("salut"))
+        .accept_input(&mut journal, string_submission("salut"))
         .unwrap();
     execution
         .run_ready_with_drivers(&mut journal, &mut CallDriver(&mut world))
@@ -2637,7 +2637,7 @@ fn bounded_closing_interleavings_are_model_checked() {
             ..ClosingWorld::default()
         };
         execution
-            .accept_input(&mut journal, text_submission("one"))
+            .accept_input(&mut journal, string_submission("one"))
             .unwrap();
         execution
             .run_ready_with_drivers(&mut journal, &mut CallDriver(&mut world))
@@ -2781,7 +2781,7 @@ fn external_arrival_waits_for_the_clean_successor_generation() {
     };
 
     execution
-        .accept_input(&mut journal, text_submission("first"))
+        .accept_input(&mut journal, string_submission("first"))
         .unwrap();
     execution
         .run_ready_with_drivers(&mut journal, &mut CallDriver(&mut world))
@@ -2797,7 +2797,7 @@ fn external_arrival_waits_for_the_clean_successor_generation() {
         )
         .unwrap();
     let second = execution
-        .accept_input(&mut journal, text_submission("second"))
+        .accept_input(&mut journal, string_submission("second"))
         .expect("Closing reserves a successor instead of refusing the arrival");
     assert!(
         journal.records().iter().all(|record| !matches!(
@@ -2884,10 +2884,10 @@ graph two_calls : App {
     let mut world = ClosingWorld::default();
 
     execution
-        .accept_input(&mut journal, text_submission("first"))
+        .accept_input(&mut journal, string_submission("first"))
         .unwrap();
     execution
-        .accept_input(&mut journal, text_submission("queued"))
+        .accept_input(&mut journal, string_submission("queued"))
         .unwrap();
     execution
         .run_ready_with_drivers(&mut journal, &mut CallDriver(&mut world))
@@ -3957,7 +3957,7 @@ fn a_new_input_reopens_only_its_ended_session_without_resending_old_writes() {
         };
         for tenant in ["alice", "bob", "alice", "bob"] {
             execution
-                .accept_input(&mut journal, text_submission(tenant))
+                .accept_input(&mut journal, string_submission(tenant))
                 .unwrap();
             execution
                 .run_ready_with_drivers(&mut journal, &mut world)
@@ -4012,7 +4012,7 @@ fn a_new_input_reopens_only_its_ended_session_without_resending_old_writes() {
         assert_eq!(world.writes, original_writes, "no recovery resend");
 
         let fresh_input = execution
-            .accept_input(&mut journal, text_submission("alice"))
+            .accept_input(&mut journal, string_submission("alice"))
             .unwrap();
         execution
             .run_ready_with_drivers(&mut journal, &mut world)
@@ -4056,7 +4056,7 @@ fn a_new_input_reopens_only_its_ended_session_without_resending_old_writes() {
 
         for (tenant, resource) in [("alice", fresh_alice), ("bob", bob)] {
             execution
-                .accept_input(&mut journal, text_submission(tenant))
+                .accept_input(&mut journal, string_submission(tenant))
                 .unwrap();
             execution
                 .run_ready_with_drivers(&mut journal, &mut world)
@@ -4090,7 +4090,7 @@ fn repeated_child_stop_closes_only_the_exact_session_instance() {
     let mut world = SessionWorld::default();
     for tenant in ["alice", "bob"] {
         execution
-            .accept_input(&mut journal, text_submission(tenant))
+            .accept_input(&mut journal, string_submission(tenant))
             .unwrap();
         execution
             .run_ready_with_drivers(&mut journal, &mut world)
@@ -4111,7 +4111,7 @@ fn repeated_child_stop_closes_only_the_exact_session_instance() {
         .clone();
 
     for through in [500_000_000, 1_000_000_000] {
-        let mut close = text_submission("alice");
+        let mut close = string_submission("alice");
         close.draft.port = node::Port::new("close").unwrap();
         execution.accept_input(&mut journal, close).unwrap();
         execution
@@ -4148,14 +4148,14 @@ fn repeated_child_stop_closes_only_the_exact_session_instance() {
             if record.instance == alice_instance
                 && record.trigger == node::Trigger::Lifecycle(node::Lifecycle::Stop))));
 
-    let mut repeated = text_submission("alice");
+    let mut repeated = string_submission("alice");
     repeated.draft.port = node::Port::new("close").unwrap();
     execution.accept_input(&mut journal, repeated).unwrap();
     execution
         .run_ready_with_drivers(&mut journal, &mut world)
         .unwrap();
     execution
-        .accept_input(&mut journal, text_submission("bob"))
+        .accept_input(&mut journal, string_submission("bob"))
         .unwrap();
     execution
         .run_ready_with_drivers(&mut journal, &mut world)
@@ -4213,12 +4213,12 @@ graph app : App {
     let compilation = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap();
     let (plan, _) =
         rastok::plan::decode(&rastok::plan::encode(&compilation.plan, &compilation.hash)).unwrap();
-    let message = |tenant: &str, text: &str, port: &str| {
-        let mut submission = text_submission(text);
+    let message = |tenant: &str, message: &str, port: &str| {
+        let mut submission = string_submission(message);
         submission.draft.port = node::Port::new(port).unwrap();
         submission.draft.data = Data::materialized(Value::Struct(vec![
             (String::from("tenant"), Value::String(tenant.into())),
-            (String::from("text"), Value::String(text.into())),
+            (String::from("text"), Value::String(message.into())),
         ]));
         submission
     };
@@ -4403,7 +4403,7 @@ fn session_release_waits_for_the_committed_terminal_even_after_a_storage_failure
             };
             for tenant in ["alice", "bob"] {
                 execution
-                    .accept_input(&mut journal, text_submission(tenant))
+                    .accept_input(&mut journal, string_submission(tenant))
                     .unwrap();
                 execution
                     .run_ready_with_drivers(&mut journal, &mut world)
@@ -4411,7 +4411,7 @@ fn session_release_waits_for_the_committed_terminal_even_after_a_storage_failure
                 execution.poll_drivers(&mut journal, &mut world).unwrap();
             }
             let (alice, bob) = (world.opened[0], world.opened[1]);
-            let mut close = text_submission("alice");
+            let mut close = string_submission("alice");
             close.draft.port = node::Port::new("close").unwrap();
             execution.accept_input(&mut journal, close).unwrap();
             execution
@@ -4520,7 +4520,7 @@ fn session_release_waits_for_the_committed_terminal_even_after_a_storage_failure
             );
             assert_eq!(journal.inner.records(), retained);
             execution
-                .accept_input(&mut journal, text_submission("bob"))
+                .accept_input(&mut journal, string_submission("bob"))
                 .unwrap();
             execution
                 .run_ready_with_drivers(&mut journal, &mut world)
@@ -4571,7 +4571,7 @@ graph app : App {
     // The current Worker has 1,024 slots. No right-hand partner arrives, so
     // these real deliveries saturate the terminal's destination mailbox.
     for _ in 0..1024 {
-        let mut seed = text_submission("waiting");
+        let mut seed = string_submission("waiting");
         seed.draft.port = node::Port::new("seed").unwrap();
         execution.accept_input(&mut journal, seed).unwrap();
         execution
@@ -4579,14 +4579,14 @@ graph app : App {
             .unwrap();
     }
     execution
-        .accept_input(&mut journal, text_submission("open"))
+        .accept_input(&mut journal, string_submission("open"))
         .unwrap();
     execution
         .run_ready_with_drivers(&mut journal, &mut world)
         .unwrap();
     execution.poll_drivers(&mut journal, &mut world).unwrap();
     let session = world.opened[0];
-    let mut close = text_submission("stop");
+    let mut close = string_submission("stop");
     close.draft.port = node::Port::new("close").unwrap();
     execution.accept_input(&mut journal, close).unwrap();
     execution
@@ -4653,7 +4653,7 @@ graph app : App {
             }
         };
         execution
-            .accept_input(&mut journal, text_submission("open"))
+            .accept_input(&mut journal, string_submission("open"))
             .unwrap();
         while execution
             .step_with_drivers(&mut journal, &mut world)
@@ -4664,9 +4664,9 @@ graph app : App {
         assert_eq!(world.opened.len(), 1);
         execution.poll_drivers(&mut journal, &mut world).unwrap();
         recover(&mut execution, &journal);
-        for text in ["first", "second"] {
+        for message in ["first", "second"] {
             execution
-                .accept_input(&mut journal, text_submission(text))
+                .accept_input(&mut journal, string_submission(message))
                 .unwrap();
             recover(&mut execution, &journal);
             while execution
@@ -4735,7 +4735,7 @@ graph app : App {
         ..SessionWorld::default()
     };
     execution
-        .accept_input(&mut journal, text_submission("open"))
+        .accept_input(&mut journal, string_submission("open"))
         .unwrap();
     execution
         .run_ready_with_drivers(&mut journal, &mut world)
@@ -4996,7 +4996,7 @@ graph app : App {
                 ));
             }
             execution
-                .accept_input(&mut journal, text_submission("uncorrelated"))
+                .accept_input(&mut journal, string_submission("uncorrelated"))
                 .unwrap();
             if recover {
                 execution.recover_from_journal(&journal).unwrap();
@@ -5063,11 +5063,11 @@ graph app : App {
         execution.recover_from_journal(&journal).unwrap();
     }
     execution.run_ready(&mut journal).unwrap();
-    for (sequence, text, session) in [(3, "alice", sessions[0]), (4, "bob", sessions[1])] {
+    for (sequence, tenant, session) in [(3, "alice", sessions[0]), (4, "bob", sessions[1])] {
         execution
             .accept_connector_output(
                 &mut journal,
-                &websocket_proposal(sequence, text, InboundSession::Message(session)),
+                &websocket_proposal(sequence, tenant, InboundSession::Message(session)),
             )
             .unwrap();
         execution.recover_from_journal(&journal).unwrap();
@@ -5111,7 +5111,7 @@ graph websocket : App {
     let mut world = SessionWorld::default();
 
     execution
-        .accept_input(&mut journal, text_submission("hello"))
+        .accept_input(&mut journal, string_submission("hello"))
         .unwrap();
     execution
         .run_ready_with_drivers(&mut journal, &mut world)
@@ -5125,7 +5125,7 @@ graph websocket : App {
     assert_eq!(journal.live_sessions().len(), 1);
 
     execution
-        .accept_input(&mut journal, text_submission("again"))
+        .accept_input(&mut journal, string_submission("again"))
         .unwrap();
     execution
         .run_ready_with_drivers(&mut journal, &mut world)
@@ -5186,7 +5186,7 @@ graph websocket : App {
     };
 
     execution
-        .accept_input(&mut journal, text_submission("open"))
+        .accept_input(&mut journal, string_submission("open"))
         .unwrap();
     execution
         .run_ready_with_drivers(&mut journal, &mut world)
@@ -5195,7 +5195,7 @@ graph websocket : App {
 
     for _ in 0..1_024 {
         execution
-            .accept_input(&mut journal, text_submission("held"))
+            .accept_input(&mut journal, string_submission("held"))
             .unwrap();
         execution
             .run_ready_with_drivers(&mut journal, &mut world)
@@ -5204,7 +5204,7 @@ graph websocket : App {
     assert_eq!(world.writes.len(), 1_024);
 
     execution
-        .accept_input(&mut journal, text_submission("still-bounded"))
+        .accept_input(&mut journal, string_submission("still-bounded"))
         .unwrap();
     execution
         .run_ready_with_drivers(&mut journal, &mut world)
@@ -5252,7 +5252,7 @@ graph websocket : App {
     };
 
     execution
-        .accept_input(&mut journal, text_submission("hello"))
+        .accept_input(&mut journal, string_submission("hello"))
         .unwrap();
     execution
         .run_ready_with_drivers(&mut journal, &mut world)
@@ -5321,26 +5321,26 @@ graph websocket : App {
         "a handshake is causal session state, not an empty peer message"
     );
 
-    for (reference, text, session) in [(3, "alice", first), (4, "bob", second)] {
+    for (reference, tenant, session) in [(3, "alice", first), (4, "bob", second)] {
         assert!(matches!(
             execution
                 .accept_connector_output(
                     &mut journal,
-                    &websocket_proposal(reference, text, InboundSession::Message(session)),
+                    &websocket_proposal(reference, tenant, InboundSession::Message(session)),
                 )
                 .expect("the message admission is healthy"),
             IngressAdmission::Accepted(_)
         ));
     }
     assert_eq!(execution.outputs().len(), 2);
-    for (output, (text, expected)) in execution
+    for (output, (message, expected)) in execution
         .outputs()
         .iter()
         .zip([("alice", first), ("bob", second)])
     {
         assert_eq!(
             output.envelope.data(),
-            &Data::materialized(Value::String(String::from(text)))
+            &Data::materialized(Value::String(String::from(message)))
         );
         assert_eq!(
             output.envelope.meta().ext().get("session_id"),
@@ -5653,7 +5653,7 @@ graph app : App {
     journal.refuse_close_requests = true;
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
     execution
-        .accept_input(&mut journal, text_submission("first"))
+        .accept_input(&mut journal, string_submission("first"))
         .unwrap();
     execution.step(&mut journal).unwrap();
     assert!(matches!(
@@ -5683,7 +5683,7 @@ graph app : App {
         &Data::materialized(Value::Int(1))
     );
     recovered
-        .accept_input(&mut journal, text_submission("second"))
+        .accept_input(&mut journal, string_submission("second"))
         .unwrap();
     recovered.run_ready(&mut journal).unwrap();
     assert_eq!(count_starts(journal.inner.records()), 2);
@@ -5719,10 +5719,10 @@ graph app : App {
     let mut journal = FlakyJournal::healthy(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
     execution
-        .accept_input(&mut journal, text_submission("alice"))
+        .accept_input(&mut journal, string_submission("alice"))
         .unwrap();
     execution
-        .accept_input(&mut journal, text_submission("bob"))
+        .accept_input(&mut journal, string_submission("bob"))
         .unwrap();
     execution.run_ready(&mut journal).unwrap();
 
@@ -5872,7 +5872,7 @@ fn graph_call_commits_and_openings_are_atomic_under_storage_refusal() {
         let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
         let mut world = ClosingWorld::default();
         execution
-            .accept_input(&mut journal, text_submission("same"))
+            .accept_input(&mut journal, string_submission("same"))
             .unwrap();
         let mut answered = 0;
         for _ in 0..64 {
@@ -5937,7 +5937,7 @@ fn graph_call_recovery_refuses_missing_contexts_and_unsettled_obligations() {
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
     let mut world = ClosingWorld::default();
     execution
-        .accept_input(&mut journal, text_submission("same"))
+        .accept_input(&mut journal, string_submission("same"))
         .unwrap();
     execution
         .run_ready_with_drivers(&mut journal, &mut CallDriver(&mut world))
@@ -6016,13 +6016,13 @@ fn graph_manager_commit_failures_preserve_the_next_boundary() {
     let mut expected = FlakyJournal::healthy(GraphVersion(1));
     let mut continuous = Execution::new(&compilation.plan, GraphVersion(1));
     continuous
-        .accept_input(&mut expected, text_submission("same"))
+        .accept_input(&mut expected, string_submission("same"))
         .unwrap();
     continuous.run_ready(&mut expected).unwrap();
     let mut journal = FlakyJournal::healthy(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
     execution
-        .accept_input(&mut journal, text_submission("same"))
+        .accept_input(&mut journal, string_submission("same"))
         .unwrap();
     while execution.has_ready_work() {
         let before = execution.inspection();
@@ -6048,7 +6048,7 @@ fn graph_recovery_rederives_admission_context_and_quiescence() {
     let mut journal = FlakyJournal::healthy(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
     execution
-        .accept_input(&mut journal, text_submission("same"))
+        .accept_input(&mut journal, string_submission("same"))
         .unwrap();
     execution.run_ready(&mut journal).unwrap();
     let original = journal.inner.records().to_vec();
@@ -6207,7 +6207,7 @@ graph app : App {
         execution.enable_envelope_views();
         let mut world = ClosingWorld::default();
         execution
-            .accept_input(&mut journal, text_submission("same operation"))
+            .accept_input(&mut journal, string_submission("same operation"))
             .unwrap();
         advance(&mut execution, &mut journal, &mut world, 0, faulted);
         for (attempt, now) in [(1, 0), (2, 100_000_000)] {
@@ -6330,7 +6330,7 @@ graph app : App {
         let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
         let mut world = ClosingWorld::default();
         execution
-            .accept_input(&mut journal, text_submission("one fan-out"))
+            .accept_input(&mut journal, string_submission("one fan-out"))
             .unwrap();
         execution
             .run_ready_with_drivers(&mut journal, &mut CallDriver(&mut world))
@@ -6451,7 +6451,7 @@ graph app : App {
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
     let mut world = ClosingWorld::default();
     execution
-        .accept_input(&mut journal, text_submission("request"))
+        .accept_input(&mut journal, string_submission("request"))
         .unwrap();
     execution
         .run_ready_with_drivers(&mut journal, &mut CallDriver(&mut world))
@@ -6561,7 +6561,7 @@ graph app : App {
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
     let mut world = ClosingWorld::default();
     execution
-        .accept_input(&mut journal, text_submission("x"))
+        .accept_input(&mut journal, string_submission("x"))
         .unwrap();
     execution
         .run_ready_with_drivers(&mut journal, &mut CallDriver(&mut world))
@@ -7363,7 +7363,7 @@ fn a_refused_commit_on_a_queued_expiry_loses_nothing() {
         answers: Vec::new(),
     };
     execution
-        .accept_input(&mut journal, text_submission("salut"))
+        .accept_input(&mut journal, string_submission("salut"))
         .unwrap();
     // Drive only the wrap transaction, then expire the conforming
     // delivery while it is still queued. B2's ingress gate makes the
@@ -7928,7 +7928,7 @@ graph retry : App + Loop {
     let mut world = ClosingWorld::default();
 
     execution
-        .accept_input(&mut journal, text_submission("again"))
+        .accept_input(&mut journal, string_submission("again"))
         .unwrap();
     execution
         .run_ready_with_drivers(&mut journal, &mut CallDriver(&mut world))
@@ -8049,7 +8049,7 @@ graph retry : App + Loop {
     let mut world = ClosingWorld::default();
 
     execution
-        .accept_input(&mut journal, text_submission("again"))
+        .accept_input(&mut journal, string_submission("again"))
         .unwrap();
     execution
         .run_ready_with_drivers(&mut journal, &mut CallDriver(&mut world))

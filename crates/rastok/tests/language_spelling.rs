@@ -6,6 +6,27 @@ use rastok::compiler::compile;
 use rastok::connector::contract::ContractCatalog;
 
 #[test]
+fn malformed_constructor_arguments_are_reported_as_strings() {
+    let catalog = ContractCatalog::try_m0().unwrap();
+    for (constructor, reason) in [
+        ("timestamp", "the string is not a valid UTC timestamp"),
+        ("duration", "the string is not a valid duration"),
+        ("decimal", "the string is not an exact decimal"),
+    ] {
+        let source =
+            format!(r#"graph app : App {{ val invalid = {constructor}("bad"); in -> out }}"#);
+        let bag = compile(&[&source], &catalog).unwrap_err();
+        assert!(
+            bag.diagnostics()
+                .iter()
+                .any(|d| d.message().contains(reason)),
+            "{constructor}: {:?}",
+            bag.diagnostics()
+        );
+    }
+}
+
+#[test]
 fn mismatched_package_pins_keep_their_nested_diagnostic_type_names() {
     use rastok::{datatype::DataType, node::Port, plan::PlanValidationError};
 

@@ -1116,7 +1116,7 @@ fn expression_requirement(expr: &expr::Expr, expected: &DataType) -> Option<Type
         ),
         expr::Expr::Index { base, index } => {
             let collection = match intrinsic_expression_type(index) {
-                Some(DataType::String) => DataType::text_map(expected.clone()),
+                Some(DataType::String) => DataType::string_map(expected.clone()),
                 Some(DataType::Integer(_)) => DataType::array(expected.clone()),
                 _ => return None,
             };
@@ -1343,7 +1343,7 @@ pub(super) fn resolved_expression_type(expr: &expr::Expr, input: &DataType) -> O
                     None => item,
                 });
             }
-            value.map(DataType::text_map)
+            value.map(DataType::string_map)
         }
         expr::Expr::Struct(fields) => {
             let fields = fields
@@ -1443,7 +1443,7 @@ fn intrinsic_expression_type(expr: &expr::Expr) -> Option<DataType> {
                     None => item,
                 });
             }
-            Some(DataType::text_map(value.unwrap_or(DataType::Variant)))
+            Some(DataType::string_map(value.unwrap_or(DataType::Variant)))
         }
         expr::Expr::Struct(fields) => {
             let fields = fields
@@ -1515,7 +1515,7 @@ fn intrinsic_value_type(value: &crate::value::Value) -> Option<DataType> {
                     None => item,
                 });
             }
-            DataType::text_map(item_type.unwrap_or(DataType::Variant))
+            DataType::string_map(item_type.unwrap_or(DataType::Variant))
         }
         crate::value::Value::Struct(fields) => {
             let mut resolved = Vec::with_capacity(fields.len());

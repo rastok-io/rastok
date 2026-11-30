@@ -253,7 +253,7 @@ lab nested {
 }
 
 #[test]
-fn decoded_text_bytes_and_json_requests_use_their_resolved_pins() {
+fn decoded_string_bytes_and_json_requests_use_their_resolved_pins() {
     let catalogue = ContractCatalog::try_m0().unwrap();
     for (codec, ty, value) in [
         ("string", "string", "\"hello\""),

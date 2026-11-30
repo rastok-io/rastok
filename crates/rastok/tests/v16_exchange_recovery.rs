@@ -28,14 +28,14 @@ fn compile(source: &str) -> plan::ValidatedExecutionPlan {
         .0
 }
 
-fn proposal(reference: u64, text: &str) -> PendingIngress {
+fn proposal(reference: u64, payload: &str) -> PendingIngress {
     PendingIngress {
         handle: IngressProposalHandle::new(reference),
         proposal: IngressProposal {
             provenance: IngressProvenance::single(node::Path::new(["server"]).unwrap()),
             draft: EnvelopeDraft {
                 port: node::Port::conventional_out(),
-                data: Data::materialized(Value::String(text.into())),
+                data: Data::materialized(Value::String(payload.into())),
                 ext: Namespace::new(),
             },
             sequence: IngressSequence::Next,
@@ -85,9 +85,9 @@ graph app : App {{
         let mut execution = Execution::new(&plan, GraphVersion(1));
         let mut journal = MemJournal::new(GraphVersion(1));
         let mut calls = Vec::new();
-        for (reference, text) in [(1, "alice"), (2, "bob")] {
+        for (reference, tenant) in [(1, "alice"), (2, "bob")] {
             let IngressAdmission::Accepted(accepted) = execution
-                .accept_connector_output(&mut journal, &proposal(reference, text))
+                .accept_connector_output(&mut journal, &proposal(reference, tenant))
                 .unwrap()
             else {
                 panic!("uncongested ingress");

@@ -23,7 +23,7 @@ pub enum ArrowBinaryKind {
 
 /// Arrow physical spelling for UTF-8 text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArrowTextKind {
+pub enum ArrowStringKind {
     /// Standard-offset UTF-8.
     Utf8,
     /// Large-offset UTF-8.
@@ -184,7 +184,7 @@ pub enum ArrowType {
     /// Exact-size binary.
     FixedBinary(u32),
     /// UTF-8 text with one physical layout.
-    Text(ArrowTextKind),
+    String(ArrowStringKind),
     /// Calendar date.
     Date(DateUnit),
     /// Time of day.
@@ -383,7 +383,7 @@ impl Projector {
             ArrowType::FixedBinary(length) => ByteLength::new(*length)
                 .map(|length| DataType::Bytes(BinaryType::Fixed(length)))
                 .map_err(|error| type_error(path, error))?,
-            ArrowType::Text(_) => DataType::String,
+            ArrowType::String(_) => DataType::String,
             ArrowType::Date(unit) => DataType::Temporal(TemporalType::Date(*unit)),
             ArrowType::Time(unit) => DataType::Temporal(TemporalType::Time(*unit)),
             ArrowType::Timestamp {
@@ -561,7 +561,7 @@ fn reverse_type(
             precision: u32::from(decimal.precision()),
             scale: i32::from(decimal.scale()),
         },
-        DataType::String => ArrowType::Text(ArrowTextKind::Utf8),
+        DataType::String => ArrowType::String(ArrowStringKind::Utf8),
         DataType::BoundedString(max) => {
             return Err(ProjectionError::new(
                 path,

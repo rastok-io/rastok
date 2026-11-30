@@ -409,12 +409,18 @@ fn type_text(value: &Json) -> String {
             .as_array()
             .into_iter()
             .flatten()
-            .map(|field| format!("{}: {}", text(&field["name"]), type_text(&field["type"])))
+            .map(|field| {
+                format!(
+                    "{}: {}",
+                    as_string(&field["name"]),
+                    type_text(&field["type"])
+                )
+            })
             .collect::<Vec<_>>()
             .join(", ")
     };
     match value["kind"].as_str() {
-        Some("scalar") => text(&value["type"]).to_owned(),
+        Some("scalar") => as_string(&value["type"]).to_owned(),
         Some("variant") => String::from("variant"),
         Some("struct") => format!("struct {{ {} }}", fields(&value["fields"])),
         Some("map") => format!(
@@ -453,7 +459,11 @@ fn type_text(value: &Json) -> String {
                 .into_iter()
                 .flatten()
                 .map(|case| {
-                    format!("{} {{ {} }}", text(&case["name"]), fields(&case["fields"]))
+                    format!(
+                        "{} {{ {} }}",
+                        as_string(&case["name"]),
+                        fields(&case["fields"])
+                    )
                 })
                 .collect::<Vec<_>>()
                 .join(" | ")
@@ -469,14 +479,14 @@ fn human(view: &Json) -> String {
         for contract in contracts {
             output.push_str(&format!(
                 "{} — {}\n",
-                text(&contract["name"]),
-                text(&contract["contract"])
+                as_string(&contract["name"]),
+                as_string(&contract["contract"])
             ));
             if !contract["selector"].is_null() {
                 output.push_str(&format!(
                     "  selector: {} (default {})\n",
-                    text(&contract["selector"]["attribute"]),
-                    text(&contract["selector"]["default"])
+                    as_string(&contract["selector"]["attribute"]),
+                    as_string(&contract["selector"]["default"])
                 ));
             }
             if let Some(modes) = contract["modes"].as_array() {
@@ -496,9 +506,9 @@ fn human(view: &Json) -> String {
                     if !mode["exchange"].is_null() {
                         output.push_str(&format!(
                             "    {} · {} · {}\n",
-                            text(&mode["contract"]),
-                            text(&mode["direction"]),
-                            text(&mode["exchange"])
+                            as_string(&mode["contract"]),
+                            as_string(&mode["direction"]),
+                            as_string(&mode["exchange"])
                         ));
                         output.push_str(&format!("    interaction: {}\n", mode["interaction"]));
                     }
@@ -506,8 +516,8 @@ fn human(view: &Json) -> String {
                         for port in ports {
                             output.push_str(&format!(
                                 "    {} {}: {}\n",
-                                text(&port["direction"]),
-                                text(&port["name"]),
+                                as_string(&port["direction"]),
+                                as_string(&port["name"]),
                                 type_text(&port["default_type"])
                             ));
                             if let Some(attribute) = port["type_requires"].as_str() {
@@ -519,15 +529,15 @@ fn human(view: &Json) -> String {
                             if rule["kind"] == "same_as" {
                                 output.push_str(&format!(
                                     "      type follows port {}\n",
-                                    text(&rule["port"])
+                                    as_string(&rule["port"])
                                 ));
                             }
                             if let Some(choices) = rule["choices"].as_array() {
                                 for choice in choices {
                                     output.push_str(&format!(
                                         "      {} = {}: {}\n",
-                                        text(&rule["attribute"]),
-                                        text(&choice["word"]),
+                                        as_string(&rule["attribute"]),
+                                        as_string(&choice["word"]),
                                         type_text(&choice["type"])
                                     ));
                                 }
@@ -549,10 +559,10 @@ fn human(view: &Json) -> String {
                         for attribute in attributes {
                             output.push_str(&format!(
                                 "    attribute {}: {} · {} · latest {} · default {}\n",
-                                text(&attribute["name"]),
+                                as_string(&attribute["name"]),
                                 attribute["domain"],
-                                text(&attribute["presence"]),
-                                text(&attribute["latest_phase"]),
+                                as_string(&attribute["presence"]),
+                                as_string(&attribute["latest_phase"]),
                                 attribute["default"]
                             ));
                         }
@@ -579,9 +589,12 @@ fn human(view: &Json) -> String {
                     let conformance = &mode["conformance"];
                     output.push_str(&format!(
                         "    conformance fixture: {}\n",
-                        text(&conformance["fixture"])
+                        as_string(&conformance["fixture"])
                     ));
-                    output.push_str(&format!("      {}\n", text(&conformance["qualification"])));
+                    output.push_str(&format!(
+                        "      {}\n",
+                        as_string(&conformance["qualification"])
+                    ));
                     if let Some(reason) = conformance["missing_fixture"].as_str() {
                         output.push_str(&format!("      {reason}\n"));
                     }
@@ -589,23 +602,23 @@ fn human(view: &Json) -> String {
                         for case in cases {
                             output.push_str(&format!(
                                 "      untested {}: {}\n",
-                                text(&case["case"]),
-                                text(&case["reason"])
+                                as_string(&case["case"]),
+                                as_string(&case["reason"])
                             ));
                         }
                     }
                     if let Some(tests) = conformance["related_tests"].as_array() {
                         for test in tests {
-                            output.push_str(&format!("      related test: {}\n", text(test)));
+                            output.push_str(&format!("      related test: {}\n", as_string(test)));
                         }
                     }
                     let docs = &mode["documentation"];
                     output.push_str(&format!(
                         "    specification: {} section {}\n",
-                        text(&docs["specification"]),
-                        text(&docs["section"])
+                        as_string(&docs["specification"]),
+                        as_string(&docs["section"])
                     ));
-                    output.push_str(&format!("    example: {}\n", text(&docs["example"])));
+                    output.push_str(&format!("    example: {}\n", as_string(&docs["example"])));
                     for field in ["example_gap", "lab_limit"] {
                         if let Some(reason) = docs[field].as_str() {
                             output.push_str(&format!("      {reason}\n"));
@@ -622,14 +635,14 @@ fn human(view: &Json) -> String {
     ));
     output.push_str(&format!(
         "{}\n{}\n{}\n",
-        text(&view["file_configuration"]),
-        text(&view["lab_selection"]),
-        text(&view["deployment_validation"])
+        as_string(&view["file_configuration"]),
+        as_string(&view["lab_selection"]),
+        as_string(&view["deployment_validation"])
     ));
     output
 }
 
-fn text(value: &Json) -> &str {
+fn as_string(value: &Json) -> &str {
     value.as_str().unwrap_or("<none>")
 }
 

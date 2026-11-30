@@ -85,7 +85,7 @@ pub fn standard_ext_field_type(field: &str) -> Option<DataType> {
 /// in wire order, and field bytes are never forced through UTF-8.
 #[must_use]
 pub fn http_headers_type() -> DataType {
-    DataType::text_map(DataType::array(DataType::BYTES))
+    DataType::string_map(DataType::array(DataType::BYTES))
 }
 
 /// Whether one spelling is the canonical lowercase HTTP field-name used by
@@ -161,7 +161,7 @@ pub fn typed_http_headers_value_holds(value: &crate::value::Value) -> bool {
 /// casing in source, while values are explicit ordered UTF-8 field lines.
 #[must_use]
 pub fn custom_http_headers_type() -> DataType {
-    DataType::text_map(DataType::array(DataType::String))
+    DataType::string_map(DataType::array(DataType::String))
 }
 
 fn http_header_token_holds(name: &str) -> bool {
@@ -210,7 +210,7 @@ fn managed_http_header(name: &str) -> bool {
     )
 }
 
-fn http_header_text_holds(value: &str) -> bool {
+fn http_header_string_holds(value: &str) -> bool {
     value
         .as_bytes()
         .iter()
@@ -235,8 +235,8 @@ pub fn custom_http_headers_value_holds(value: &crate::value::Value) -> bool {
             && canonical_names.insert(canonical)
             && matches!(values, crate::value::Value::Array(values)
                 if !values.is_empty() && values.iter().all(|value|
-                    matches!(value, crate::value::Value::String(text)
-                        if http_header_text_holds(text))))
+                    matches!(value, crate::value::Value::String(header)
+                        if http_header_string_holds(header))))
     })
 }
 
@@ -374,7 +374,7 @@ pub struct ExecutionPlan {
     pub app_schema: Vec<(alloc::string::String, DataType)>,
     /// The resolved `meta.ext` vocabulary — the instantiated
     /// sheets' fields ONLY: the standard `content_type` and `session_id`
-    /// leaves are IMPLICIT (`text`), known to every consumer and never
+    /// leaves have implicit types known to every consumer and are never
     /// serialized (D-2026-08-10-4, D-2026-08-25-1).
     pub ext_schema: Vec<(alloc::string::String, DataType)>,
     /// The build-time asset table (D-2026-08-10-5): content-addressed,

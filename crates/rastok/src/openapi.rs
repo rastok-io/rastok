@@ -241,7 +241,7 @@ struct Specification {
     json: String,
 }
 
-enum TextAttribute {
+enum StringAttribute {
     Absent,
     Constant(String),
     Dynamic,
@@ -482,9 +482,9 @@ fn collect_graph_endpoints(
                     .iter()
                     .any(|symbol| symbol.text == "HttpClient")
                 {
-                    let url = match connector_text(connector, "url") {
-                        TextAttribute::Constant(url) => url,
-                        TextAttribute::Absent | TextAttribute::Dynamic => {
+                    let url = match connector_string(connector, "url") {
+                        StringAttribute::Constant(url) => url,
+                        StringAttribute::Absent | StringAttribute::Dynamic => {
                             return Err(ResolveError::DynamicEndpoint {
                                 path: source.to_path_buf(),
                                 connector: connector.name.text.clone(),
@@ -492,10 +492,10 @@ fn collect_graph_endpoints(
                             });
                         }
                     };
-                    let method = match connector_text(connector, "method") {
-                        TextAttribute::Absent => String::from("GET"),
-                        TextAttribute::Constant(method) => method.to_ascii_uppercase(),
-                        TextAttribute::Dynamic => {
+                    let method = match connector_string(connector, "method") {
+                        StringAttribute::Absent => String::from("GET"),
+                        StringAttribute::Constant(method) => method.to_ascii_uppercase(),
+                        StringAttribute::Dynamic => {
                             return Err(ResolveError::DynamicEndpoint {
                                 path: source.to_path_buf(),
                                 connector: connector.name.text.clone(),
@@ -517,10 +517,10 @@ fn collect_graph_endpoints(
                     .iter()
                     .any(|symbol| symbol.text == "HttpServer")
                 {
-                    let path = match connector_text(connector, "path") {
-                        TextAttribute::Absent => String::from("/"),
-                        TextAttribute::Constant(path) => path,
-                        TextAttribute::Dynamic => {
+                    let path = match connector_string(connector, "path") {
+                        StringAttribute::Absent => String::from("/"),
+                        StringAttribute::Constant(path) => path,
+                        StringAttribute::Dynamic => {
                             return Err(ResolveError::DynamicEndpoint {
                                 path: source.to_path_buf(),
                                 connector: connector.name.text.clone(),
@@ -545,7 +545,7 @@ fn collect_graph_endpoints(
     Ok(())
 }
 
-fn connector_text(connector: &ConnectorDecl, name: &str) -> TextAttribute {
+fn connector_string(connector: &ConnectorDecl, name: &str) -> StringAttribute {
     let Some(value) = connector.body.iter().find_map(|item| {
         let OperatorItem::Attribute(attribute) = item else {
             return None;
@@ -555,12 +555,12 @@ fn connector_text(connector: &ConnectorDecl, name: &str) -> TextAttribute {
         };
         (segment.text == name).then_some(&attribute.value)
     }) else {
-        return TextAttribute::Absent;
+        return StringAttribute::Absent;
     };
-    constant_text(value).map_or(TextAttribute::Dynamic, TextAttribute::Constant)
+    constant_string(value).map_or(StringAttribute::Dynamic, StringAttribute::Constant)
 }
 
-fn constant_text(value: &SynValue) -> Option<String> {
+fn constant_string(value: &SynValue) -> Option<String> {
     let SynValue::Expr(source) = value else {
         return None;
     };
