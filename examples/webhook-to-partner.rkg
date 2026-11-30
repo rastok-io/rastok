@@ -113,7 +113,11 @@ graph webhook_to_partner : App {
 
     in -> request -> partner
     partner.out -> nothing
-    partner.exit -> decide
+    // On a lost answer, decide keeps the terminal case in the failure it reports.
+    partner.exit -> match {
+      BodyTooLarge | DecodeFailed | OutcomeUnknown | ProtocolFailed | TimeoutExpired -> decide
+      Completed | ConnectFailed | DnsFailed | ServerError | TlsFailed -> decide
+    }
     decide.done -> done
     decide.failed -> failed
   }

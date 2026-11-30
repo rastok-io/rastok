@@ -78,11 +78,14 @@ on `exit`. Process uses `err` for stderr. HTTP Contracts have no implicit
 `err`. The names are conventions whose actual meaning comes from the
 resolved Contract, not three universal success and fault channels.
 
-The file Graph makes both final dispositions explicit, at lines 37–38:
+The file Graph names each outcome on both exits. Here is the reader at lines 37–41:
 
 ```rkg
-read_file.exit -> match { Completed -> nothing; _ -> failed }
-write_file.exit -> match { Completed -> nothing; _ -> failed }
+read_file.exit -> match {
+  Completed -> nothing
+  AtomicReplaceUnavailable | InvalidPath | IoFailed | NotAFile | NotFound
+    | OutcomeUnknown | PermissionDenied | ReadLimitExceeded | TimeoutExpired -> failed
+}
 ```
 
 Successful terminals are deliberately discarded. Other cases cross the

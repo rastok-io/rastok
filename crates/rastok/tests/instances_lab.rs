@@ -607,5 +607,27 @@ graph app : App {
 }
 "#;
     let compiled = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap();
-    assert!(compiled.warnings.is_empty(), "{:?}", compiled.warnings);
+    let [warning] = compiled.warnings.as_slice() else {
+        panic!(
+            "expected only the catch-all warning: {:?}",
+            compiled.warnings
+        );
+    };
+    assert_eq!(warning.code().as_str(), "W-MATCH-CATCHALL");
+    assert_eq!(
+        warning.message(),
+        "`_` on `read_file.exit` also receives `IoFailed`, `OutcomeUnknown`, `TimeoutExpired`; the answer may have been lost while the operation succeeded"
+    );
+    for (key, expected) in [
+        ("source", "read_file.exit"),
+        ("case", "IoFailed|OutcomeUnknown|TimeoutExpired"),
+    ] {
+        assert!(
+            warning
+                .fields()
+                .iter()
+                .any(|(k, v)| *k == key && v == expected),
+            "{warning:?}"
+        );
+    }
 }

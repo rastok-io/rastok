@@ -61,7 +61,8 @@ graph agent_retry : App {
   model.err -> nothing
   model.exit -> match {
     Exited -> nothing
-    _ -> failed
+    CaptureFailed | DecodeFailed | OutcomeUnknown | OutputOverflow
+      | SpawnFailed | TimeoutExpired -> failed
   }
 }
 

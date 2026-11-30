@@ -5,6 +5,30 @@
 > evidence. Companion to [`errata.md`](errata.md) (defects found);
 > git history carries the full context of each entry.
 
+## D-2026-11-30-1: Report a catch-all that receives a lost answer
+
+A finite outbound Call can end without saying whether its operation happened.
+The answer may never arrive, it may arrive damaged, or the runtime may close
+the Call without observing its end. Filing that outcome as a failure is an
+author's decision, not evidence that the operation did not happen.
+
+`W-MATCH-CATCHALL` is advisory at check. It points to a written `_` in a
+closed match on the terminal route, or in the handler receiving the terminal
+over a simple route. It lists the lost-answer cases that no arm names. Name
+the cases, separately or in a group, and the warning goes away. They may
+all go to the same destination. A simple route on its own, an explicit
+discard, a handler without a match and a match past the first Operator do
+not trigger the warning.
+
+Retry, Loop and this check read the same Contract fact. There is one terminal
+per Call. No port, case, attribute, class name or Contract version changes;
+the warning changes neither acceptance nor plan identity. Nothing retries or
+reads back automatically.
+
+**Rejected:** a mandatory reconciliation route or Extension (recovery belongs
+to Saga); a second terminal port (it would break single completion); authored
+visibility classes (they overlap named cases); and refusing the program.
+
 ## D-2026-11-29-2: Name the exact decimal by its scale
 
 `decimal` is the free-scale exact decimal; `decimal(p,s)` declares its

@@ -172,18 +172,18 @@ env RASTOK_SHOWCASE_PARTNER_TOKEN=lab-only-not-a-credential RASTOK_SHOWCASE_PART
 FAIL webhook.nominal
      golden divergence: record 12: retry_protocol(43) . parent_id(2)[0][4]; expected [REDACTED]; got [REDACTED]; cause: [REDACTED]
 FAIL webhook.timeout_then_success
-     expect [REDACTED]  (webhook-to-partner.rkg:163)
+     expect [REDACTED]  (webhook-to-partner.rkg:167)
      observed: [REDACTED]
      Assertion evidence is redacted because this program carries classified data.
-     expect [REDACTED]  (webhook-to-partner.rkg:165)
+     expect [REDACTED]  (webhook-to-partner.rkg:169)
      observed: [REDACTED]
      Assertion evidence is redacted because this program carries classified data.
-     expect [REDACTED]  (webhook-to-partner.rkg:166)
+     expect [REDACTED]  (webhook-to-partner.rkg:170)
      observed: [REDACTED]
      Assertion evidence is redacted because this program carries classified data.
      golden divergence: record 12: retry_protocol(43) . parent_id(2)[0][4]; expected [REDACTED]; got [REDACTED]; cause: [REDACTED]
 FAIL webhook.partner_dead
-     expect [REDACTED]  (webhook-to-partner.rkg:175)
+     expect [REDACTED]  (webhook-to-partner.rkg:179)
      observed: [REDACTED]
      Assertion evidence is redacted because this program carries classified data.
      golden divergence: record 12: retry_protocol(43) . parent_id(2)[0][4]; expected [REDACTED]; got [REDACTED]; cause: [REDACTED]
@@ -191,10 +191,10 @@ FAIL webhook.duplicate
      golden divergence: record 12: retry_protocol(43) . parent_id(2)[0][4]; expected [REDACTED]; got [REDACTED]; cause: [REDACTED]
 PASS webhook.invalid_payload
 FAIL webhook.http_500
-     expect [REDACTED]  (webhook-to-partner.rkg:211)
+     expect [REDACTED]  (webhook-to-partner.rkg:215)
      observed: [REDACTED]
      Assertion evidence is redacted because this program carries classified data.
-     expect [REDACTED]  (webhook-to-partner.rkg:214)
+     expect [REDACTED]  (webhook-to-partner.rkg:218)
      observed: [REDACTED]
      Assertion evidence is redacted because this program carries classified data.
      golden divergence: record 12: retry_protocol(43) . parent_id(2)[0][4]; expected [REDACTED]; got [REDACTED]; cause: [REDACTED]
@@ -243,10 +243,10 @@ env RASTOK_SHOWCASE_PARTNER_TOKEN=lab-only-not-a-credential RASTOK_SHOWCASE_PART
 PASS webhook.nominal
 PASS webhook.timeout_then_success
 FAIL webhook.partner_dead
-     expect [REDACTED]  (webhook-to-partner.rkg:175)
+     expect [REDACTED]  (webhook-to-partner.rkg:179)
      observed: [REDACTED]
      Assertion evidence is redacted because this program carries classified data.
-     expect [REDACTED]  (webhook-to-partner.rkg:179)
+     expect [REDACTED]  (webhook-to-partner.rkg:183)
      observed: [REDACTED]
      Assertion evidence is redacted because this program carries classified data.
 PASS webhook.duplicate

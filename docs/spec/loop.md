@@ -435,6 +435,7 @@ graph refinement : Loop {
   model.exit -> match {
     Completed      -> nothing
     TimeoutExpired -> Loop.again
+    DecodeFailed | ProtocolFailed | BodyTooLarge | OutcomeUnknown -> failed
     _              -> failed
   }
 }

@@ -13,7 +13,7 @@ recorded in the [release inventory](../architecture/release-qualification.md#pub
 No front-matter field changes with this handoff.
 
 For the authorized 5 November opening, prefer a minimal Starlight deployment
-serving General (Overview, Getting Started and the debugger tour), nine
+serving General (Overview, Getting Started and the debugger tour), ten
 User Guide chapters, eight examples and Reference (seven index-level pages
 and six Connector pages). If that cannot be ready,
 serve a 301 from the documentation domain to the actual gallery page on
@@ -40,7 +40,7 @@ order 3). The site appends AI Agents after these pages. The eight runnable
 example pages live in `examples/`.
 
 The User Guide lives in `guide/`, between General and Examples in the site
-navigation. Its nine opening chapters use only `title`, `description` and
+navigation. Its ten opening chapters use only `title`, `description` and
 `order`, with unique positive orders 1 through 9. No extra front-matter field
 is needed for the guide or its diagrams.
 

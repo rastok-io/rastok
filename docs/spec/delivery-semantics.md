@@ -320,6 +320,12 @@ At restart, `open` EGRESS records without closure = the set of unknowns :
 | bounded settlement exhausts without a confirmed outcome | emit **OutcomeUnknown** on the Contract terminal (normally exit; trigger **l:recover**, parent = request) and close as abandoned; no invented success or silent recall |
 | closure already retained | reconstruct its completion/publication obligation; never restart that effect |
 
+At check, `W-MATCH-CATCHALL` points to a `_` that receives an unnamed
+lost-answer case from a finite outbound Call. It checks the terminal's
+route match or the first handler reached by a simple route. Name the
+cases to record the choice. Choosing the same destination is valid: no
+replay, readback or new attempt follows from the warning.
+
 **15 September contact correction.** The previous table proposed blind recall
 for idempotence or a present key. That was not the implemented
 `DriverPoller::resume` contract and conflicts with D-2026-09-15-1. It is superseded

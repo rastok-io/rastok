@@ -84,7 +84,11 @@ graph agent_http : App {
   in -> request -> model
   model.out -> { response; explain_usage }
   explain_usage.unknown -> unknown
-  model.exit -> terminal
+  // Lost answers go to the same handler, which reports the unknown usage.
+  model.exit -> match {
+    BodyTooLarge | DecodeFailed | OutcomeUnknown | ProtocolFailed | TimeoutExpired -> terminal
+    Completed | ConnectFailed | DnsFailed | ServerError | TlsFailed -> terminal
+  }
   terminal.failed -> failed
   terminal.unknown -> unknown
 }

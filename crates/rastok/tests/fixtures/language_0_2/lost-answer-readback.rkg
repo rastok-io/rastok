@@ -1,0 +1,133 @@
+type Booking = struct { ref: string, room: string }
+type Receipt = struct { ref: string, room: string }
+type Question = struct { ref: string }
+type Outcome = union { Booked { ref: string }, Unconfirmed { ref: string }, Failed { ref: string } }
+graph app : App {
+  input in: Booking
+  output out: Outcome
+  operator send {
+    input in: Booking
+    output out: variant
+    on in {
+      val body = { ref = data.ref; room = data.room }
+      val wire = body as variant
+      out = { meta.app.ref = data.ref; data = wire }
+    }
+  }
+  connector book : HttpClient {
+    url = "https://hotel.example.test/bookings"
+    method = "POST"
+    codec = json
+    timeout = duration("5s")
+    behavior = deterministic
+  }
+  operator booked {
+    input in: HttpClientExit
+    output out: Outcome
+    on in match {
+      data is Completed && data.status == 201 => out = Booked { ref = meta.app.ref as string }
+      _ => out = Failed { ref = meta.app.ref as string }
+    }
+  }
+  operator failed {
+    input in: HttpClientExit
+    output out: Outcome
+    on in { out = Failed { ref = meta.app.ref as string } }
+  }
+  operator ask_back {
+    input in: HttpClientExit
+    output out: variant
+    on in {
+      val question = { ref = meta.app.ref as string }
+      val wire = question as variant
+      out = wire
+    }
+  }
+  connector inspect : HttpClient {
+    url = "https://hotel.example.test/bookings/lookup"
+    method = "POST"
+    codec = json
+    timeout = duration("5s")
+    behavior = deterministic
+    idempotent = true
+  }
+  operator compare {
+    input body: variant
+    input exit: HttpClientExit
+    output out: Outcome
+    var got: Receipt? = null
+    on body match {
+      data is Receipt => got = data as Receipt
+      _ => got = null
+    }
+    on exit match {
+      data is Completed && data.status == 200 && got is Receipt && got.ref == (meta.app.ref as string) => {
+        out = Booked { ref = meta.app.ref as string }
+        got = null
+      }
+      _ => {
+        out = Unconfirmed { ref = meta.app.ref as string }
+        got = null
+      }
+    }
+  }
+  in -> send -> book
+  book.out -> nothing
+  book.exit -> match {
+    Completed | ServerError              -> booked
+    DnsFailed | ConnectFailed | TlsFailed -> failed
+    _                                     -> ask_back
+  }
+  booked.out -> out
+  failed.out -> out
+  ask_back.out -> inspect
+  inspect.out -> compare.body
+  inspect.exit -> compare.exit
+  compare.out -> out
+}
+lab r142 {
+  mock book {
+    on in where data is Booking && data.room == "slow" { out = nothing }
+    on in where data is Booking && data.room == "offline" { exit = DnsFailed {} }
+    on in {
+      out = { ok = true }
+      exit = Completed { status = 201 }
+    }
+  }
+  mock inspect {
+    on in where data is Question && data.ref == "r-2" {
+      out = { ref = "r-2"; room = "slow" }
+      exit = Completed { status = 200 }
+    }
+    on in {
+      out = { error = "no such booking" }
+      exit = Completed { status = 404 }
+    }
+  }
+  scenario an_answered_booking_is_booked {
+    app.in = { ref = "r-1"; room = "sea view" }
+    expect app.out == Booked { ref = "r-1" }
+    expect 0 inspect.in
+  }
+  scenario a_lost_answer_is_read_back {
+    app.in = { ref = "r-2"; room = "slow" }
+    expect 1 book.in
+    expect app.out == nothing
+    advance duration("6s")
+    expect 0 book.in
+    expect 1 inspect.in
+    expect app.out == Booked { ref = "r-2" }
+  }
+  scenario a_lost_answer_that_cannot_be_read_back_stays_unconfirmed {
+    app.in = { ref = "r-3"; room = "slow" }
+    expect 1 book.in
+    advance duration("6s")
+    expect 0 book.in
+    expect app.out == Unconfirmed { ref = "r-3" }
+  }
+  scenario a_booking_that_never_left_failed {
+    app.in = { ref = "r-4"; room = "offline" }
+    expect app.out == Failed { ref = "r-4" }
+    expect 0 inspect.in
+  }
+}

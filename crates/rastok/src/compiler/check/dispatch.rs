@@ -433,6 +433,19 @@ impl Checker<'_, '_> {
             &activation,
             declared_data_type.as_ref(),
         )?;
+        if !self.in_lab
+            && matches!(node.semantics, NodeSemantics::Operator)
+            && let node::HandlerActivation::Port(port) = &activation
+            && let Some(remainder) = catchall::Remainder::of(source_dispatch, &dispatch)
+        {
+            self.handler_remainders.insert(
+                Endpoint {
+                    owner: EndpointOwner::Node(node.path.clone()),
+                    port: port.clone(),
+                },
+                remainder,
+            );
+        }
         // Narrow using authored paths before erasing immutable unit bindings.
         let where_guard = match where_guard {
             Some(tree) => Some(self.inline_unit_constants(tree, &guard_signature, decl.span)?),

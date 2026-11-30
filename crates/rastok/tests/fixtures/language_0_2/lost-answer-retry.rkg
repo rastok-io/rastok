@@ -1,0 +1,63 @@
+type Booking = struct { ref: string, room: string }
+type Outcome = union { Booked { ref: string }, Failed { ref: string } }
+graph app : App {
+  input in: Booking
+  output out: Outcome
+  operator send {
+    input in: Booking
+    output out: variant
+    on in {
+      val body = { ref = data.ref; room = data.room }
+      val wire = body as variant
+      out = { meta.app.ref = data.ref; data = wire }
+    }
+  }
+  connector book : HttpClient + Retry {
+    url = "https://hotel.example.test/bookings"
+    method = "POST"
+    codec = json
+    timeout = duration("5s")
+    behavior = deterministic
+    idempotent = true
+    idempotency_key = meta.app.ref
+    Retry.attempts = 3
+    Retry.on = [TimeoutExpired]
+    Retry.delay = { kind = fixed; after = duration("1s") }
+  }
+  operator settle {
+    input in: HttpClientExit
+    output out: Outcome
+    on in match {
+      data is Completed && data.status == 201 => out = Booked { ref = meta.app.ref as string }
+      _ => out = Failed { ref = meta.app.ref as string }
+    }
+  }
+  in -> send -> book
+  book.out -> nothing
+  book.exit -> settle
+  settle.out -> out
+}
+lab key_and_retry {
+  mock book {
+    on in where data is Booking && data.room == "slow" && now() == timestamp("1970-01-01T00:00:00Z") { out = nothing }
+    on in where data is Booking && data.room == "dead" { out = nothing }
+    on in {
+      out = { ok = true }
+      exit = Completed { status = 201 }
+    }
+  }
+  scenario a_lost_answer_is_asked_again_with_the_same_key {
+    app.in = { ref = "r-2"; room = "slow" }
+    expect 1 book.in
+    expect app.out == nothing
+    advance duration("5s")
+    expect app.out == nothing
+    advance duration("1s")
+    expect app.out == Booked { ref = "r-2" }
+  }
+  scenario a_partner_that_never_answers_ends_failed_after_three_attempts {
+    app.in = { ref = "r-3"; room = "dead" }
+    advance duration("20s")
+    expect app.out == Failed { ref = "r-3" }
+  }
+}
