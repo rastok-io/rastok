@@ -751,7 +751,7 @@ impl TaggedUnionType {
 /// The enum contains no inference or recovery case. `Variant` is the one
 /// explicit dynamic type. Source aliases such as `int` and `double` resolve
 /// before entering this tree.
-#[derive(Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum DataType {
     /// Null.
     Null,
@@ -789,34 +789,6 @@ pub enum DataType {
     TaggedUnion(TaggedUnionType),
     /// Explicitly dynamic self-describing tree.
     Variant,
-}
-
-// A rejected package reports its effective port types in this notation,
-// including nested fields and collections. Its spelling predates the Rust API.
-impl fmt::Debug for DataType {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (tag, payload): (&str, &dyn fmt::Debug) = match self {
-            Self::Null => return f.write_str("Null"),
-            Self::Bool => return f.write_str("Bool"),
-            Self::Integer(v) => ("Integer", v),
-            Self::Float(v) => ("Float", v),
-            Self::Decimal(v) => ("Decimal", v),
-            Self::Number => return f.write_str("Number"),
-            Self::String => return f.write_str("Text"),
-            Self::BoundedString(v) => ("BoundedText", v),
-            Self::Bytes(v) => ("Bytes", v),
-            Self::Temporal(v) => ("Temporal", v),
-            Self::Uuid => return f.write_str("Uuid"),
-            Self::Struct(v) => ("Struct", v),
-            Self::Map(v) => ("Map", v),
-            Self::Array(v) => ("Array", v),
-            Self::Enum(v) => ("Enum", v),
-            Self::StructuralUnion(v) => ("StructuralUnion", v),
-            Self::TaggedUnion(v) => ("TaggedUnion", v),
-            Self::Variant => return f.write_str("Variant"),
-        };
-        f.debug_tuple(tag).field(payload).finish()
-    }
 }
 
 /// A boundary-declared discriminator used when a self-describing struct is
@@ -902,7 +874,9 @@ impl fmt::Display for DiscriminatorError {
             Self::EmptyField => f.write_str("a discriminator field cannot be empty"),
             Self::EmptyMapping { external, case } => write!(
                 f,
-                "a discriminator mapping cannot contain an empty endpoint ({external:?} -> {case:?})"
+                "a discriminator mapping cannot contain an empty endpoint ({} -> {})",
+                crate::value::quoted_string(external),
+                crate::value::quoted_string(case)
             ),
         }
     }
@@ -996,7 +970,7 @@ impl fmt::Display for NarrowingFailure {
                 write!(f, "the value has no discriminator field `{field}`")
             }
             Self::NonTextDiscriminator { field } => {
-                write!(f, "the discriminator field `{field}` is not text")
+                write!(f, "the discriminator field `{field}` is not a string")
             }
             Self::UnknownDiscriminator { .. } => {
                 f.write_str("the discriminator value maps to no case")
@@ -2672,12 +2646,12 @@ impl fmt::Display for DataType {
                 TemporalType::Time(unit) => write!(f, "time({})", time_unit_name(*unit)),
                 TemporalType::Timestamp { unit, zone } => write!(
                     f,
-                    "timestamp({}, {:?})",
+                    "timestamp({}, {})",
                     time_unit_name(*unit),
-                    match zone {
+                    crate::value::quoted_string(match zone {
                         TimeZone::Utc => "UTC",
                         TimeZone::Named(name) => name.as_str(),
-                    }
+                    })
                 ),
                 TemporalType::TimestampNtz(unit) => {
                     write!(f, "timestamp_ntz({})", time_unit_name(*unit))

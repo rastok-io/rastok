@@ -16,7 +16,7 @@ fn mismatched_package_pins_keep_their_nested_diagnostic_type_names() {
     };
     assert_eq!(
         error.to_string(),
-        "invalid plan: `in` is pinned to Array(ArrayType { element: BoundedText(3), length: None }), its source to Text"
+        "invalid plan: `in` is pinned to array<string(3)>, its source to string"
     );
 }
 
@@ -25,7 +25,7 @@ fn a_codec_refusal_keeps_its_category_without_printing_the_string() {
     let data = rastok::envelope::Data::materialized(rastok::value::Value::String("private".into()));
     assert_eq!(
         rastok::connector::stdlib::bytes_payload(&data).unwrap_err(),
-        "the bytes codec requires bytes; the request data is Text"
+        "the bytes codec requires array<byte>; the request data is string"
     );
 }
 
@@ -46,11 +46,52 @@ lab L {
         .collect();
     assert_eq!(
         details,
-        [
-            r#"Text("String(\"do not edit\")")"#,
-            r#"Array([Text("a"), Text("String")])"#
-        ]
+        [r#""String(\"do not edit\")""#, r#"["a", "String"]"#]
     );
+}
+
+#[test]
+fn language_diagnostics_do_not_export_rust_category_names() {
+    use rastok::envelope::Data;
+    use rastok::value::Value;
+    use rastok::{datatype::DataType, node::Port, plan::PlanValidationError};
+
+    let pins = PlanValidationError::MismatchedEdgePins {
+        port: Port::new("sink").unwrap(),
+        expected: DataType::array(DataType::BoundedString(3)),
+        found: DataType::String,
+    }
+    .to_string();
+    let codec = rastok::connector::stdlib::bytes_payload(&Data::materialized(Value::String(
+        "redaction-witness".into(),
+    )))
+    .unwrap_err();
+    let catalog = ContractCatalog::try_m0().unwrap();
+    let bag = compile(
+        &[r#"graph app : App { in -> out }
+lab L { scenario bad { advance ["sample"] } }"#],
+        &catalog,
+    )
+    .unwrap_err();
+    let detail = bag
+        .diagnostics()
+        .iter()
+        .flat_map(|d| d.fields())
+        .find(|(key, _)| *key == "detail")
+        .unwrap()
+        .1
+        .as_str();
+    for message in [pins.as_str(), &codec, detail] {
+        for forbidden in [
+            "Text",
+            "BoundedString",
+            "ArrayType",
+            "String(",
+            "redaction-witness",
+        ] {
+            assert!(!message.contains(forbidden), "{message}");
+        }
+    }
 }
 
 #[test]

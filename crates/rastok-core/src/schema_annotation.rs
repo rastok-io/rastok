@@ -106,16 +106,20 @@ impl fmt::Display for SchemaPath {
         f.write_str("$")?;
         for segment in &self.0 {
             match segment {
-                SchemaPathSegment::Field(name) => write!(f, ".field({name:?})")?,
+                SchemaPathSegment::Field(name) => {
+                    write!(f, ".field({})", crate::value::quoted_string(name))?
+                }
                 SchemaPathSegment::ArrayElement => f.write_str(".array_element")?,
                 SchemaPathSegment::MapKey => f.write_str(".map_key")?,
                 SchemaPathSegment::MapValue => f.write_str(".map_value")?,
                 SchemaPathSegment::StructuralUnionBranch(index) => {
                     write!(f, ".structural_union_branch({index})")?
                 }
-                SchemaPathSegment::TaggedUnionCase(name) => {
-                    write!(f, ".tagged_union_case({name:?})")?
-                }
+                SchemaPathSegment::TaggedUnionCase(name) => write!(
+                    f,
+                    ".tagged_union_case({})",
+                    crate::value::quoted_string(name)
+                )?,
             }
         }
         Ok(())
@@ -611,7 +615,11 @@ impl fmt::Display for SchemaAnnotationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidApplication { definition, detail } => {
-                write!(f, "annotation definition {definition:?}: {detail}")
+                write!(
+                    f,
+                    "annotation definition {}: {detail}",
+                    crate::value::quoted_string(definition)
+                )
             }
             Self::EmptySet => f.write_str("an annotation-table row cannot be empty"),
             Self::DuplicateAnnotation(kind) => {
@@ -622,12 +630,17 @@ impl fmt::Display for SchemaAnnotationError {
                 write!(f, "schema path {path} is invalid at segment {position}")
             }
             Self::InvalidMeasureId(id) => {
-                write!(f, "measure id {id:?} is not a canonical dotted name")
+                write!(
+                    f,
+                    "measure id {} is not a canonical dotted name",
+                    crate::value::quoted_string(id)
+                )
             }
             Self::InvalidCurrencyCode(code) => {
                 write!(
                     f,
-                    "currency code {code:?} is not three uppercase ASCII letters"
+                    "currency code {} is not three uppercase ASCII letters",
+                    crate::value::quoted_string(code)
                 )
             }
             Self::IllegalAnnotationTarget { path, kind } => {

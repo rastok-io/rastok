@@ -850,19 +850,29 @@ pub struct RedactedValue<'a> {
 
 impl<'a> RedactedValue<'a> {
     /// Creates a safe presentation view. Constructing the view performs no
-    /// schema walk; formatting an empty table delegates straight to `Value`.
+    /// schema walk; the formatter checks each path before it visits its value.
     #[must_use]
     pub const fn new(value: &'a Value, annotations: &'a AnnotationTable) -> Self {
         Self { value, annotations }
     }
 }
 
+impl fmt::Display for RedactedValue<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        format_value(f, self.value, self.annotations, &SchemaPath::root())
+    }
+}
+
+// Debugging the presentation view must not reveal the underlying value either.
 impl fmt::Debug for RedactedValue<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.annotations.is_empty() {
-            return self.value.fmt(f);
-        }
-        format_value(f, self.value, self.annotations, &SchemaPath::root())
+        fmt::Display::fmt(self, f)
+    }
+}
+
+impl fmt::Display for Value {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&RedactedValue::new(self, &AnnotationTable::empty()), f)
     }
 }
 
@@ -893,6 +903,36 @@ fn derived_security_annotation(annotation: &DataAnnotation) -> Option<DataAnnota
     }
 }
 
+/// Formats opaque bytes using the DSL's padded base64 frontend.
+pub fn source_bytes(bytes: &[u8]) -> impl fmt::Display + '_ {
+    fmt::from_fn(move |f| {
+        const DIGITS: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        f.write_str("base64! { ")?;
+        for chunk in bytes.chunks(3) {
+            let [a, b, c] = [
+                chunk[0],
+                *chunk.get(1).unwrap_or(&0),
+                *chunk.get(2).unwrap_or(&0),
+            ];
+            let digit = |n: u8| char::from(DIGITS[usize::from(n)]);
+            write!(
+                f,
+                "{}{}{}{}",
+                digit(a >> 2),
+                digit((a & 3) << 4 | b >> 4),
+                if chunk.len() > 1 {
+                    digit((b & 15) << 2 | c >> 6)
+                } else {
+                    '='
+                },
+                if chunk.len() > 2 { digit(c & 63) } else { '=' }
+            )?;
+        }
+        f.write_str(" }")
+    })
+}
+
 fn format_value(
     f: &mut fmt::Formatter<'_>,
     value: &Value,
@@ -914,6 +954,7 @@ fn format_value(
             }
             f.write_str("]")
         }
+        Value::Map(entries) if entries.is_empty() => f.write_str("{:}"),
         Value::Map(entries) => {
             f.write_str("{")?;
             let key_path = path.child(SchemaPathSegment::MapKey);
@@ -925,13 +966,14 @@ fn format_value(
                 if is_redacted_path(table, &key_path) {
                     f.write_str("[REDACTED]")?;
                 } else {
-                    write!(f, "{name:?}")?;
+                    write!(f, "{}", crate::value::quoted_string(name))?;
                 }
                 f.write_str(": ")?;
                 format_value(f, item, table, &value_path)?;
             }
             f.write_str("}")
         }
+        Value::KeyedMap(entries) if entries.is_empty() => f.write_str("{:}"),
         Value::KeyedMap(entries) => {
             f.write_str("{")?;
             let key_path = path.child(SchemaPathSegment::MapKey);
@@ -952,7 +994,7 @@ fn format_value(
                 if index != 0 {
                     f.write_str(", ")?;
                 }
-                write!(f, "{name}: ")?;
+                write!(f, "{name} = ")?;
                 format_value(
                     f,
                     item,
@@ -978,7 +1020,7 @@ fn format_value(
                 if index != 0 {
                     f.write_str(", ")?;
                 }
-                write!(f, "{name}: ")?;
+                write!(f, "{name} = ")?;
                 format_value(
                     f,
                     item,
@@ -988,7 +1030,77 @@ fn format_value(
             }
             f.write_str("}")
         }
-        other => fmt::Debug::fmt(other, f),
+        Value::Null => f.write_str("null"),
+        Value::Bool(v) => write!(f, "{v}"),
+        Value::Int(v) => write!(f, "{v}"),
+        Value::Uint(v) => write!(f, "{v}u"),
+        Value::Double(v) => {
+            let digits =
+                crate::datatype::numeric::display_float(*v, crate::datatype::FloatType::Binary64);
+            f.write_str(&digits)?;
+            if v.is_finite() && !digits.contains(['.', 'e', 'E']) {
+                f.write_str(".0")?;
+            }
+            Ok(())
+        }
+        Value::String(s) => {
+            // The string reader has no Unicode-escape notation. Use the JSON
+            // frontend if a control character needs more than its named escapes.
+            if s.chars()
+                .any(|c| c < ' ' && !matches!(c, '\n' | '\r' | '\t'))
+            {
+                f.write_str("json! ")?;
+            }
+            write!(f, "{}", crate::value::quoted_string(s))
+        }
+        Value::Enum(symbol) => f.write_str(symbol),
+        Value::Duration(ns) => write!(
+            f,
+            "duration(\"{}\")",
+            crate::time::Duration::from_nanoseconds(*ns)
+        ),
+        Value::Timestamp(t) => write!(f, "{t}"),
+        Value::Decimal { unscaled, scale } if *scale < 0 => {
+            write!(f, "decimal(\"{unscaled}e{}\")", scale.unsigned_abs())
+        }
+        Value::Decimal { unscaled, scale } => {
+            let mut digits = String::new();
+            if crate::json::write_decimal(*unscaled, *scale, &mut digits).is_err() {
+                return write!(
+                    f,
+                    "<invalid decimal: coefficient {unscaled}, scale {scale}>"
+                );
+            }
+            write!(f, "decimal(\"{digits}\")")
+        }
+        Value::Bytes(bytes) => write!(f, "{}", source_bytes(bytes)),
+        // These logical carriers have no standalone value constructor in the DSL.
+        Value::Date(days) => write!(f, "<date: {days} days since 1970-01-01>"),
+        Value::Time(ns) => write!(f, "<time: {ns} ns since midnight>"),
+        Value::TimestampNtz(t) => write!(
+            f,
+            "<timestamp_ntz: {} seconds, {} ns since 1970-01-01>",
+            t.seconds(),
+            t.nanoseconds()
+        ),
+        Value::Interval {
+            months,
+            days,
+            nanoseconds,
+        } => write!(
+            f,
+            "<interval: {months} months, {days} days, {nanoseconds} ns>"
+        ),
+        Value::Uuid(bytes) => {
+            f.write_str("<uuid: ")?;
+            for (index, byte) in bytes.iter().enumerate() {
+                if matches!(index, 4 | 6 | 8 | 10) {
+                    f.write_str("-")?;
+                }
+                write!(f, "{byte:02x}")?;
+            }
+            f.write_str(">")
+        }
     }
 }
 
@@ -1261,6 +1373,43 @@ mod tests {
     }
 
     #[test]
+    fn source_values_keep_literal_delimiters_and_do_not_export_rust_wrappers() {
+        let value = Value::Struct(vec![
+            ("empty".into(), Value::Map(BTreeMap::new())),
+            (
+                "rows".into(),
+                Value::Array(vec![
+                    Value::String("a\"b\n".into()),
+                    Value::Uint(7),
+                    Value::Null,
+                    Value::Double(2.0),
+                    Value::Enum("Ready".into()),
+                ]),
+            ),
+            (
+                "price".into(),
+                Value::Decimal {
+                    unscaled: 1990,
+                    scale: 2,
+                },
+            ),
+            ("elapsed".into(), Value::Duration(1_000_000_000)),
+        ]);
+        assert_eq!(
+            format!("{value}"),
+            r#"{empty = {:}, rows = ["a\"b\n", 7u, null, 2.0, Ready], price = decimal("19.90"), elapsed = duration("1s")}"#
+        );
+        for (bytes, literal) in [
+            (&b""[..], "base64! {  }"),
+            (b"a", "base64! { YQ== }"),
+            (b"ab", "base64! { YWI= }"),
+            (b"abc", "base64! { YWJj }"),
+        ] {
+            assert_eq!(format!("{}", Value::Bytes(bytes.to_vec())), literal);
+        }
+    }
+
+    #[test]
     fn redaction_happens_before_a_classified_leaf_is_formatted() {
         let annotations = table(
             SchemaPath::root().child(SchemaPathSegment::Field("prompt".into())),
@@ -1271,7 +1420,7 @@ mod tests {
             ("tokens".into(), Value::Int(7)),
         ]);
         let rendered = format!("{:?}", RedactedValue::new(&value, &annotations));
-        assert_eq!(rendered, "{prompt: [REDACTED], tokens: Int(7)}");
+        assert_eq!(rendered, "{prompt = [REDACTED], tokens = 7}");
         assert!(!rendered.contains("do not print"));
     }
 
@@ -1303,7 +1452,7 @@ mod tests {
             Value::Int(1),
         )]));
         let rendered = format!("{:?}", RedactedValue::new(&map, &key_annotations));
-        assert_eq!(rendered, "{[REDACTED]: Int(1)}");
+        assert_eq!(rendered, "{[REDACTED]: 1}");
         assert!(!rendered.contains("classified-key"));
 
         let case_annotations = table(

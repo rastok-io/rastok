@@ -242,7 +242,7 @@ impl core::fmt::Display for FileSettingsError {
                     "the File `{mode}` mode has no Driver in this build"
                 )
             }
-            Self::PathNotText => formatter.write_str("the File path attribute is not text"),
+            Self::PathNotText => formatter.write_str("the File path attribute is not a string"),
             Self::NotASize(text) => write!(formatter, "max_read `{text}` is not a size"),
             Self::TimeoutNotDuration => {
                 formatter.write_str("the File timeout attribute is not a duration")

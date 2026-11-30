@@ -275,7 +275,7 @@ fn validate_default(spec: &AttributeSpec) -> Result<(), ContractValidationError>
             } else {
                 Err(ContractValidationError::InvalidDefault {
                     attribute: spec.name,
-                    reason: format!("`{source}` reduces outside the {:?} domain", spec.domain),
+                    reason: format!("`{source}` reduces outside the {} domain", spec.domain),
                 })
             }
         }

@@ -871,7 +871,7 @@ impl<'plan> TransactionPreparer<'plan> {
             other => Err(Fault::Eval(expr::Error {
                 kind: expr::ErrorKind::Evaluation,
                 message: format!(
-                    "the guard evaluated to {:?}",
+                    "the guard evaluated to {}",
                     crate::value::ValueKind::of(&other)
                 ),
             })),
@@ -1171,7 +1171,7 @@ impl<'plan> TransactionPreparer<'plan> {
                     return Err(Fault::Eval(expr::Error {
                         kind: expr::ErrorKind::Evaluation,
                         message: format!(
-                            "the guard evaluated to {:?}",
+                            "the guard evaluated to {}",
                             crate::value::ValueKind::of(&other)
                         ),
                     }));
@@ -2024,7 +2024,7 @@ fn emitted_content(
                             && !meta_conforms(&converted, ty)
                         {
                             return Err(Fault::Unrepresentable(format!(
-                                "`meta.app.{field}` is sealed as {ty:?}; this value is not"
+                                "`meta.app.{field}` is sealed as {ty}; this value is not"
                             )));
                         }
                         built.app.insert(field.clone(), converted);
@@ -2046,7 +2046,7 @@ fn emitted_content(
                             && !meta_conforms(&converted, &ty)
                         {
                             return Err(Fault::Unrepresentable(format!(
-                                "`meta.ext.{field}` is declared {ty:?}; this value is not"
+                                "`meta.ext.{field}` is declared {ty}; this value is not"
                             )));
                         }
                         built.ext.insert(field.clone(), converted);

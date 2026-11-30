@@ -190,17 +190,17 @@ pub fn network_payload_bytes(codec: &str, data: &envelope::Data) -> Result<Vec<u
         ("bytes", _) => Ok(bytes_payload(data)?.to_vec()),
         ("string", Data::Materialized(Value::String(text))) => Ok(text.as_bytes().to_vec()),
         ("string", Data::Encoded { encoding, .. }) => Err(alloc::format!(
-            "the string codec requires materialized text; the payload is {encoding:?}-encoded"
+            "the string codec requires materialized string; the payload is {encoding}-encoded"
         )),
         ("string", Data::Materialized(other)) => Err(alloc::format!(
-            "the string codec requires string; the payload is {:?}",
+            "the string codec requires string; the payload is {}",
             crate::value::ValueKind::of(other)
         )),
         ("json", Data::Materialized(value)) => crate::json::write_value(value)
             .map(String::into_bytes)
             .map_err(|error| alloc::format!("the payload has no JSON form: {}", error.message)),
         ("json", Data::Encoded { encoding, .. }) => Err(alloc::format!(
-            "the json codec frames the JSON model; the payload is {encoding:?}-encoded"
+            "the json codec frames the JSON model; the payload is {encoding}-encoded"
         )),
         (unknown, _) => Err(alloc::format!("unknown network body codec `{unknown}`")),
     }
@@ -236,10 +236,10 @@ pub fn bytes_payload(data: &envelope::Data) -> Result<&[u8], String> {
         } => Ok(bytes),
         Data::Materialized(Value::Bytes(bytes)) => Ok(bytes),
         Data::Encoded { encoding, .. } => Err(alloc::format!(
-            "the bytes codec requires raw bytes; the request is {encoding:?}-encoded"
+            "the bytes codec requires raw bytes; the request is {encoding}-encoded"
         )),
         Data::Materialized(other) => Err(alloc::format!(
-            "the bytes codec requires bytes; the request data is {:?}",
+            "the bytes codec requires array<byte>; the request data is {}",
             crate::value::ValueKind::of(other)
         )),
     }
@@ -258,7 +258,7 @@ pub fn prepare_jsonl(data: &envelope::Data) -> Result<PreparedRequest, String> {
         Data::Materialized(value) => value,
         Data::Encoded { encoding, .. } => {
             return Err(alloc::format!(
-                "the jsonl codec frames the JSON model; the request is {encoding:?}-encoded"
+                "the jsonl codec frames the JSON model; the request is {encoding}-encoded"
             ));
         }
     };
@@ -287,12 +287,12 @@ pub fn prepare_lines(data: &envelope::Data) -> Result<PreparedRequest, String> {
         }
         Data::Encoded { encoding, .. } => {
             return Err(alloc::format!(
-                "the lines codec frames text; the request is {encoding:?}-encoded"
+                "the lines codec frames string; the request is {encoding}-encoded"
             ));
         }
         Data::Materialized(other) => {
             return Err(alloc::format!(
-                "the lines codec frames text; the request data is {:?}",
+                "the lines codec frames string; the request data is {}",
                 crate::value::ValueKind::of(other)
             ));
         }

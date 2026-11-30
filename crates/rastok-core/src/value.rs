@@ -13,8 +13,17 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 
+/// Quoted UTF-8 spelling for source values, type parameters and diagnostic paths.
+pub fn quoted_string(text: &str) -> impl fmt::Display + '_ {
+    fmt::from_fn(move |f| {
+        let mut quoted = String::new();
+        crate::json::write_string(text, &mut quoted);
+        f.write_str(&quoted)
+    })
+}
+
 /// A materialized Rastok logical value.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub enum Value {
     /// Boolean.
     Bool(bool),
@@ -91,61 +100,6 @@ pub enum Value {
     },
     /// One named case of a tagged union.
     TaggedUnion(Box<TaggedUnionValue>),
-}
-
-// The Lab includes this representation in diagnostic detail fields. A Rust
-// rename must not change those fields, including values nested in containers.
-impl fmt::Debug for Value {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (tag, payload): (&str, &dyn fmt::Debug) = match self {
-            Self::Bool(v) => ("Bool", v),
-            Self::Int(v) => ("Int", v),
-            Self::Uint(v) => ("Uint", v),
-            Self::Double(v) => ("Double", v),
-            Self::String(v) => ("Text", v),
-            Self::Bytes(v) => ("Bytes", v),
-            Self::Duration(v) => ("Duration", v),
-            Self::Timestamp(v) => ("Timestamp", v),
-            Self::Date(v) => ("Date", v),
-            Self::Time(v) => ("Time", v),
-            Self::TimestampNtz(v) => ("TimestampNtz", v),
-            Self::Interval {
-                months,
-                days,
-                nanoseconds,
-            } => {
-                return f
-                    .debug_struct("Interval")
-                    .field("months", months)
-                    .field("days", days)
-                    .field("nanoseconds", nanoseconds)
-                    .finish();
-            }
-            Self::Uuid(v) => ("Uuid", v),
-            Self::Null => return f.write_str("Null"),
-            Self::Array(v) => ("Array", v),
-            Self::Map(v) => ("Map", v),
-            Self::KeyedMap(v) => ("KeyedMap", v),
-            Self::Struct(v) => ("Struct", v),
-            Self::Decimal { unscaled, scale } => {
-                return f
-                    .debug_struct("Decimal")
-                    .field("unscaled", unscaled)
-                    .field("scale", scale)
-                    .finish();
-            }
-            Self::Enum(v) => ("Enum", v),
-            Self::StructuralUnion { branch, value } => {
-                return f
-                    .debug_struct("StructuralUnion")
-                    .field("branch", branch)
-                    .field("value", value)
-                    .finish();
-            }
-            Self::TaggedUnion(v) => ("TaggedUnion", v),
-        };
-        f.debug_tuple(tag).field(payload).finish()
-    }
 }
 
 /// The semantic discriminant and closed payload of one tagged-union value.
@@ -415,7 +369,7 @@ impl fmt::Display for ValueDefect {
                 f.write_str("a map in which one canonical key appears twice")
             }
             Self::NonCanonicalMapKey(ValueKind::String) => {
-                f.write_str("a keyed map whose text key must use the text-map representation")
+                f.write_str("a keyed map whose string key must use the string-keyed representation")
             }
             Self::NonCanonicalMapKey(kind) => {
                 write!(f, "a keyed map whose {kind} key is not canonical")
@@ -455,7 +409,7 @@ impl fmt::Display for ValueError {
 impl core::error::Error for ValueError {}
 
 /// The materialized value category reported by a conformance refusal.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ValueKind {
     /// A boolean.
     Bool,
@@ -499,34 +453,6 @@ pub enum ValueKind {
     TaggedUnion,
 }
 
-// Codec refusals print these category names.
-impl fmt::Debug for ValueKind {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Bool => "Bool",
-            Self::Number => "Number",
-            Self::Double => "Double",
-            Self::String => "Text",
-            Self::Bytes => "Bytes",
-            Self::Duration => "Duration",
-            Self::Timestamp => "Timestamp",
-            Self::Date => "Date",
-            Self::Time => "Time",
-            Self::TimestampNtz => "TimestampNtz",
-            Self::Interval => "Interval",
-            Self::Uuid => "Uuid",
-            Self::Null => "Null",
-            Self::Array => "Array",
-            Self::Map => "Map",
-            Self::Struct => "Struct",
-            Self::Decimal => "Decimal",
-            Self::Enum => "Enum",
-            Self::StructuralUnion => "StructuralUnion",
-            Self::TaggedUnion => "TaggedUnion",
-        })
-    }
-}
-
 impl ValueKind {
     /// Returns the stable category of `value`.
     #[must_use]
@@ -557,9 +483,11 @@ impl ValueKind {
     }
 }
 
-impl fmt::Display for ValueKind {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
+impl ValueKind {
+    /// Stable category tag used by the inspection protocol, independent of diagnostic spelling.
+    #[must_use]
+    pub const fn tag(self) -> &'static str {
+        match self {
             Self::Bool => "bool",
             Self::Number => "number",
             Self::Double => "double",
@@ -580,6 +508,16 @@ impl fmt::Display for ValueKind {
             Self::Enum => "enum",
             Self::StructuralUnion => "structural union",
             Self::TaggedUnion => "tagged union",
+        }
+    }
+}
+
+impl fmt::Display for ValueKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Number => "integer",
+            Self::Bytes => "array<byte>",
+            other => other.tag(),
         })
     }
 }

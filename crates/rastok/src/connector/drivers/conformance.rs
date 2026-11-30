@@ -194,6 +194,32 @@ pub struct InterleaveExpectation {
     pub data: Data,
 }
 
+// A failed probe has no per-value policy at this reporting boundary. Never
+// dump an envelope (or a cached decode) from a graph with protected data.
+fn probe_data(plan: &ValidatedExecutionPlan, data: &Data) -> String {
+    if crate::render::value::classified(plan) {
+        String::from("[REDACTED]")
+    } else {
+        crate::render::value::source_data(data, &crate::schema_annotation::AnnotationTable::empty())
+    }
+}
+
+fn events_seen(events: &[SessionObservation]) -> String {
+    events
+        .iter()
+        .map(|event| match event {
+            SessionObservation::Opened(id) => format!("open {id}"),
+            SessionObservation::WriteSettled { session, write } => {
+                format!("write {write} on {session}")
+            }
+            SessionObservation::Exited { session, exit } => {
+                format!("{session}.{}", exit.port.name())
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// The harness verdict: what was proven, what was declared
 /// untestable, and every discipline violation found.
 #[derive(Debug, Clone, Default)]
@@ -230,8 +256,8 @@ pub fn verify(
         Ok(compilation) => compilation,
         Err(bag) => {
             report.violations.push(format!(
-                "the happy probe does not compile: {:?}",
-                bag.diagnostics()
+                "the happy probe does not compile: {}",
+                crate::render::render_all(bag.diagnostics(), &crate::render::Sources::new())
             ));
             return report;
         }
@@ -427,8 +453,18 @@ pub fn verify_event(fixture: &EventTestFixture<'_>, driver_registry: &DriverRegi
         .collect();
     if outputs != fixture.expected_outputs {
         report.violations.push(format!(
-            "the Event outputs differ: expected {:?}, got {outputs:?}",
-            fixture.expected_outputs
+            "the Event outputs differ: expected [{}], got [{}]",
+            fixture
+                .expected_outputs
+                .iter()
+                .map(|d| probe_data(fixture.plan, d))
+                .collect::<Vec<_>>()
+                .join(", "),
+            outputs
+                .iter()
+                .map(|d| probe_data(fixture.plan, d))
+                .collect::<Vec<_>>()
+                .join(", ")
         ));
     }
     if journal
@@ -609,7 +645,8 @@ pub fn verify_session(
         || opened != sessions.iter().copied().collect::<BTreeSet<_>>()
     {
         report.violations.push(format!(
-            "concurrent Session openings lost or crossed correlation: {opening_events:?}"
+            "concurrent Session openings lost or crossed correlation: {}",
+            events_seen(&opening_events)
         ));
         return report;
     }
@@ -698,7 +735,8 @@ pub fn verify_session(
         .collect();
     if write_events.len() != expected_writes.len() || settled != expected_writes {
         report.violations.push(format!(
-            "concurrent Session writes lost or crossed correlation: {write_events:?}"
+            "concurrent Session writes lost or crossed correlation: {}",
+            events_seen(&write_events)
         ));
         return report;
     }
@@ -773,9 +811,10 @@ pub fn verify_session(
     let mut terminal_sessions = BTreeSet::new();
     for event in &exits {
         let SessionObservation::Exited { session, exit } = event else {
-            report
-                .violations
-                .push(format!("a non-terminal event followed close: {event:?}"));
+            report.violations.push(format!(
+                "a non-terminal event followed close: {}",
+                events_seen(std::slice::from_ref(event))
+            ));
             continue;
         };
         if !terminal_sessions.insert(*session) || !sessions.contains(session) {
@@ -785,7 +824,9 @@ pub fn verify_session(
         }
         if exit.port.name() != "exit" || exit.data != fixture.terminal {
             report.violations.push(format!(
-                "Session {session} produced the wrong terminal payload: {exit:?}"
+                "Session {session} produced the wrong terminal payload on {}: {}",
+                exit.port.name(),
+                probe_data(fixture.plan, &exit.data)
             ));
         }
         match &exit.data {
@@ -807,9 +848,10 @@ pub fn verify_session(
     }
     match OutboundDrivers::poll_observations(&mut drivers) {
         Ok(events) if events.is_empty() => {}
-        Ok(events) => report
-            .violations
-            .push(format!("the Driver spoke after Session exit: {events:?}")),
+        Ok(events) => report.violations.push(format!(
+            "the Driver spoke after Session exit: {}",
+            events_seen(&events)
+        )),
         Err(error) => report
             .violations
             .push(format!("post-exit Session polling failed: {error}")),
@@ -833,8 +875,8 @@ pub fn verify_session(
 pub fn assert_conformant(report: &Report, accepted_unproven: &[&str]) {
     assert!(
         report.conformant(),
-        "the Driver is not conformant:\n{:#?}",
-        report.violations
+        "the Driver is not conformant:\n{}",
+        report.violations.join("\n")
     );
     let unproven: Vec<&str> = report
         .unproven_cases
@@ -1081,9 +1123,9 @@ fn run_provocation(
 ) -> Result<(), String> {
     let compilation = compile(&[provocation.source.as_str()], registry).map_err(|bag| {
         format!(
-            "the `{}` provocation does not compile: {:?}",
+            "the `{}` provocation does not compile: {}",
             provocation.exit_case,
-            bag.diagnostics()
+            crate::render::render_all(bag.diagnostics(), &crate::render::Sources::new())
         )
     })?;
     let mut journal = MemJournal::new(GraphVersion(1));
@@ -1136,8 +1178,12 @@ fn mute_battery(
     registry: &ContractCatalog,
     driver_registry: &DriverRegistry,
 ) -> Result<(), String> {
-    let compilation = compile(&[source], registry)
-        .map_err(|bag| format!("the mute probe does not compile: {:?}", bag.diagnostics()))?;
+    let compilation = compile(&[source], registry).map_err(|bag| {
+        format!(
+            "the mute probe does not compile: {}",
+            crate::render::render_all(bag.diagnostics(), &crate::render::Sources::new())
+        )
+    })?;
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
     execution.enable_envelope_views();
@@ -1190,8 +1236,8 @@ fn interleave_battery(
 ) -> Result<(), String> {
     let compilation = compile(&[probe.source.as_str()], registry).map_err(|bag| {
         format!(
-            "the interleave probe does not compile: {:?}",
-            bag.diagnostics()
+            "the interleave probe does not compile: {}",
+            crate::render::render_all(bag.diagnostics(), &crate::render::Sources::new())
         )
     })?;
     let mut journal = MemJournal::new(GraphVersion(1));
@@ -1317,8 +1363,11 @@ fn interleave_battery(
         if data != expected_data {
             return Err(format!(
                 "call {} on `{}` answered with another call's payload: expected \
-                 {expected_data:?}, got {data:?} — the Driver crossed two concurrent replies",
-                outbound.intent.call_id, outbound.intent.connector_path
+                 {}, got {} (the Driver crossed two concurrent replies)",
+                outbound.intent.call_id,
+                outbound.intent.connector_path,
+                probe_data(&compilation.plan, expected_data),
+                probe_data(&compilation.plan, data)
             ));
         }
         answered.insert(outbound.intent.connector_path.clone());

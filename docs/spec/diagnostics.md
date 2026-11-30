@@ -39,8 +39,11 @@ cover the refusal, nested boundaries and actual expiry observations.
    **when its check is implemented**, in the same change as its negative
    test. Until then, the prose rule remains normative. The deferred names below describe design intent, not allocated package tags.
 
-Expression and port-type refusals render operators and types in source
-notation (`+`, `array<string?>`, `int`), not Rust debug notation. Parameters
+Diagnostics use source notation for operators and types (`+`, `string(3)`,
+`array<string?>`, `int`), including package, metadata and codec refusals.
+A codec can name a value's category without revealing its contents. When
+a diagnostic displays a value, it uses source notation where a literal
+exists and respects the applicable data policy. Parameters
 available only in the logical type model remain explicit when present;
 printing them does not make them accepted source syntax. This changes
 presentation, not diagnostic codes or structured field names.

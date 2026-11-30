@@ -103,7 +103,7 @@ fn optional_text(
         Some(Value::String(value)) => Ok(Some(value)),
         None => Ok(None),
         _ => Err(super::DriverFactoryError::new(format!(
-            "the hosted HttpServer `{name}` setting is not text"
+            "the hosted HttpServer `{name}` setting is not a string"
         ))),
     }
 }

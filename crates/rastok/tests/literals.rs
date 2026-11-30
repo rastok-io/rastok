@@ -1879,25 +1879,33 @@ fn inject_holds_the_ext_zone_to_the_schema() {
     .expect("a valid plan");
     let mut journal = MemJournal::new(GraphVersion(1));
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
-    let mut ext = Namespace::new();
-    ext.insert(
-        String::from("invented"),
-        MetaValue::Scalar(Scalar::String(String::from("x"))),
+    let mut refuse = |field: &str, value: Scalar| {
+        let mut ext = Namespace::new();
+        ext.insert(field.into(), MetaValue::Scalar(value));
+        execution
+            .accept_input(
+                &mut journal,
+                IngressProposal {
+                    provenance: IngressProvenance::single(
+                        rastok::node::Path::new(["probe"]).unwrap(),
+                    ),
+                    draft: EnvelopeDraft {
+                        port: rastok::node::Port::new("in").unwrap(),
+                        data: Data::materialized(Value::Int(1)),
+                        ext,
+                    },
+                    sequence: IngressSequence::Next,
+                    session: None,
+                },
+            )
+            .expect_err("invalid metadata cannot enter")
+            .to_string()
+    };
+    assert!(refuse("invented", Scalar::String("x".into())).contains("outside the declared schema"));
+    assert_eq!(
+        refuse("content_type", Scalar::Int(17)),
+        "the draft metadata field `meta.ext.content_type` is invalid: the field is declared string(255); this value is not"
     );
-    let refused = execution.accept_input(
-        &mut journal,
-        IngressProposal {
-            provenance: IngressProvenance::single(rastok::node::Path::new(["probe"]).unwrap()),
-            draft: EnvelopeDraft {
-                port: rastok::node::Port::new("in").unwrap(),
-                data: Data::materialized(Value::Int(1)),
-                ext,
-            },
-            sequence: IngressSequence::Next,
-            session: None,
-        },
-    );
-    assert!(refused.is_err(), "an undeclared ext field cannot enter");
     assert_eq!(journal.records().len(), 0, "refused BEFORE the append");
 }
 

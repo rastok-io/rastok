@@ -4,10 +4,10 @@
 //! queues: producers use `try_send`, a slow or failed consumer increments a
 //! counter, and neither condition can delay or fail execution.
 
-use crate::data_policy::{RedactedValue, requires_redaction};
 use crate::envelope::Data;
 use crate::journal::Journal;
 use crate::observation::{ExchangeCorrelation, RecordObservation, RecordObservationKind};
+use crate::render::value::source_data;
 use crate::schema_annotation::AnnotationTable;
 use serde_json::{Map, Value as JsonValue};
 use std::fmt::Write as _;
@@ -69,7 +69,7 @@ impl JsonLogSink {
         data: &Data,
         annotations: &AnnotationTable,
     ) -> ProjectionOutcome {
-        let payload = render_payload(data, annotations);
+        let payload = source_data(data, annotations);
         self.try_value(observation_json(observation, Some(payload)))
     }
 
@@ -290,19 +290,6 @@ pub(crate) fn observation_json(
     JsonValue::Object(fields)
 }
 
-fn render_payload(data: &Data, annotations: &AnnotationTable) -> String {
-    if annotations.is_empty() {
-        return format!("{data:?}");
-    }
-    if requires_redaction(annotations) {
-        return match data {
-            Data::Materialized(value) => format!("{:?}", RedactedValue::new(value, annotations)),
-            Data::Encoded { .. } => String::from("[REDACTED]"),
-        };
-    }
-    format!("{data:?}")
-}
-
 fn hex(bytes: &[u8]) -> String {
     let mut rendered = String::with_capacity(bytes.len().saturating_mul(2));
     for byte in bytes {
@@ -486,8 +473,14 @@ mod tests {
             .get("payload")
             .and_then(JsonValue::as_str)
             .expect("explicit payload projection");
-        assert!(rendered.contains("[REDACTED]"));
-        assert!(rendered.contains("tokens"));
+        assert_eq!(rendered, "{prompt = [REDACTED], tokens = 7}");
+        let bytes = Data::encoded(crate::envelope::Encoding::Raw, b"abc".to_vec());
+        assert_eq!(
+            source_data(&bytes, &AnnotationTable::empty()),
+            "raw: base64! { YWJj }"
+        );
+        assert_eq!(source_data(&bytes, &annotations), "[REDACTED]");
+        assert!(bytes.materialized_value().is_none());
         assert!(!rendered.contains("never print this"));
     }
 }

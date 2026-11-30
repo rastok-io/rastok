@@ -6,7 +6,7 @@ use rastok::{
     canonical_cbor::{self, Value as Cbor},
     compiler,
     connector::contract::ContractCatalog,
-    plan,
+    plan, render,
 };
 use std::path::Path;
 
@@ -83,8 +83,8 @@ fn main() -> Result<(), String> {
     for name in ["echo", "jsonl", "gauge"] {
         let source = std::fs::read_to_string(manifest.join(format!("../../examples/{name}.rkg")))
             .map_err(|error| error.to_string())?;
-        let compiled =
-            compiler::compile(&[&source], &catalog).map_err(|error| format!("{error:?}"))?;
+        let compiled = compiler::compile(&[&source], &catalog)
+            .map_err(|error| render::render_all(error.diagnostics(), &render::Sources::new()))?;
         let candidate = plan::encode(&compiled.plan, &compiled.hash);
         let decoded = plan::decode(&candidate).map_err(|error| error.to_string())?;
         if decoded != (compiled.plan.clone(), compiled.hash) {
@@ -101,7 +101,12 @@ fn main() -> Result<(), String> {
         for lab in &compiled.labs {
             for run in rastok::lab::run(&compiled.plan, plan::GraphVersion(1), lab) {
                 if !run.report.passed() {
-                    return Err(format!("{name}: {:?}", run.report));
+                    return Err(format!(
+                        "{name}: FAIL {}.{}\n{}",
+                        run.report.simulation,
+                        run.report.scenario,
+                        render::scenario_failures(&compiled, &run.report).join("\n")
+                    ));
                 }
                 let trace = rastok::golden::project(&run.records);
                 println!(
@@ -141,7 +146,12 @@ fn sources(manifest: &Path) -> Result<(), String> {
         let source = std::fs::read_to_string(examples.join(format!("{name}.rkg")))
             .map_err(|error| error.to_string())?;
         let compiled = compiler::compile_with_assets(&[&source], &catalogue, Some(&examples))
-            .map_err(|error| format!("{name}: {error:?}"))?;
+            .map_err(|error| {
+                format!(
+                    "{name}: {}",
+                    render::render_all(error.diagnostics(), &render::Sources::new())
+                )
+            })?;
         let bytes = plan::encode(&compiled.plan, &compiled.hash);
         let decoded = plan::decode(&bytes).map_err(|error| error.to_string())?;
         if decoded != (compiled.plan, compiled.hash) {
@@ -179,8 +189,12 @@ fn gallery(manifest: &Path) -> Result<(), String> {
     ] {
         let source = std::fs::read_to_string(manifest.join(format!("../../examples/{name}.rkg")))
             .map_err(|error| error.to_string())?;
-        let compiled = compiler::compile(&[&source], &catalog)
-            .map_err(|error| format!("{name}: {error:?}"))?;
+        let compiled = compiler::compile(&[&source], &catalog).map_err(|error| {
+            format!(
+                "{name}: {}",
+                render::render_all(error.diagnostics(), &render::Sources::new())
+            )
+        })?;
         let package = plan::encode(&compiled.plan, &compiled.hash);
         describe(name, "candidate", &package)?;
         let deployment = manifest.join(format!("../../examples/{name}.deployment.json"));
@@ -199,7 +213,12 @@ fn gallery(manifest: &Path) -> Result<(), String> {
                     .map(rastok::deployment_config::DeploymentConfig::boot),
             ) {
                 if !run.report.passed() {
-                    return Err(format!("{name}: {:?}", run.report));
+                    return Err(format!(
+                        "{name}: FAIL {}.{}\n{}",
+                        run.report.simulation,
+                        run.report.scenario,
+                        render::scenario_failures(&compiled, &run.report).join("\n")
+                    ));
                 }
                 let trace = rastok::golden::project(&run.records);
                 let witness = format!(

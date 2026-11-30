@@ -405,7 +405,7 @@ fn map_from_canonical(pairs: &[Cbor]) -> Result<Value, crate::canonical_cbor::De
         let mut map = BTreeMap::new();
         for (key, value) in decoded {
             let Value::String(key) = key else {
-                return Err(value_decode_error("text map key"));
+                return Err(value_decode_error("string map key"));
             };
             if map.insert(key, value).is_some() {
                 return Err(value_decode_error("duplicate map key"));

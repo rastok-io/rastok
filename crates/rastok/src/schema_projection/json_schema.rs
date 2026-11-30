@@ -225,7 +225,7 @@ fn project_value(
         _ => Err(ProjectionError::new(
             field_path(path, "type"),
             LossReason::InvalidSchema,
-            "type must be text or an array of type names",
+            "type must be a string or an array of type names",
         )),
     }
 }
@@ -585,7 +585,7 @@ fn reverse_type(ty: &DataType, path: &str, root: bool) -> Result<Value, Projecti
                 )?,
             ),
         ]),
-        DataType::Map(_) => return unsupported_target(path, "JSON object keys must be text"),
+        DataType::Map(_) => return unsupported_target(path, "JSON object keys must be strings"),
         DataType::Struct(structure) => {
             let properties = structure
                 .fields()

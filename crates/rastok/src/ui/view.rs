@@ -1483,6 +1483,16 @@ mod tests {
             &crate::connector::contract::ContractCatalog::try_m0().unwrap(),
         )
         .unwrap();
+        let owner = compilation
+            .plan
+            .nodes
+            .iter()
+            .find(|node| node.retry_spec().is_some())
+            .unwrap();
+        assert_eq!(
+            retry::spec(owner)["delay"],
+            r#"{ kind = fixed; after = duration("0.1s") }"#
+        );
         let version = crate::plan::GraphVersion(1);
         let simulation = &compilation.labs[0].simulations[0];
         let mut session = crate::lab::Simulator::try_new_program(

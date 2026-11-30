@@ -319,6 +319,10 @@ limit on either fixed workload does not merge.
 | 5, Process exit symbols and the lost-answer advisory | 974,168 (0) | 85,020 (0) | 1,043,680 (0) | 69,700 (0) |
 | 3-pilote, HttpClient codec refusal messages | 974,444 (+276) | 85,020 (0) | 1,043,956 (+276) | 69,700 (0) |
 | 1-interne, Rust string and lifetime names | 974,652 (+208) | 85,020 (0) | 1,044,164 (+208) | 69,700 (0) |
+| 1-interne review, source notation in diagnostics | 974,416 (-236) | 85,020 (0) | 1,043,876 (-288) | 69,700 (0) |
+
+Both review images returned `SPIKE_OK`. Echo has 74,160 B of code headroom
+and Retry has 4,700 B. The package hashes and peak heaps did not change.
 
 Both images returned `SPIKE_OK` with unchanged package hashes at the
 HttpClient change. Echo has 74,132 B of code headroom; Retry has 4,620 B.

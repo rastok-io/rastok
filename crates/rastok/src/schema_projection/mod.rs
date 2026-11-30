@@ -117,7 +117,7 @@ pub(crate) fn field_path(path: &str, field: &str) -> String {
     {
         format!("{path}.{field}")
     } else {
-        format!("{path}[{field:?}]")
+        format!("{path}[{}]", crate::value::quoted_string(field))
     }
 }
 
@@ -208,7 +208,7 @@ pub(crate) fn as_text<'a>(value: &'a Value, path: &str) -> Result<&'a str, Proje
         _ => Err(ProjectionError::new(
             path,
             LossReason::InvalidSchema,
-            "expected text",
+            "expected a string",
         )),
     }
 }

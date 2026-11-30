@@ -758,7 +758,7 @@ fn render_type(ty: &DataType, output: &mut String) -> Result<(), String> {
         DataType::Temporal(TemporalType::Duration(TimeUnit::Nanosecond)) => {
             output.push_str("duration")
         }
-        DataType::Temporal(other) => return Err(format!("{other:?}")),
+        DataType::Temporal(_) => return Err(ty.to_string()),
         DataType::Uuid => output.push_str("uuid"),
         DataType::Struct(structure) => {
             output.push_str("struct {");
@@ -786,7 +786,7 @@ fn render_type(ty: &DataType, output: &mut String) -> Result<(), String> {
             render_type(array.element(), output)?;
             output.push('>');
         }
-        DataType::Array(array) => return Err(format!("fixed array length {:?}", array.length())),
+        DataType::Array(_) => return Err(ty.to_string()),
         DataType::Enum(enumeration) => {
             output.push_str("enum {");
             for (index, symbol) in enumeration.symbols().iter().enumerate() {
