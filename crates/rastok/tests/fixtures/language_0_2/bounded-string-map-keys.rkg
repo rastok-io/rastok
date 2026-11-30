@@ -1,0 +1,8 @@
+graph app : App { input in: bool; output out: map<string(3), long>
+  operator o { input in: bool; output out: map<string(3), long>; on in { out = {"abc": 1} } }
+  in -> o -> out
+}
+lab L {
+  scenario literal_key_fits { app.in = true
+    expect app.out == {"abc": 1} }
+}

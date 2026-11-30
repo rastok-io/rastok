@@ -128,7 +128,9 @@ Floats, `decimal`, null, intervals, dynamic values and composite keys refuse.
 Instance keys additionally admit closed structs of valid key leaves.
 
 Source map literals accept only string keys: `{ "id": "a" }` is a map,
-while `{ 1: "a" }` is refused. A non-string key type can still be declared,
+while `{ 1: "a" }` is refused. For `map<string(3), long>`,
+`{"été": 1}` fits and `{"abcd": 1}` is refused at check.
+A non-string key type can still be declared,
 for example `map<int, string>`, but only its empty literal `{:}` can be
 written in this version. Fixed-length arrays can be written only for `byte`.
 The `bytes` connector codec still names a wire format. Neither a byte array
