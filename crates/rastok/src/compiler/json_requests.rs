@@ -47,7 +47,7 @@ pub(super) fn check(plan: &ValidatedExecutionPlan, bag: &mut Bag) {
                 "temporal and UUID values need an explicit conversion before JSON encoding"
             }
             DataType::Bytes(_) => "bytes need an explicit conversion before JSON encoding",
-            DataType::Map(_) => "JSON objects require text keys",
+            DataType::Map(_) => "JSON objects require string keys",
             _ => continue,
         };
         let location = if path.is_empty() {
@@ -56,7 +56,7 @@ pub(super) fn check(plan: &ValidatedExecutionPlan, bag: &mut Bag) {
             format!("field `{path}`")
         };
         let type_name = match ty {
-            DataType::Map(_) => "map with non-text keys".to_owned(),
+            DataType::Map(_) => "map with non-string keys".to_owned(),
             DataType::Temporal(temporal) => match temporal {
                 TemporalType::Date(_) => "date",
                 TemporalType::Time(_) => "time",

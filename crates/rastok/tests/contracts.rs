@@ -543,7 +543,7 @@ fn assert_string_codec(kind: &str, settings: &str, wiring: &str) {
     refusal_with(
         &program("text"),
         "E-CONTRACT-ATTR",
-        "expected one of [\"bytes\", \"json\", \"string\"], got `text`",
+        "expected one of bytes, json, string, got `text`",
     );
 }
 
@@ -664,21 +664,29 @@ fn typed_http_headers_keep_known_fields_precise_and_extensions_open() {
         "    url = \"https://example.test/v1\"\n    headers = { content_type = \"not/a media type with spaces\" }\n    timeout = duration(\"5s\")\n    codec = bytes\n    idempotent = true ; behavior = deterministic",
         "  in -> network -> out",
     );
-    refusal_with(&wrong_known, "E-CONTRACT-ATTR", "TypedHttpHeaders");
+    refusal_with(&wrong_known, "E-CONTRACT-ATTR", "HTTP header struct");
 
     let managed_custom = network_graph(
         "HttpClient",
         "    url = \"https://example.test/v1\"\n    custom_headers = { \"Content-Type\": [\"application/json\"] }\n    timeout = duration(\"5s\")\n    codec = bytes\n    idempotent = true ; behavior = deterministic",
         "  in -> network -> out",
     );
-    refusal_with(&managed_custom, "E-CONTRACT-ATTR", "CustomHttpHeaders");
+    refusal_with(
+        &managed_custom,
+        "E-CONTRACT-ATTR",
+        "map<string,array<string>>",
+    );
 
     let colliding_custom = network_graph(
         "HttpClient",
         "    url = \"https://example.test/v1\"\n    custom_headers = { \"X-Trace\": [\"one\"], \"x-trace\": [\"two\"] }\n    timeout = duration(\"5s\")\n    codec = bytes\n    idempotent = true ; behavior = deterministic",
         "  in -> network -> out",
     );
-    refusal_with(&colliding_custom, "E-CONTRACT-ATTR", "CustomHttpHeaders");
+    refusal_with(
+        &colliding_custom,
+        "E-CONTRACT-ATTR",
+        "map<string,array<string>>",
+    );
 }
 
 #[test]
@@ -738,7 +746,11 @@ graph g : App {
         "    url = \"https://example.test\"\n    timeout = duration(\"5s\")\n    codec = bytes\n    idempotent = true ; behavior = deterministic\n    versions = [\"http/4\"]",
         "  in -> network -> out",
     );
-    refusal_with(&bad_version, "E-CONTRACT-ATTR", "ChoiceList");
+    refusal_with(
+        &bad_version,
+        "E-CONTRACT-ATTR",
+        "array<string> containing one of",
+    );
 
     let early_data = network_graph(
         "WebSocketClient",
@@ -1865,7 +1877,7 @@ fn args_null_refuses_as_a_type() {
     refusal_with(
         &source,
         "E-CONTRACT-ATTR",
-        "does not fit the TextList domain",
+        "does not fit the array<string> domain",
     );
 }
 
@@ -2375,7 +2387,7 @@ fn a_bare_tag_word_is_judged_by_the_contract() {
     refusal_with(
         &source,
         "E-CONTRACT-ATTR",
-        "expected one of [\"bytes\", \"jsonl\", \"lines\"], got `json`",
+        "expected one of bytes, jsonl, lines, got `json`",
     );
 }
 
@@ -2416,7 +2428,7 @@ fn max_output_is_judged_at_check_not_at_spawn() {
     // non-size refuses at CHECK, through the same parser the
     // Driver enforces the budget with.
     let source = process_graph(&format!("{FULL}\n    max_output = \"banana\""));
-    refusal_with(&source, "E-CONTRACT-ATTR", "ByteSize");
+    refusal_with(&source, "E-CONTRACT-ATTR", "byte-size string");
     assert_eq!(rastok::connector::byte_size("8MiB"), Some(8 * 1024 * 1024));
     assert_eq!(rastok::connector::byte_size("banana"), None);
     assert_eq!(
@@ -2552,7 +2564,7 @@ fn constant_process_cwd_and_env_are_effective_plan_attributes() {
     ));
 
     let invalid = process_graph(&format!("{FULL}\n    env = {{ \"COUNT\": 2 }}"));
-    refusal_with(&invalid, "E-CONTRACT-ATTR", "TextMap");
+    refusal_with(&invalid, "E-CONTRACT-ATTR", "map<string,string>");
 }
 
 #[test]

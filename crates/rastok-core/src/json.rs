@@ -938,7 +938,9 @@ fn write_into(
         Value::KeyedMap(_) => {
             return Err(JsonError {
                 offset: 0,
-                message: String::from("a non-text map has no standard JSON object projection"),
+                message: String::from(
+                    "a map with non-string keys has no standard JSON object projection",
+                ),
             });
         }
         Value::Enum(symbol) => write_string(symbol, out),
@@ -955,7 +957,7 @@ fn write_into(
     Ok(())
 }
 
-fn write_string(text: &str, out: &mut String) {
+pub(crate) fn write_string(text: &str, out: &mut String) {
     out.push('"');
     for ch in text.chars() {
         match ch {

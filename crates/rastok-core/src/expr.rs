@@ -301,7 +301,7 @@ impl EvalValue {
             Self::Int(_) | Self::Uint(_) => "integer",
             Self::Double(_) => "double",
             Self::String(_) => "string",
-            Self::Bytes(_) => "bytes",
+            Self::Bytes(_) => "array<byte>",
             Self::Duration(_) => "duration",
             Self::Timestamp(_) => "timestamp",
             Self::Date(_) => "date",
@@ -310,7 +310,7 @@ impl EvalValue {
             Self::Interval { .. } => "interval",
             Self::Uuid(_) => "uuid",
             Self::Null => "null",
-            Self::List(_) => "list",
+            Self::List(_) => "array",
             Self::Map(_) | Self::KeyedMap(_) => "map",
             Self::Struct(_) => "struct",
             Self::Decimal { .. } => "decimal",
@@ -4765,7 +4765,7 @@ fn check_function(
                 DataType::Map(map) if map.key() == &DataType::String => Ok(DataType::Bool),
                 DataType::Struct(_) => Ok(DataType::Bool),
                 _ => Err(fail(String::from(
-                    "`has` requires a resolved object; narrow variant to a text-keyed map or struct first",
+                    "`has` requires a resolved object; narrow variant to a string-keyed map or struct first",
                 ))),
             }
         }

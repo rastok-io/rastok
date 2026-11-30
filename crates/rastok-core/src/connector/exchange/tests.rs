@@ -57,7 +57,7 @@ fn codec_refusals_describe_value_kinds_without_formatting_payloads() {
         bytes_payload(&payload).expect_err("map is not bytes"),
         prepare_lines(&payload).expect_err("map is not lines"),
     ] {
-        assert!(refusal.contains("Map"));
+        assert!(refusal.ends_with("is map"), "{refusal}");
         assert!(!refusal.contains(sentinel));
     }
 }

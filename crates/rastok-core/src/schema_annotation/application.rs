@@ -144,7 +144,7 @@ impl AnnotationApplication {
                 || unit.trim() != unit
                 || unit.chars().any(char::is_control)
             {
-                return Err(self.invalid("unit must be nonempty, bounded text without surrounding whitespace or control characters"));
+                return Err(self.invalid("unit must be a nonempty, bounded string without surrounding whitespace or control characters"));
             }
         }
         Ok(())

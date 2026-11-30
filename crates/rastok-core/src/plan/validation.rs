@@ -859,7 +859,7 @@ impl core::fmt::Display for PlanValidationError {
                 found,
             } => write!(
                 f,
-                "invalid plan: `{port}` is pinned to {expected:?}, its source to {found:?}"
+                "invalid plan: `{port}` is pinned to {expected}, its source to {found}"
             ),
             Self::UnresolvedPortType { node, port } => match node {
                 Some(node) => write!(

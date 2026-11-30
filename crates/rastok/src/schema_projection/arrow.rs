@@ -368,7 +368,15 @@ impl Projector {
                 return Err(ProjectionError::new(
                     path,
                     LossReason::UnsupportedSource,
-                    format!("Arrow {width:?} decimal storage is outside the V1 profile"),
+                    format!(
+                        "Arrow decimal{} storage is outside the V1 profile",
+                        match width {
+                            ArrowDecimalWidth::Bits32 => 32,
+                            ArrowDecimalWidth::Bits64 => 64,
+                            ArrowDecimalWidth::Bits128 => 128,
+                            ArrowDecimalWidth::Bits256 => 256,
+                        }
+                    ),
                 ));
             }
             ArrowType::Binary(_) => DataType::BYTES,

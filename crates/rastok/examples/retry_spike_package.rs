@@ -6,7 +6,7 @@ use rastok::{
     compiler,
     connector::contract::ContractCatalog,
     diagnostics::{Bag, SourceId},
-    plan,
+    plan, render,
 };
 use std::{io::Write, path::PathBuf};
 
@@ -53,12 +53,16 @@ graph app : App {{
         &mut diagnostics,
         None,
     )
-    .ok_or_else(|| format!("{diagnostics:?}"))?;
+    .ok_or_else(|| render::render_all(diagnostics.diagnostics(), &render::Sources::new()))?;
     if diagnostics.has_errors() {
-        return Err(format!("{diagnostics:?}"));
+        return Err(render::render_all(
+            diagnostics.diagnostics(),
+            &render::Sources::new(),
+        ));
     }
     let hash = compiler::lower::semantic_hash(&hir);
-    let (raw, _) = compiler::lower::lower(&hir).map_err(|e| format!("{e:?}"))?;
+    let (raw, _) =
+        compiler::lower::lower(&hir).map_err(|e| format!("{}: {}", e.owner, e.detail))?;
     let validated = plan::ValidatedExecutionPlan::try_new(raw).map_err(|e| e.to_string())?;
     let bytes = plan::encode(&validated, &hash);
     if plan::decode(&bytes).map_err(|e| e.to_string())? != (validated, hash) {

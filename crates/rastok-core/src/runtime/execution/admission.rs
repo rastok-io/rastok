@@ -229,7 +229,7 @@ impl Execution<'_> {
             if !crate::runtime::meta_conforms(value, &ty) {
                 return Err(ExecutionFault::IngressMetadataViolation {
                     field: field.clone(),
-                    reason: alloc::format!("the field is declared {ty:?}; this value is not"),
+                    reason: alloc::format!("the field is declared {ty}; this value is not"),
                 });
             }
         }

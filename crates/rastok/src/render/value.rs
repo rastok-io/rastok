@@ -22,6 +22,22 @@ pub(crate) fn display_port_data<'a>(
     }
 }
 
+/// Source notation for diagnostic payloads. An encoded payload stays opaque:
+/// presentation neither opens a cache nor exposes protected bytes.
+pub(crate) fn source_data(data: &Data, annotations: &AnnotationTable) -> String {
+    match data {
+        Data::Materialized(value) => {
+            crate::data_policy::RedactedValue::new(value, annotations).to_string()
+        }
+        Data::Encoded { .. } if crate::data_policy::requires_redaction(annotations) => {
+            String::from("[REDACTED]")
+        }
+        Data::Encoded {
+            encoding, bytes, ..
+        } => format!("{encoding}: {}", crate::data_policy::source_bytes(bytes)),
+    }
+}
+
 /// Renders an App output in the port's logical type, with its data policy.
 ///
 /// # Errors
@@ -116,7 +132,7 @@ pub(crate) fn data_json(data: &Data, annotations: &AnnotationTable) -> JsonValue
 
 pub(crate) fn materialized_value_json(value: &Value, annotations: &AnnotationTable) -> JsonValue {
     json!({
-        "kind": crate::value::ValueKind::of(value).to_string(),
+        "kind": crate::value::ValueKind::of(value).tag(),
         "materialized": true,
         "content": value_json(value, annotations, &SchemaPath::root(), !annotations.is_empty()),
     })

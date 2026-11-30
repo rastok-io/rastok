@@ -132,6 +132,20 @@ pub enum TimestampError {
     },
 }
 
+impl fmt::Display for Timestamp {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(utc) = self.to_utc_string() {
+            write!(f, "timestamp(\"{utc}\")")
+        } else {
+            write!(
+                f,
+                "<timestamp: {} seconds, {} ns since 1970-01-01>",
+                self.seconds, self.nanoseconds
+            )
+        }
+    }
+}
+
 impl Timestamp {
     /// Reads a UTC civil date with a required `Z` and up to nine fractional digits.
     pub fn parse_utc(text: &str) -> Option<Self> {

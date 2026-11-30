@@ -343,7 +343,7 @@ impl fmt::Display for ExecutionFault {
             }
             Self::ClosedTimeBox { owner, start } => write!(
                 f,
-                "processing-time box {start:?} of `{owner}` is already closed"
+                "processing-time box {start} of `{owner}` is already closed"
             ),
             Self::MissingPending(_) => {
                 f.write_str("a closure settled a call with no pending request")
@@ -4731,7 +4731,7 @@ impl<'plan> Execution<'plan> {
                 return Err(ExecutionFault::PlanInvariant {
                     node: node::OwnerPath::new(["session"])
                         .unwrap_or_else(|_| unreachable!("a literal path is valid")),
-                    reason: "a Session correlator did not resolve to text",
+                    reason: "a Session correlator did not resolve to a string",
                 });
             };
             return Ok(SessionId::parse_projection(value));
@@ -5519,7 +5519,7 @@ impl<'plan> Execution<'plan> {
             return Err(ExecutionFault::PlanInvariant {
                 node: node::OwnerPath::new(["inbound-call"])
                     .unwrap_or_else(|_| unreachable!("a literal path is valid")),
-                reason: "an inbound Call correlator did not yield text",
+                reason: "an inbound Call correlator did not yield a string",
             });
         };
         Ok(self

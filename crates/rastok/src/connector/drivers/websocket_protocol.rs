@@ -124,7 +124,7 @@ fn optional_static_text(
         Some(Value::String(value)) => Ok(Some(value)),
         None => Ok(None),
         _ => Err(super::DriverFactoryError::new(format!(
-            "the hosted WebSocketServer `{name}` setting is not text"
+            "the hosted WebSocketServer `{name}` setting is not a string"
         ))),
     }
 }
@@ -151,7 +151,7 @@ fn static_text_array(
     match static_value(spec, name)? {
         Some(value) => text_array(value).ok_or_else(|| {
             super::DriverFactoryError::new(format!(
-                "the hosted WebSocketServer `{name}` setting is not an array of text"
+                "the hosted WebSocketServer `{name}` setting does not have type array<string>"
             ))
         }),
         None => Ok(Vec::new()),

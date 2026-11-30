@@ -239,7 +239,7 @@ pub enum ProcessSettingsError {
     CwdNotText,
     /// `env` is present but is not a string-keyed map.
     EnvNotMap,
-    /// One environment entry is not text.
+    /// One environment entry is not a string.
     EnvValueNotText(String),
     /// A codec word outside the dispatch domain.
     UnknownCodec(String),
@@ -274,15 +274,12 @@ impl core::fmt::Display for ProcessSettingsError {
                     "`on_timeout` is fixed to `kill` for `Process(mode = job)`"
                 )
             }
-            Self::CommandNotText => write!(f, "the command attribute is not text"),
-            Self::ArgNotText(value) => write!(
-                f,
-                "an argument is not text: {value} — nothing is dropped silently"
-            ),
-            Self::CwdNotText => write!(f, "the cwd attribute is not text"),
+            Self::CommandNotText => write!(f, "the command attribute is not a string"),
+            Self::ArgNotText(value) => write!(f, "an argument is not a string: found {value}"),
+            Self::CwdNotText => write!(f, "the cwd attribute is not a string"),
             Self::EnvNotMap => write!(f, "the env attribute is not a string-keyed map"),
             Self::EnvValueNotText(_) => {
-                write!(f, "one env entry is not text")
+                write!(f, "one env entry is not a string")
             }
             Self::UnknownCodec(word) => {
                 write!(f, "`{word}` is outside the Process framing domains")
@@ -377,10 +374,9 @@ impl ProcessSettings {
                     match item {
                         crate::value::Value::String(text) => args.push(text.clone()),
                         other => {
-                            return Err(E::ArgNotText(format!(
-                                "{:?}",
-                                crate::value::ValueKind::of(other)
-                            )));
+                            return Err(E::ArgNotText(
+                                crate::value::ValueKind::of(other).to_string(),
+                            ));
                         }
                     }
                 }

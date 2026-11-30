@@ -773,7 +773,7 @@ fn reverse_type(ty: &DataType, path: &str, name: &str) -> Result<Value, Projecti
                 )?,
             ),
         ]),
-        DataType::Map(_) => return unsupported_target(path, "Avro map keys are text only"),
+        DataType::Map(_) => return unsupported_target(path, "Avro map keys must be strings"),
         DataType::Array(array) if array.length().is_none() => object([
             (String::from("type"), text("array")),
             (

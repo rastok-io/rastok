@@ -424,7 +424,7 @@ pub enum DefaultValue {
 /// DECLARED for deferred modes (the sheet says exactly what it knows) and
 /// admitted only behind [`ModeSupport::Deferred`]. Hosted catalogue validation
 /// checks this before accepting a definition.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ValueDomain {
     /// A plan-constant boolean guarantee, not a choice word.
     Boolean,
@@ -461,25 +461,26 @@ pub enum ValueDomain {
     Map,
 }
 
-// Attribute diagnostics predate the public domain names in the catalog.
-impl core::fmt::Debug for ValueDomain {
+impl core::fmt::Display for ValueDomain {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(match self {
-            Self::Boolean => "Boolean",
-            Self::Choice(v) => return f.debug_tuple("Choice").field(v).finish(),
-            Self::String => "Text",
-            Self::Bytes => "Bytes",
-            Self::StringList => "TextList",
-            Self::ChoiceList(v) => return f.debug_tuple("ChoiceList").field(v).finish(),
-            Self::Duration => "Duration",
-            Self::ByteSize => "ByteSize",
-            Self::StringMap => "TextMap",
-            Self::TypedHttpHeaders => "TypedHttpHeaders",
-            Self::CustomHttpHeaders => "CustomHttpHeaders",
-            Self::ExprPath => "ExprPath",
-            Self::Struct => "Struct",
-            Self::Map => "Map",
-        })
+        match self {
+            Self::Choice(words) => f.write_str(&words.join(", ")),
+            Self::ChoiceList(words) => {
+                write!(f, "array<string> containing one of {}", words.join(", "))
+            }
+            Self::ByteSize => f.write_str("byte-size string"),
+            Self::ExprPath => f.write_str("string path"),
+            Self::TypedHttpHeaders => f.write_str("HTTP header struct"),
+            Self::Struct => f.write_str("struct"),
+            Self::Map => f.write_str("map"),
+            Self::Boolean => f.write_str("bool"),
+            Self::String => f.write_str("string"),
+            Self::Bytes => f.write_str("array<byte>"),
+            Self::StringList => f.write_str("array<string>"),
+            Self::Duration => f.write_str("duration"),
+            Self::StringMap => f.write_str("map<string,string>"),
+            Self::CustomHttpHeaders => crate::plan::custom_http_headers_type().fmt(f),
+        }
     }
 }
 

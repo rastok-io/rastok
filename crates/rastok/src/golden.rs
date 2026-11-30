@@ -352,7 +352,7 @@ fn render(value: &Cbor) -> String {
         Cbor::Bool(b) => b.to_string(),
         Cbor::Null => String::from("null"),
         Cbor::Double(d) => d.value().to_string(),
-        Cbor::Text(text) => format!("{text:?}"),
+        Cbor::Text(text) => crate::value::quoted_string(text).to_string(),
         Cbor::Bytes(bytes) => {
             let hex: String = bytes
                 .iter()

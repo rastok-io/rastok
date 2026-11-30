@@ -1544,7 +1544,7 @@ impl Checker<'_, '_> {
                                 "origin takes a constant timestamp".to_string(),
                             )
                             .with_span(*span)
-                            .with_field("detail", format!("{value:?}")),
+                            .with_field("detail", value.to_string()),
                         ),
                     }
                 }
@@ -1663,7 +1663,7 @@ impl Checker<'_, '_> {
                                 "advance takes a constant duration".to_string(),
                             )
                             .with_span(*span)
-                            .with_field("detail", format!("{:?}", constant.value)),
+                            .with_field("detail", constant.value.to_string()),
                         );
                         continue;
                     };
@@ -3018,7 +3018,7 @@ impl Checker<'_, '_> {
                         E_CONTRACT_ATTR,
                         Phase::Check,
                         format!(
-                            "`{}` has type {}, outside the {:?} contract domain",
+                            "`{}` has type {}, outside the {} contract domain",
                             pending.name, tree.ty, pending.domain
                         ),
                     )
@@ -3063,7 +3063,7 @@ impl Checker<'_, '_> {
                             E_CONTRACT_ATTR,
                             Phase::Check,
                             format!(
-                                "`{}` does not fit the {:?} contract domain",
+                                "`{}` does not fit the {} contract domain",
                                 pending.name, pending.domain
                             ),
                         )
@@ -3937,8 +3937,8 @@ impl Checker<'_, '_> {
                                 selector.attribute,
                                 span_of(selector.attribute),
                                 format!(
-                                    "the mode selector expects one of {words:?} as a bare \
-                                     word, not a Rastok expression"
+                                    "the mode selector expects one of {} as a bare word, not a Rastok expression",
+                                    words.join(", ")
                                 ),
                             );
                             None
@@ -3966,7 +3966,7 @@ impl Checker<'_, '_> {
                             self.bag,
                             selector.attribute,
                             span_of(selector.attribute),
-                            format!("expected one of {words:?}, got `{word}`"),
+                            format!("expected one of {}, got `{word}`", words.join(", ")),
                         );
                         return;
                     }
@@ -4103,7 +4103,10 @@ impl Checker<'_, '_> {
                             contract = contract.name,
                         ))
                     } else {
-                        Some(format!("expected one of {words:?}, got `{word}`"))
+                        Some(format!(
+                            "expected one of {}, got `{word}`",
+                            words.join(", ")
+                        ))
                     }
                 }
                 (
@@ -4112,16 +4115,22 @@ impl Checker<'_, '_> {
                 ) => match &constant.value {
                     crate::value::Value::String(text) if words.contains(&text.as_str()) => {
                         Some(format!(
-                            "expected one of {words:?} as a bare word; `\"{text}\"` is Rastok expression \
-                             text — write `{text}`"
+                            "expected one of {} as a bare word; `\"{text}\"` is a string; write `{text}`",
+                            words.join(", ")
                         ))
                     }
-                    _ => Some(format!("expected one of {words:?} as a bare word")),
+                    _ => Some(format!(
+                        "expected one of {} as a bare word",
+                        words.join(", ")
+                    )),
                 },
                 (
                     crate::connector::contract::ValueDomain::Choice(words),
                     AttrValue::Expr { .. },
-                ) => Some(format!("expected one of {words:?} as a bare word")),
+                ) => Some(format!(
+                    "expected one of {} as a bare word",
+                    words.join(", ")
+                )),
                 (
                     crate::connector::contract::ValueDomain::Boolean
                     | crate::connector::contract::ValueDomain::String
@@ -4134,7 +4143,7 @@ impl Checker<'_, '_> {
                     | crate::connector::contract::ValueDomain::CustomHttpHeaders,
                     AttrValue::Word(word),
                 ) => Some(format!(
-                    "expected a Rastok expression fitting the {:?} domain; `{word}` is a bare word",
+                    "expected a Rastok expression fitting the {} domain; `{word}` is a bare word",
                     spec.domain
                 )),
                 (domain, AttrValue::Const(constant)) if domain.implemented() => {
@@ -4148,7 +4157,7 @@ impl Checker<'_, '_> {
                     } else if domain.admits(&constant.value) {
                         None
                     } else {
-                        Some(format!("the value does not fit the {domain:?} domain"))
+                        Some(format!("the value does not fit the {domain} domain"))
                     }
                 }
                 (domain, AttrValue::Expr { site, tree })
@@ -4156,7 +4165,7 @@ impl Checker<'_, '_> {
                 {
                     None
                 }
-                (domain, _) => Some(format!("the value does not fit the {domain:?} domain")),
+                (domain, _) => Some(format!("the value does not fit the {domain} domain")),
             };
             if let Some(detail) = fault {
                 refuse(self.bag, &attribute.name, span, detail);
@@ -4814,9 +4823,7 @@ impl Checker<'_, '_> {
                 if !ty.accepts(&constant.value) {
                     let init_ty = match value_type(&constant.value) {
                         Ok(ty) => ty.to_string(),
-                        Err(_) => {
-                            format!("{:?}", crate::value::ValueKind::of(&constant.value))
-                        }
+                        Err(_) => crate::value::ValueKind::of(&constant.value).to_string(),
                     };
                     self.bag.push(
                         Diagnostic::new(
@@ -6007,7 +6014,7 @@ impl Checker<'_, '_> {
                         self,
                         frontend.name.span,
                         "empty parentheses — write `base64! { … }`",
-                        "the optional argument list is one text literal or nothing",
+                        "the optional argument list is one string literal or nothing",
                     );
                     return None;
                 }
@@ -7419,7 +7426,7 @@ impl Checker<'_, '_> {
                         "one string literal is required here — not an expression",
                     )
                     .with_span(expr.span)
-                    .with_field("detail", "the value is not a text literal"),
+                    .with_field("detail", "the value is not a string literal"),
                 );
                 None
             }

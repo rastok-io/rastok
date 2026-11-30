@@ -10,7 +10,12 @@ pub(super) fn spec(owner: &crate::plan::Node) -> JsonValue {
         "terminal": spec.terminal.name(),
         "attempts": match spec.attempts.resolved { Value::Int(n) => Some(n.to_string()), _ => None },
         "cases": spec.cases,
-        "delay": spec.delay.as_ref().map(|delay| format!("{delay:?}")),
+        "delay": spec.delay.as_ref().map(|delay| match delay {
+            crate::plan::DelayPolicy::Fixed { after } =>
+                format!("{{ kind = fixed; after = {} }}", after.resolved),
+            crate::plan::DelayPolicy::Exponential { first, ceiling } =>
+                format!("{{ kind = exponential; first = {}; ceiling = {} }}", first.resolved, ceiling.resolved),
+        }),
     }))
 }
 
