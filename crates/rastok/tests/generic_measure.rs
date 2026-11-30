@@ -19,7 +19,7 @@ fn checked(declarations: &str, ty: &str) -> Result<Compilation, Bag> {
 }
 
 #[test]
-fn standard_measure_is_exactly_two_required_text_fields() {
+fn standard_measure_is_exactly_two_required_string_fields() {
     let standard = checked("", "measure").expect("standard definition as data");
     let plain = checked("", "struct { id: string, unit: string }").expect("ordinary flat data");
     assert_eq!(standard.plan, plain.plan);

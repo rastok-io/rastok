@@ -337,7 +337,7 @@ fn retry_attributes_require_their_owner_and_do_not_supply_a_port_or_command() {
 }
 
 #[test]
-fn retry_case_selection_is_not_an_expression_or_a_text_list() {
+fn retry_case_selection_is_not_an_expression_or_a_string_list() {
     for cases in [
         "SpawnFailed",
         "[\"SpawnFailed\"]",

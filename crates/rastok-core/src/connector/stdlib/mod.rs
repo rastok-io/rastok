@@ -188,7 +188,7 @@ pub fn network_payload_bytes(codec: &str, data: &envelope::Data) -> Result<Vec<u
     use envelope::{Data, Value};
     match (codec, data) {
         ("bytes", _) => Ok(bytes_payload(data)?.to_vec()),
-        ("string", Data::Materialized(Value::String(text))) => Ok(text.as_bytes().to_vec()),
+        ("string", Data::Materialized(Value::String(value))) => Ok(value.as_bytes().to_vec()),
         ("string", Data::Encoded { encoding, .. }) => Err(alloc::format!(
             "the string codec requires materialized string; the payload is {encoding}-encoded"
         )),
@@ -278,8 +278,8 @@ pub fn prepare_lines(data: &envelope::Data) -> Result<PreparedRequest, String> {
             bytes,
             ..
         } => bytes.to_vec(),
-        Data::Materialized(Value::String(text)) => {
-            let mut bytes = text.clone().into_bytes();
+        Data::Materialized(Value::String(value)) => {
+            let mut bytes = value.clone().into_bytes();
             if bytes.last() != Some(&b'\n') {
                 bytes.push(b'\n');
             }

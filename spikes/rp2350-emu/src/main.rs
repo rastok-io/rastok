@@ -129,7 +129,7 @@ fn spin(n: u32) {
     }
 }
 
-fn submission(text: &str, marker: u8) -> IngressProposal {
+fn submission(message: &str, marker: u8) -> IngressProposal {
     let mut ext = Namespace::new();
     let _ = marker;
     let _ = &mut ext;
@@ -137,7 +137,7 @@ fn submission(text: &str, marker: u8) -> IngressProposal {
         provenance: IngressProvenance::single(Path::new(["pico"]).unwrap()),
         draft: EnvelopeDraft {
             port: rastok_core::node::Port::new("in").unwrap(),
-            data: Data::materialized(Value::String(String::from(text))),
+            data: Data::materialized(Value::String(String::from(message))),
             ext,
         },
         sequence: IngressSequence::Next,

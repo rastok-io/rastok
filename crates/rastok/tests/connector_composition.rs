@@ -219,7 +219,7 @@ fn a_file_mock_cannot_bypass_its_typed_output_contract() {
         MIXED_LAB.replace("out = base64! { ZmlsZS1tb2Nr }", "out = \"not bytes\"")
     );
     let bag = compile(&[malformed.as_str()], &catalogue())
-        .expect_err("a text reply cannot inhabit File.out");
+        .expect_err("a string reply cannot inhabit File.out");
     let codes: BTreeSet<_> = bag
         .diagnostics()
         .iter()

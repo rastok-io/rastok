@@ -64,7 +64,7 @@ pub enum Fault {
     MissingHandler,
     /// The payload could not be materialized for the handler.
     Opaque(String),
-    /// A text reader encountered bytes which are not valid UTF-8.
+    /// A string reader encountered bytes which are not valid UTF-8.
     InvalidUtf8(core::str::Utf8Error),
     /// A ccbor payload is not a canonical logical value.
     InvalidCanonicalData(crate::canonical_cbor::DecodeError),
@@ -87,7 +87,7 @@ impl fmt::Display for Fault {
             Self::InvalidValue(error) => error.fmt(f),
             Self::MissingHandler => f.write_str("no handler for this trigger"),
             Self::Opaque(what) => write!(f, "the payload is opaque here: {what}"),
-            Self::InvalidUtf8(error) => write!(f, "text payload is not valid UTF-8: {error}"),
+            Self::InvalidUtf8(error) => write!(f, "string payload is not valid UTF-8: {error}"),
             Self::InvalidCanonicalData(error) => error.fmt(f),
             Self::NotExecutor(index) => write!(f, "Node {} is not an Executor", index.index()),
             Self::UnknownNodeIndex(slot) => {
@@ -2016,7 +2016,7 @@ fn emitted_content(
                     }
                     envelope::WriteTarget::App(field) => {
                         // The travelling schema judges the VALUE — a
-                        // A `variant` expression cannot smuggle text into
+                        // A `variant` expression cannot smuggle a string into
                         // a sealed `int` leaf (D-2026-08-10-1).
                         let converted = to_meta_value(&value)?;
                         if let Some((_, ty)) =
@@ -2202,7 +2202,7 @@ impl<'a> DataSlot<'a> {
     }
 
     /// Selects the logical reading from the validated port type. Raw bytes
-    /// never borrow another reader's cached text interpretation.
+    /// never borrow another reader's cached string interpretation.
     #[must_use]
     pub fn typed(data: &'a Data, ty: &'a DataType) -> Self {
         Self {
@@ -2669,7 +2669,7 @@ pub fn eval_lazy(
 
 /// Materializes without a reading port: raw stays bytes, ccbor is a typed
 /// logical value. A caller evaluating a port-bound expression uses
-/// [`DataSlot::typed`] so a text port selects strict UTF-8 explicitly.
+/// [`DataSlot::typed`] so a string port selects strict UTF-8 explicitly.
 pub fn data_value(data: &Data) -> Result<Value, Fault> {
     if let Data::Encoded {
         encoding: envelope::Encoding::Raw,
@@ -2677,7 +2677,7 @@ pub fn data_value(data: &Data) -> Result<Value, Fault> {
         ..
     } = data
     {
-        // Raw's envelope-wide cache can keep its byte reading. A text
+        // Raw's envelope-wide cache can keep its byte reading. A string
         // reader has a separate typed slot and must not redefine that cache.
         let value = data.materialize_with(decode_encoded)?;
         return Ok(match value {
@@ -2902,12 +2902,12 @@ pub fn meta_conforms(value: &MetaValue, ty: &DataType) -> bool {
 /// Refuses invalid or overlong content types and unsupported metadata values.
 pub fn to_ext_meta_value(field: &str, value: &Value) -> Result<MetaValue, Fault> {
     if field == "content_type" {
-        let Value::String(text) = value else {
+        let Value::String(content_type) = value else {
             return Err(Fault::Unrepresentable(String::from(
                 "meta.ext.content_type requires a string",
             )));
         };
-        let canonical = crate::datatype::canonical_media_type(text)
+        let canonical = crate::datatype::canonical_media_type(content_type)
             .map_err(|e| Fault::Unrepresentable(format!("meta.ext.content_type: {e}")))?;
         return Ok(MetaValue::Scalar(Scalar::String(canonical)));
     }
@@ -2982,18 +2982,18 @@ mod metadata_conformance_tests {
 
     #[test]
     fn empty_map_carriers_keep_metadata_and_patch_behavior_after_decoding() {
-        let text = Value::Map(BTreeMap::new());
+        let string_keyed = Value::Map(BTreeMap::new());
         let keyed = Value::KeyedMap(vec![]);
         assert_eq!(
-            to_meta_value(&text).unwrap(),
+            to_meta_value(&string_keyed).unwrap(),
             MetaValue::Map(BTreeMap::new())
         );
         assert_eq!(
-            to_meta_value(&text).unwrap(),
+            to_meta_value(&string_keyed).unwrap(),
             to_meta_value(&keyed).unwrap()
         );
         let mut before = keyed;
-        let mut after = text;
+        let mut after = string_keyed;
         let path = [String::from("key")];
         apply_struct_write(&mut before, &path, Value::Int(1));
         apply_struct_write(&mut after, &path, Value::Int(1));
@@ -3121,7 +3121,7 @@ mod instance_address_tests {
     }
 
     #[test]
-    fn every_non_text_key_family_uses_the_shared_canonical_identity() {
+    fn every_non_string_key_family_uses_the_shared_canonical_identity() {
         let enumeration = DataType::Enum(
             EnumType::new(vec![String::from("pending"), String::from("ready")])
                 .expect("the enum fixture is valid"),

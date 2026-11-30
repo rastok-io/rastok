@@ -395,7 +395,7 @@ fn a_closed_policy_can_read_a_graph_field_without_a_handler_scope() {
 }
 
 #[test]
-fn runtime_text_constructors_return_absence_only_for_malformed_text() {
+fn runtime_string_constructors_return_absence_only_for_malformed_input() {
     assert_roundtrip_scenarios(
         include_str!("fixtures/language_0_2/optional-conversions.rkg"),
         2,

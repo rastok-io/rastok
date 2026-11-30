@@ -82,7 +82,7 @@ fn static_value(
 }
 
 #[cfg(feature = "hosted-http12")]
-fn required_text(
+fn required_string(
     spec: &crate::plan::ConnectorSpec,
     name: &str,
 ) -> Result<String, super::DriverFactoryError> {
@@ -95,7 +95,7 @@ fn required_text(
 }
 
 #[cfg(feature = "hosted-http12")]
-fn optional_text(
+fn optional_string(
     spec: &crate::plan::ConnectorSpec,
     name: &str,
 ) -> Result<Option<String>, super::DriverFactoryError> {
@@ -206,8 +206,8 @@ pub(crate) fn bind_routes(
                 )));
             }
         };
-        let listen = required_text(spec, "listen")?;
-        let route_path = required_text(spec, "path")?;
+        let listen = required_string(spec, "listen")?;
+        let route_path = required_string(spec, "path")?;
         if !route_path.starts_with('/') || route_path.contains(['?', '#']) {
             return Err(super::DriverFactoryError::new(format!(
                 "the hosted HttpServer path `{route_path}` at `{path}` is not an absolute path"
@@ -239,7 +239,7 @@ pub(crate) fn bind_routes(
             ))
         })?;
         routes.push(HttpServerRouteBinding {
-            auth_bearer: optional_text(spec, "auth_bearer")?,
+            auth_bearer: optional_string(spec, "auth_bearer")?,
             codec,
             listen,
             max_body,

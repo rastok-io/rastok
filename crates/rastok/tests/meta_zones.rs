@@ -234,7 +234,7 @@ lab g {
 }
 
 #[test]
-fn session_id_is_a_standard_text_projection_not_a_sheet_schema_claim() {
+fn session_id_is_a_standard_string_projection_not_a_sheet_schema_claim() {
     let source = r#"
 graph g : App {
   input in: variant
@@ -364,7 +364,7 @@ fn content_type_follows_the_payload_not_the_merge() {
         "the whole-data carry keeps"
     );
     // Fresh data strikes.
-    assert_eq!(run("      out = \"fresh\""), None, "fresh text strikes");
+    assert_eq!(run("      out = \"fresh\""), None, "a fresh string strikes");
     assert_eq!(run("      out = { total = 1 }"), None, "a record strikes");
     assert_eq!(
         run("      out = { data = \"fresh\" }"),

@@ -745,7 +745,7 @@ graph app : App {{
     }
 
     #[test]
-    fn symbols_require_context_and_do_not_add_qualified_or_text_constructors() {
+    fn symbols_require_context_and_do_not_add_qualified_or_string_constructors() {
         for value in ["Cancelled", "Status.Cancelled", "\"Cancelled\" as Status"] {
             let source = format!(
                 r#"
@@ -767,7 +767,7 @@ graph app : App {{
     }
 
     #[test]
-    fn enum_json_is_text_and_deserializes_to_the_same_symbol() {
+    fn enum_json_is_a_string_and_deserializes_to_the_same_symbol() {
         use rastok::datatype::{DataType, EnumType};
         use rastok::value::Value;
         let ty = DataType::Enum(EnumType::new(vec!["Pending".into(), "Cancelled".into()]).unwrap());
@@ -882,7 +882,7 @@ lab test {
 }
 
 #[test]
-fn empty_collections_keep_nested_and_non_text_key_types() {
+fn empty_collections_keep_nested_and_non_string_key_types() {
     for (ty, value, predicate) in [
         (
             "array<array<string>>",
@@ -963,7 +963,7 @@ fn empty_collection_inference_is_not_a_struct_or_a_value_prefix() {
         (
             "val counts = {:}",
             "counts",
-            rastok::datatype::DataType::text_map(rastok::datatype::DataType::Variant),
+            rastok::datatype::DataType::string_map(rastok::datatype::DataType::Variant),
         ),
     ] {
         let source = format!(
@@ -2348,7 +2348,7 @@ fn the_review_round_three_matrix_holds() {
         "{bag:?}"
     );
     // Metadata keeps its deliberately narrower rule: one field has one
-    // type. B2 must not hide an int/text conflict behind `variant` or a
+    // type. B2 must not hide an int/string conflict behind `variant` or a
     // synthesized union.
     let source = "graph g : App {\n  input in: variant\n  operator o {\n    on in {\n      out = {\n        meta.app.x = 1\n        data = data\n      }\n    }\n  }\n  operator p {\n    on in {\n      out = {\n        meta.app.x = \"not an int\"\n        data = data\n      }\n    }\n  }\n  in -> o\n  o -> p\n  p -> out\n}\n";
     let bag = compile(
@@ -2909,7 +2909,7 @@ fn a_misplaced_malformed_call_refuses_once_for_the_malformation() {
 #[test]
 fn the_alias_boundary_keeps_its_variable() {
     // 255 and 256 links both compile AND keep the variable: the
-    // aliased hash equals the bare `text` hash — nothing is
+    // aliased hash equals the bare `string` hash — nothing is
     // silently dropped at the boundary. 257 refuses typed.
     let graph_with = |ty: &str| {
         format!(

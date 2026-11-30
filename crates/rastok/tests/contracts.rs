@@ -119,7 +119,7 @@ fn json_requests_refuse_uuid() {
     assert_non_json_request("uuid", "uuid");
 }
 #[test]
-fn json_requests_refuse_non_text_map_keys() {
+fn json_requests_refuse_non_string_map_keys() {
     assert_non_json_request("map<int, string>", "map");
 }
 #[test]
@@ -205,7 +205,7 @@ fn a_json_response_can_be_routed_directly_to_another_json_connector() {
 }
 
 #[test]
-fn a_process_service_json_request_with_a_text_kind_reaches_its_mock() {
+fn a_process_service_json_request_with_a_string_kind_reaches_its_mock() {
     let source = include_str!("fixtures/alpha_0_1_1/R-089-union-in-a-json-frame.rkg")
         .replace("kind: Kind", "kind: string")
         .replace("kind = Brief {}", "kind = \"brief\"");
@@ -761,7 +761,7 @@ graph g : App {
 }
 
 #[test]
-fn http_server_respond_requires_one_direct_text_correlator_only_when_roots_mix() {
+fn http_server_respond_requires_one_direct_string_correlator_only_when_roots_mix() {
     let direct = r#"
 graph direct : App {
   connector server : HttpServer {
@@ -825,7 +825,7 @@ graph mixed : App {
         "    timeout = duration(\"1s\")\n    correlate = meta.app.request_id",
     );
     compile_one(&attributed)
-        .expect("an explicitly attributed join output selects its retained Call by text token");
+        .expect("an explicitly attributed join output selects its retained Call by string token");
 }
 
 fn forged_http_client_error(
@@ -1274,7 +1274,7 @@ fn same_as_and_mode_selected_ports_resolve_without_a_second_type_authority() {
 
 #[test]
 fn a_mode_local_attribute_cannot_ambiguously_select_a_port_type() {
-    const SHAPE_TEXT: &[AttributeSpec] = &[AttributeSpec {
+    const SHAPE_STRING: &[AttributeSpec] = &[AttributeSpec {
         name: "shape",
         presence: Presence::Optional,
         domain: ValueDomain::Choice(&["text"]),
@@ -1312,7 +1312,7 @@ fn a_mode_local_attribute_cannot_ambiguously_select_a_port_type() {
                     protocol: None,
                     word: "a",
                     support: ModeSupport::Available,
-                    attributes: SHAPE_TEXT,
+                    attributes: SHAPE_STRING,
                 },
                 ContractMode {
                     protocol: None,
@@ -1703,7 +1703,7 @@ fn an_uncompilable_expression_default_is_a_sheet_defect() {
 
 #[test]
 fn a_default_outside_its_domain_is_a_sheet_defect() {
-    // `1` compiles and reduces — but it is no Text.
+    // `1` compiles and reduces — but it is not a string.
     const MISFIT: &[AttributeSpec] = &[AttributeSpec {
         name: "x",
         presence: Presence::Defaulted(DefaultValue::Expression("1")),
@@ -1912,7 +1912,7 @@ fn bytes_framing_is_contract_valid_and_binds_in_b7() {
 }
 
 #[test]
-fn a_choice_written_as_expression_text_names_the_bare_word() {
+fn a_choice_written_as_a_string_literal_names_the_bare_word() {
     let source = process_graph(
         "    mode = \"job\"\n    command = \"cat\" ; codec = lines\n    idempotent = true ; behavior = deterministic",
     );

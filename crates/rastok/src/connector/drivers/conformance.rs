@@ -180,7 +180,7 @@ pub struct InterleaveProbe {
     /// The second branch's payload — must differ from `a`.
     pub b: &'static str,
     /// Expected `out` value for each connector path. This makes the
-    /// correlation check protocol-neutral: Process text and File bytes pass
+    /// correlation check protocol-neutral: Process strings and File bytes pass
     /// through the same proof.
     pub expected: Vec<InterleaveExpectation>,
 }
@@ -1006,7 +1006,7 @@ fn prepare<'plan>(
         .map_err(|error| format!("the conformance composition cannot bind: {error}"))
 }
 
-fn submission(text: &str) -> IngressProposal {
+fn submission(message: &str) -> IngressProposal {
     IngressProposal {
         provenance: IngressProvenance::single(
             node::Path::new(["conformance"]).unwrap_or_else(|_| unreachable!("a valid path")),
@@ -1015,7 +1015,7 @@ fn submission(text: &str) -> IngressProposal {
             port: node::Port::new("in").unwrap_or_else(|_| unreachable!("a valid port")),
             data: Data::materialized(Value::Struct(vec![(
                 String::from("text"),
-                Value::String(String::from(text)),
+                Value::String(String::from(message)),
             )])),
             ext: Namespace::new(),
         },

@@ -85,12 +85,12 @@ rastok run <file.rkg>... [--file-root <dir>] [--deployment <profile.json>] [--js
 printf 'hello\n' | rastok run examples/echo.rkg --record echo.rkr
 ```
 
-Executes the App with physical Drivers. Each line of standard input is one
-text submission; App outputs go to standard output. Stdin does not decode JSON.
+Executes the App with physical Drivers. Each line of standard input is submitted
+as a string; App outputs go to standard output. Stdin does not decode JSON.
 Processes, file writes and network effects are real;
 Lab scenarios are not executed.
 
-A text value prints bare. Any other value prints as one line of JSON, the
+A string prints bare. Any other value prints as one line of JSON, the
 same projection the Lab uses in its reports. Protected fields remain redacted.
 Raw payloads without a materialized value retain their byte-to-text rendering.
 With several declared output ports, every line keeps its `port: value` prefix.

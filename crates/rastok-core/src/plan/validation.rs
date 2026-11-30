@@ -1504,8 +1504,8 @@ fn meta_target_known(
 }
 /// One zone schema, held whole (D-2026-08-10-1): SORTED and unique
 /// by field, flat keys prefix-free, every type inside the metadata
-/// leaf rule (`scalar | array<scalar>` | `variant`), and the standard
-/// standard leaves pinned to text.
+/// leaf rule (`scalar | array<scalar>` | `variant`), with standard
+/// leaves pinned to their declared types.
 fn schema_well_formed(
     zone: &'static str,
     schema: &[(alloc::string::String, DataType)],

@@ -19,7 +19,7 @@ use alloc::{
 /// canonical [`crate::datatype::DataType`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PortDataType {
-    /// UTF-8 text.
+    /// UTF-8 string.
     String,
     /// Variable-size opaque bytes.
     Bytes,
@@ -405,7 +405,7 @@ pub enum Presence {
 }
 
 /// A contract default — a closed-choice word or a closed, constant Rastok
-/// expression (text, lists and durations are already expressions; there is no
+/// expression (strings, lists and durations are already expressions; there is no
 /// second literal algebra).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DefaultValue {
@@ -430,13 +430,13 @@ pub enum ValueDomain {
     Boolean,
     /// One of a closed set of bare words.
     Choice(&'static [&'static str]),
-    /// A constant text value.
+    /// A constant string value.
     String,
     /// A constant opaque byte value.
     Bytes,
-    /// A constant list of text values.
+    /// A constant list of strings.
     StringList,
-    /// A non-empty, duplicate-free ordered list drawn from a closed text set.
+    /// A non-empty, duplicate-free ordered list drawn from a closed set of strings.
     ChoiceList(&'static [&'static str]),
     /// A constant duration value.
     Duration,
@@ -451,7 +451,7 @@ pub enum ValueDomain {
     TypedHttpHeaders,
     /// Extension request fields: ordinary-case names to ordered UTF-8 lines.
     CustomHttpHeaders,
-    /// A text-valued Rastok expression path over invocation data
+    /// A string-valued Rastok expression path over invocation data
     /// (`correlate = data.id`) — never a boot-phase constant or an arbitrary
     /// computed expression.
     ExprPath,
@@ -523,7 +523,7 @@ impl ValueDomain {
                 crate::datatype::DataType::String,
             )),
             Self::Duration => Some(crate::datatype::DataType::DURATION),
-            Self::StringMap => Some(crate::datatype::DataType::text_map(
+            Self::StringMap => Some(crate::datatype::DataType::string_map(
                 crate::datatype::DataType::String,
             )),
             Self::TypedHttpHeaders => None,
@@ -574,7 +574,7 @@ impl ValueDomain {
             },
             Self::Duration => matches!(value, crate::value::Value::Duration(_)),
             Self::ByteSize => {
-                matches!(value, crate::value::Value::String(text) if byte_size(text).is_some())
+                matches!(value, crate::value::Value::String(size) if byte_size(size).is_some())
             }
             Self::StringMap => match value {
                 crate::value::Value::Map(entries) => entries

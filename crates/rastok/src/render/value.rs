@@ -71,8 +71,8 @@ pub fn render_data(data: &Data, annotations: Option<&AnnotationTable>) -> String
         Data::Materialized(Value::Duration(nanos)) if !redacted => {
             return crate::time::Duration::from_nanoseconds(*nanos).to_string();
         }
-        Data::Materialized(Value::String(text)) if !redacted => {
-            return text.trim_end_matches('\n').to_string();
+        Data::Materialized(Value::String(value)) if !redacted => {
+            return value.trim_end_matches('\n').to_string();
         }
         Data::Encoded { .. } if redacted => return json!({ "redacted": true }).to_string(),
         Data::Encoded {
@@ -353,7 +353,7 @@ mod tests {
     }
 
     #[test]
-    fn terminal_text_and_raw_payloads_keep_their_line_rendering() {
+    fn terminal_string_and_raw_payloads_keep_their_line_rendering() {
         assert_eq!(
             render_data(&Data::materialized(Value::String("hello\n".into())), None),
             "hello"
@@ -364,7 +364,7 @@ mod tests {
     }
 
     #[test]
-    fn terminal_redaction_precedes_text_or_encoded_rendering() {
+    fn terminal_redaction_precedes_string_or_encoded_rendering() {
         let annotations = AnnotationTable::new(vec![(
             SchemaPath::root(),
             AnnotationSet::new(vec![DataAnnotation::Secret]).unwrap(),

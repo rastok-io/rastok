@@ -54,7 +54,7 @@ For the controls and source view, see [the debugger tour](../debugger.md).
 ## Read the program
 
 The file starts with `type Request = struct { ... }`. This names a payload
-shape with two text fields, `tenant` and `prompt`; it does not create a
+shape with two `string` fields, `tenant` and `prompt`; it does not create a
 request. `input in: Request` then uses that type on a port. The
 [type reference](../reference/types.md) explains structs and other type forms.
 

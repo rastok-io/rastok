@@ -61,7 +61,7 @@ pub enum EvalValue {
     Uint(u64),
     /// IEEE-754 double.
     Double(f64),
-    /// UTF-8 text.
+    /// UTF-8 string.
     String(String),
     /// Opaque bytes.
     Bytes(Vec<u8>),
@@ -90,9 +90,9 @@ pub enum EvalValue {
     Null,
     /// Ordered list; its resolved type, when static, enforces homogeneity.
     List(Vec<EvalValue>),
-    /// Text-keyed map; `BTreeMap` keeps iteration sorted by key.
+    /// String-keyed map; `BTreeMap` keeps iteration sorted by key.
     Map(BTreeMap<String, EvalValue>),
-    /// Map whose canonical key type is not text.
+    /// Map whose canonical key type is not string.
     KeyedMap(Vec<(EvalValue, EvalValue)>),
     /// Named fields in declaration order — the LOGICAL twin of
     /// [`Value::Struct`] (canonical tag 15, where a map is
@@ -1006,7 +1006,7 @@ pub enum Expr {
     },
     /// List literal.
     List(Vec<Expr>),
-    /// Map literal with text keys.
+    /// Map literal with string keys.
     MapLit(Vec<(String, Expr)>),
     /// A closed struct constructed by the host value grammar. Fields are
     /// canonicalized by UTF-8 name before this node enters HIR.
@@ -1404,7 +1404,7 @@ fn resolve_declared_members(
                 }
                 return Ok(());
             }
-            fits && !DataType::text_map(inferred).is_assignable_to(expected)
+            fits && !DataType::string_map(inferred).is_assignable_to(expected)
         }
         (
             Expr::Ternary {
@@ -1578,7 +1578,7 @@ pub fn bind_bounded_map_keys(
         return Err(*max);
     }
     let ty = DataType::Map(map.with_value(values.clone()));
-    assign_member(root, &DataType::text_map(values.clone()), &ty);
+    assign_member(root, &DataType::string_map(values.clone()), &ty);
     Ok(Some(ty))
 }
 
@@ -4238,7 +4238,7 @@ fn check_node(
                     values = join_types(&values, &ty);
                 }
             }
-            Ok(DataType::text_map(values))
+            Ok(DataType::string_map(values))
         }
         Expr::Struct(fields) => {
             let mut typed = Vec::with_capacity(fields.len());
@@ -5070,7 +5070,7 @@ pub fn literal_type(value: &Value) -> DataType {
         Value::Timestamp(_) => DataType::TIMESTAMP,
         Value::Null => DataType::Null,
         Value::Array(_) => DataType::array(DataType::Variant),
-        Value::Map(_) => DataType::text_map(DataType::Variant),
+        Value::Map(_) => DataType::string_map(DataType::Variant),
         Value::KeyedMap(_) => DataType::Variant,
         // No struct type exists in the annotation subset; the value
         // carries its own witness and types as dynamic.
@@ -5801,25 +5801,25 @@ fn apply_function(
         (Function::Asset, _) => Err(fault(String::from(
             "an asset call reached evaluation before build-time binding",
         ))),
-        (Function::Duration, [EvalValue::String(text)]) => parse_duration(text)
+        (Function::Duration, [EvalValue::String(input)]) => parse_duration(input)
             .map(EvalValue::Duration)
             .map_err(|error| fault(String::from(error.message()))),
-        (Function::Timestamp, [EvalValue::String(text)]) => {
-            parse_timestamp(text).map(EvalValue::Timestamp)
+        (Function::Timestamp, [EvalValue::String(input)]) => {
+            parse_timestamp(input).map(EvalValue::Timestamp)
         }
-        (Function::Decimal, [EvalValue::String(text)]) => {
-            match crate::json::parse_declared_number(text) {
+        (Function::Decimal, [EvalValue::String(input)]) => {
+            match crate::json::parse_declared_number(input) {
                 Ok(crate::json::DeclaredNumber::Int(value)) => Ok(EvalValue::Int(value)),
                 Ok(crate::json::DeclaredNumber::Decimal { unscaled, scale }) => {
                     Ok(EvalValue::Decimal { unscaled, scale })
                 }
                 Err(reason) => Err(fault(alloc::format!(
-                    "the text is not an exact decimal: {reason}"
+                    "the string is not an exact decimal: {reason}"
                 ))),
             }
         }
-        (Function::Size, [EvalValue::String(text)]) => {
-            Ok(EvalValue::Int(text.chars().count() as i64))
+        (Function::Size, [EvalValue::String(input)]) => {
+            Ok(EvalValue::Int(input.chars().count() as i64))
         }
         (Function::Size, [EvalValue::Bytes(bytes)]) => Ok(EvalValue::Int(bytes.len() as i64)),
         (Function::Size, [EvalValue::List(items)]) => Ok(EvalValue::Int(items.len() as i64)),
@@ -6044,7 +6044,7 @@ enum DurationError {
 impl DurationError {
     fn message(&self) -> &'static str {
         match self {
-            Self::Invalid => "the text is not a valid duration",
+            Self::Invalid => "the string is not a valid duration",
             Self::Subnanosecond => "each duration component must resolve to whole nanoseconds",
         }
     }
@@ -6052,9 +6052,11 @@ impl DurationError {
 
 /// Reads each decimal component exactly before summing; the leading minus
 /// applies to the entire duration, including the magnitude of `i64::MIN`.
-fn parse_duration(text: &str) -> Result<i64, DurationError> {
+fn parse_duration(input: &str) -> Result<i64, DurationError> {
     use DurationError::{Invalid, Subnanosecond};
-    let (negative, mut rest) = text.strip_prefix('-').map_or((false, text), |s| (true, s));
+    let (negative, mut rest) = input
+        .strip_prefix('-')
+        .map_or((false, input), |s| (true, s));
     if rest.is_empty() {
         return Err(Invalid);
     }
@@ -6113,9 +6115,9 @@ fn parse_duration(text: &str) -> Result<i64, DurationError> {
 }
 
 /// Parses the one civil spelling shared with typed JSON responses.
-fn parse_timestamp(text: &str) -> Result<crate::time::Timestamp, Error> {
-    crate::time::Timestamp::parse_utc(text)
-        .ok_or_else(|| fault(String::from("the text is not a valid UTC timestamp")))
+fn parse_timestamp(input: &str) -> Result<crate::time::Timestamp, Error> {
+    crate::time::Timestamp::parse_utc(input)
+        .ok_or_else(|| fault(String::from("the string is not a valid UTC timestamp")))
 }
 
 #[cfg(test)]
@@ -6239,7 +6241,7 @@ mod tests {
     }
 
     #[test]
-    fn scalar_text_recovers_declared_scales_instants_and_duration_extremes() {
+    fn scalar_string_recovers_declared_scales_instants_and_duration_extremes() {
         let sig = Signature::new();
         let empty = BTreeMap::new();
         for (literal, expected) in [
@@ -6292,7 +6294,7 @@ mod tests {
     }
 
     #[test]
-    fn scalar_text_uses_declared_float_width_not_the_carrier() {
+    fn scalar_string_uses_declared_float_width_not_the_carrier() {
         let single = compile("string(x)", &Signature::new().with("x", DataType::FLOAT)).unwrap();
         let double = compile("string(x)", &Signature::new().with("x", DataType::DOUBLE)).unwrap();
         let carrier = f64::from(2.1_f32);
@@ -6349,7 +6351,7 @@ mod tests {
     }
 
     #[test]
-    fn scalar_text_has_no_quotes_integer_suffixes_or_enum_type_prefix() {
+    fn scalar_string_has_no_quotes_integer_suffixes_or_enum_type_prefix() {
         let status = crate::datatype::EnumType::new(vec![String::from("Cancelled")]).unwrap();
         for (ty, value, expected) in [
             (DataType::String, EvalValue::String("as is".into()), "as is"),
@@ -6384,7 +6386,7 @@ mod tests {
     }
 
     #[test]
-    fn scalar_text_refuses_unsupported_types_even_in_a_transported_call() {
+    fn scalar_string_refuses_unsupported_types_even_in_a_transported_call() {
         use crate::datatype::{DateUnit, IntervalUnit, TemporalType, TimeUnit, TimeZone};
         let args = vec![Expr::Path(vec![String::from("x")])];
         let call = Expr::Call {
@@ -6419,7 +6421,7 @@ mod tests {
     }
 
     #[test]
-    fn scalar_text_nests_within_the_existing_expression_budget() {
+    fn scalar_string_nests_within_the_existing_expression_budget() {
         let sig = Signature::new().with("x", DataType::String);
         let count = MAX_EXPRESSION_DEPTH - 1;
         let source = format!("{}x{}", "string(".repeat(count), ")".repeat(count));
@@ -6505,19 +6507,19 @@ mod tests {
                 EvalValue::String("a".into()),
             ),
             (
-                DataType::text_map(DataType::String),
+                DataType::string_map(DataType::String),
                 Value::Map(BTreeMap::from([("a".into(), Value::String("a".into()))])),
                 "ROOT[?'a'].orValue('none')",
                 EvalValue::String("a".into()),
             ),
             (
-                DataType::text_map(DataType::String),
+                DataType::string_map(DataType::String),
                 Value::Map(BTreeMap::from([("a".into(), Value::String("a".into()))])),
                 "has(ROOT.a)",
                 EvalValue::Bool(true),
             ),
             (
-                DataType::text_map(DataType::String),
+                DataType::string_map(DataType::String),
                 Value::Map(BTreeMap::new()),
                 "has(ROOT.a)",
                 EvalValue::Bool(false),
@@ -6782,7 +6784,7 @@ mod tests {
             ),
             (
                 "[{\"first\": null, \"second\": data}]",
-                DataType::array(DataType::text_map(optional)),
+                DataType::array(DataType::string_map(optional)),
             ),
             ("[1, 2147483648]", DataType::array(DataType::LONG)),
         ] {
@@ -6822,8 +6824,8 @@ mod tests {
             ),
             (
                 r#"{ "a": a, "b": b }"#,
-                DataType::text_map(DataType::Number),
-                DataType::text_map(DataType::Number),
+                DataType::string_map(DataType::Number),
+                DataType::string_map(DataType::Number),
             ),
         ] {
             assert_eq!(compile(source, &sig).unwrap().ty, untyped);
@@ -7155,10 +7157,10 @@ mod tests {
         for (source, expected) in [
             ("[]", DataType::array(DataType::String)),
             ("[[]]", DataType::array(DataType::array(DataType::String))),
-            ("{}", DataType::text_map(DataType::INT)),
+            ("{}", DataType::string_map(DataType::INT)),
             (
                 r#"{"first": []}"#,
-                DataType::text_map(DataType::array(DataType::String)),
+                DataType::string_map(DataType::array(DataType::String)),
             ),
             (
                 "{}",
@@ -7297,7 +7299,7 @@ mod tests {
         let ty = DataType::Map(MapType::new(DataType::BoundedString(3), DataType::LONG).unwrap());
         let sig = Signature::new()
             .with("n", DataType::LONG)
-            .with("m", DataType::text_map(DataType::LONG));
+            .with("m", DataType::string_map(DataType::LONG));
         let claimed = |expr| Expr::As {
             expr: Box::new(expr),
             target: Box::new(NarrowTarget::Type(Box::new(NarrowType::new(ty.clone())))),
@@ -7356,7 +7358,7 @@ mod tests {
             assert_eq!(eval(&optional, &before), Ok(EvalValue::Bool(true)));
             assert_eq!(eval(&optional, &after), Ok(EvalValue::Bool(true)));
         }
-        let signature = Signature::new().with("entries", DataType::text_map(DataType::String));
+        let signature = Signature::new().with("entries", DataType::string_map(DataType::String));
         assert!(compile("entries.key", &signature).is_err());
         let member = Tree {
             root: Expr::Path(vec!["entries".into(), "key".into()]),
@@ -7436,7 +7438,7 @@ mod tests {
     fn structural_projection_keeps_its_existing_tree_after_a_type_test() {
         let signature = Signature::new()
             .with("data", DataType::Variant)
-            .with_type("Object", DataType::text_map(DataType::Variant));
+            .with_type("Object", DataType::string_map(DataType::Variant));
         let predicate = compile("data is Object", &signature).unwrap();
         let scope = signature.narrowed_by(&predicate.root);
         assert!(compile("data[\"value\"]", &scope).is_err());
@@ -7748,7 +7750,7 @@ mod tests {
     #[test]
     fn optional_variant_map_access_keeps_the_dynamic_type_and_absence_is_null() {
         let signature = Signature::new()
-            .with("m", DataType::text_map(DataType::Variant))
+            .with("m", DataType::string_map(DataType::Variant))
             .with("k", DataType::String);
         let tree = compile_ok("m[?k]", &signature);
         assert_eq!(tree.ty, DataType::Variant);
@@ -7877,7 +7879,7 @@ mod tests {
                     .iter()
                     .map(|(key, value)| {
                         let Key::String(key) = key else {
-                            panic!("the compatible corpus uses text map keys only");
+                            panic!("the compatible corpus uses string map keys only");
                         };
                         ((*key).as_ref().clone(), oracle_value(value.clone()))
                     })
@@ -8351,7 +8353,7 @@ mod tests {
     #[test]
     fn structural_and_tagged_unions_use_the_same_narrowing_path() {
         let structural = DataType::structural_union(alloc::vec![DataType::String, DataType::INT])
-            .expect("text and int are disjoint");
+            .expect("string and int are disjoint");
         let structural_signature = Signature::new()
             .with("data", DataType::Variant)
             .with_type("Payload", structural.clone());
@@ -8561,7 +8563,7 @@ mod tests {
             "session.key + 1",
             &Signature::new().with("session.key", DataType::String),
         );
-        assert!(typed.is_err(), "text + int must not type-check");
+        assert!(typed.is_err(), "string + int must not type-check");
     }
 
     #[test]
@@ -8575,7 +8577,7 @@ mod tests {
 
     #[test]
     fn has_checks_presence_without_reading_a_missing_member() {
-        let signature = Signature::new().with("data", DataType::text_map(DataType::Variant));
+        let signature = Signature::new().with("data", DataType::string_map(DataType::Variant));
         let tree = compile_ok("has(data.usage)", &signature);
         for (object, present) in [
             (BTreeMap::new(), false),
@@ -8596,7 +8598,7 @@ mod tests {
 
     #[test]
     fn has_is_a_selector_not_an_optional_access_or_type_test() {
-        let signature = Signature::new().with("data", DataType::text_map(DataType::Variant));
+        let signature = Signature::new().with("data", DataType::string_map(DataType::Variant));
         for source in [
             "has()",
             "has(data)",
@@ -8651,7 +8653,7 @@ mod tests {
     fn has_keeps_receiver_errors_and_rechecks_internal_arguments() {
         let signature = Signature::new().with(
             "data",
-            DataType::text_map(DataType::text_map(DataType::Variant)),
+            DataType::string_map(DataType::string_map(DataType::Variant)),
         );
         assert!(compile("has(data.usage.tokens)", &signature).is_err());
         let tree = Tree {
@@ -8732,7 +8734,7 @@ mod tests {
 
     #[test]
     fn has_on_typed_maps_matches_the_pinned_cel_presence_oracle() {
-        let signature = Signature::new().with("data", DataType::text_map(DataType::Variant));
+        let signature = Signature::new().with("data", DataType::string_map(DataType::Variant));
         for (entries, expected) in [
             (BTreeMap::new(), false),
             (BTreeMap::from([(String::from("usage"), Value::Null)]), true),
@@ -8789,30 +8791,31 @@ mod tests {
             &Signature::new().with("x", DataType::String),
         )
         .unwrap();
-        for text in ["0.1ns", "0.0000001ms", "1s0.5ns0.5ns", ".000000000001m"] {
-            let input = BTreeMap::from([("x".into(), EvalValue::String(text.into()))]);
+        for spelling in ["0.1ns", "0.0000001ms", "1s0.5ns0.5ns", ".000000000001m"] {
+            let input = BTreeMap::from([("x".into(), EvalValue::String(spelling.into()))]);
             assert_eq!(
                 eval(&dynamic, &input).unwrap(),
                 EvalValue::Bool(true),
-                "{text}"
+                "{spelling}"
             );
-            let errors = compile(&format!(r#"duration("{text}")"#), &Signature::new()).unwrap_err();
+            let errors =
+                compile(&format!(r#"duration("{spelling}")"#), &Signature::new()).unwrap_err();
             assert!(
                 errors[0].message.contains("whole nanoseconds"),
-                "{text}: {errors:?}"
+                "{spelling}: {errors:?}"
             );
         }
-        for text in [
+        for spelling in [
             "9223372036854775808ns",
             "-9223372036854775809ns",
             "1.2.3s",
             ".s",
         ] {
-            let input = BTreeMap::from([("x".into(), EvalValue::String(text.into()))]);
+            let input = BTreeMap::from([("x".into(), EvalValue::String(spelling.into()))]);
             assert_eq!(
                 eval(&dynamic, &input).unwrap(),
                 EvalValue::Bool(true),
-                "{text}"
+                "{spelling}"
             );
         }
     }

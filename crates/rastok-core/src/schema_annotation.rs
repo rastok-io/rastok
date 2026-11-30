@@ -769,7 +769,7 @@ pub(crate) mod tests {
     fn paths_distinguish_fields_collections_and_union_cases() {
         let payload = StructType::new(vec![TypeField::new(
             "items",
-            DataType::array(DataType::text_map(DataType::String)),
+            DataType::array(DataType::string_map(DataType::String)),
         )])
         .unwrap_or_else(|error| panic!("valid payload: {error}"));
         let union = TaggedUnionType::new(vec![

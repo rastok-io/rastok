@@ -75,11 +75,11 @@ fn input_routes() -> DeliveryRoutes {
     routes
 }
 
-fn input(text: &str, routes: &DeliveryRoutes) -> envelope::Delivery {
+fn input(message: &str, routes: &DeliveryRoutes) -> envelope::Delivery {
     let mut data = BTreeMap::new();
     data.insert(
         String::from("text"),
-        envelope::Value::String(String::from(text)),
+        envelope::Value::String(String::from(message)),
     );
     let id = envelope::Id::derive(
         rastok::envelope::IdKind::Root,
@@ -101,7 +101,7 @@ fn singleton() -> instance::Generation {
     instance::Generation::new(instance::InstanceAddress::singleton(&owner), 0)
 }
 
-fn text_key(value: &str) -> instance::Generation {
+fn string_key(value: &str) -> instance::Generation {
     let owner = node::OwnerPath::new(["probe"]).expect("valid owner");
     let address = instance::InstanceAddress::new(
         &owner,
@@ -111,7 +111,7 @@ fn text_key(value: &str) -> instance::Generation {
             value: rastok::value::Value::String(String::from(value)),
         }],
     )
-    .expect("text is a canonical instance key");
+    .expect("a string is a canonical instance key");
     instance::Generation::new(address, 0)
 }
 
@@ -157,8 +157,8 @@ fn shared_delivery_routes_keep_per_source_instance_cursors() {
     let routes = input_routes();
     let mut mailboxes = Mailboxes::new(4);
     let target = singleton();
-    let alice = text_key("alice");
-    let bob = text_key("bob");
+    let alice = string_key("alice");
+    let bob = string_key("bob");
     let envelope = input("same route", &routes).envelope;
     for source in [&alice, &bob, &alice, &bob] {
         mailboxes
@@ -544,8 +544,8 @@ fn a_faulted_transaction_changes_nothing() {
 fn state_is_isolated_between_keys() {
     let (plan, slot) = probe();
     let mut instances = State::new();
-    let alice = text_key("alice");
-    let bob = text_key("bob");
+    let alice = string_key("alice");
+    let bob = string_key("bob");
     instances
         .apply(
             &plan,

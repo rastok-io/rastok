@@ -448,12 +448,12 @@ mod real {
         runtime::execution::Execution,
     };
 
-    fn input(port: &str, text: &str) -> IngressProposal {
+    fn input(port: &str, message: &str) -> IngressProposal {
         IngressProposal {
             provenance: IngressProvenance::single(rastok::node::Path::new(["test"]).unwrap()),
             draft: EnvelopeDraft {
                 port: rastok::node::Port::new(port).unwrap(),
-                data: Data::materialized(Value::String(text.into())),
+                data: Data::materialized(Value::String(message.into())),
                 ext: Namespace::new(),
             },
             sequence: IngressSequence::Next,
@@ -496,11 +496,11 @@ mod real {
         let mut journal = MemJournal::new(GraphVersion(1));
         let registry = hosted_registry(None).unwrap();
         let mut world = RuntimeDrivers::prepare(&compiled.plan, &registry).unwrap();
-        for (i, text) in ["hello", "again", "quit", "fresh", "quit"]
+        for (i, message) in ["hello", "again", "quit", "fresh", "quit"]
             .iter()
             .enumerate()
         {
-            let mut submission = input("in", text);
+            let mut submission = input("in", message);
             // A websocket resource token carried by the sender cannot select
             // a Process resource. Its exact Node instance owns that choice.
             submission.draft.ext.insert(
@@ -597,7 +597,7 @@ mod real {
             "command = \"cat\"",
             r#"command = "/bin/sh"; args = ["-c", "read line; printf '1\\n{invalid}\\n'"]"#,
         );
-        // The separate Lab script uses text; only the graph is needed here.
+        // The separate Lab script sends strings; only the graph is needed here.
         let graph = source.split("lab resident").next().unwrap();
         let compiled = compile(&[graph], &ContractCatalog::try_m0().unwrap()).unwrap();
         let registry = hosted_registry(None).unwrap();

@@ -25,7 +25,7 @@ The core materialized carriers cover every logical family in this profile.
 They normalize widths and representation parameters rather than copying the
 schema into each value: narrower floats promote exactly to binary64, fixed
 collections use their ordinary byte/array carrier, temporal counts normalize
-to the canonical units in [`types.md`](types.md), and non-text maps carry
+to the canonical units in [`types.md`](types.md), and maps with non-string keys carry
 canonical typed keys. `DataType::check_value_type` checks the omitted width, length,
 unit, timezone and key constraints recursively. The B1 conformance matrix
 exercises representative JSON, Avro and Arrow values; parsing and reverse

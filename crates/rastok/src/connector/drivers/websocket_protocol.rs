@@ -103,7 +103,7 @@ fn static_value(
 }
 
 #[cfg(feature = "hosted-websocket")]
-fn required_static_text(
+fn required_static_string(
     spec: &crate::plan::ConnectorSpec,
     name: &str,
 ) -> Result<String, super::DriverFactoryError> {
@@ -116,7 +116,7 @@ fn required_static_text(
 }
 
 #[cfg(feature = "hosted-websocket")]
-fn optional_static_text(
+fn optional_static_string(
     spec: &crate::plan::ConnectorSpec,
     name: &str,
 ) -> Result<Option<String>, super::DriverFactoryError> {
@@ -144,12 +144,12 @@ fn optional_static_bytes(
 }
 
 #[cfg(feature = "hosted-websocket")]
-fn static_text_array(
+fn static_string_array(
     spec: &crate::plan::ConnectorSpec,
     name: &str,
 ) -> Result<Vec<String>, super::DriverFactoryError> {
     match static_value(spec, name)? {
-        Some(value) => text_array(value).ok_or_else(|| {
+        Some(value) => string_array(value).ok_or_else(|| {
             super::DriverFactoryError::new(format!(
                 "the hosted WebSocketServer `{name}` setting does not have type array<string>"
             ))
@@ -197,8 +197,8 @@ pub(crate) fn bind_server_routes(
                 )));
             }
         };
-        let listen = required_static_text(spec, "listen")?;
-        let route_path = required_static_text(spec, "path")?;
+        let listen = required_static_string(spec, "listen")?;
+        let route_path = required_static_string(spec, "path")?;
         if !route_path.starts_with('/') || route_path.contains(['?', '#']) {
             return Err(super::DriverFactoryError::new(format!(
                 "the hosted WebSocketServer path `{route_path}` at `{path}` is not absolute"
@@ -213,7 +213,7 @@ pub(crate) fn bind_server_routes(
                 "the hosted WebSocketServer message bound at `{path}` is unresolved"
             ))
         })?;
-        let versions = static_text_array(spec, "versions")?;
+        let versions = static_string_array(spec, "versions")?;
         if versions.is_empty() {
             return Err(super::DriverFactoryError::new(format!(
                 "the hosted WebSocketServer version preference at `{path}` is empty"
@@ -230,15 +230,15 @@ pub(crate) fn bind_server_routes(
                 ))
             })?;
         routes.push(WebSocketServerBinding {
-            allowed_origins: static_text_array(spec, "allowed_origins")?,
-            auth_bearer: optional_static_text(spec, "auth_bearer")?,
+            allowed_origins: static_string_array(spec, "allowed_origins")?,
+            auth_bearer: optional_static_string(spec, "auth_bearer")?,
             codec,
             headers,
             listen,
             max_message,
             node: path.clone(),
             path: route_path,
-            subprotocols: static_text_array(spec, "subprotocols")?,
+            subprotocols: static_string_array(spec, "subprotocols")?,
             tls_certificate: optional_static_bytes(spec, "tls_certificate")?,
             tls_private_key: optional_static_bytes(spec, "tls_private_key")?,
             versions,
@@ -253,7 +253,7 @@ fn prepared_value(prepared: &PreparedRequest) -> Option<Value> {
 }
 
 #[cfg(feature = "hosted-websocket")]
-fn optional_text(value: Value) -> Option<Option<String>> {
+fn optional_string(value: Value) -> Option<Option<String>> {
     match value {
         Value::Null => Some(None),
         Value::String(value) => Some(Some(value)),
@@ -271,7 +271,7 @@ fn optional_bytes(value: Value) -> Option<Option<Vec<u8>>> {
 }
 
 #[cfg(feature = "hosted-websocket")]
-fn text_array(value: Value) -> Option<Vec<String>> {
+fn string_array(value: Value) -> Option<Vec<String>> {
     let Value::Array(values) = value else {
         return None;
     };
@@ -330,7 +330,7 @@ pub(crate) fn decode_client_open(prepared: &PreparedRequest) -> Option<WebSocket
         return None;
     };
     let mut fields: BTreeMap<_, _> = fields.into_iter().collect();
-    let auth_bearer = optional_text(fields.remove("auth_bearer")?)?;
+    let auth_bearer = optional_string(fields.remove("auth_bearer")?)?;
     let Value::String(codec) = fields.remove("codec")? else {
         return None;
     };
@@ -338,14 +338,14 @@ pub(crate) fn decode_client_open(prepared: &PreparedRequest) -> Option<WebSocket
     let Value::Bytes(initial_message) = fields.remove("initial_message")? else {
         return None;
     };
-    let subprotocols = text_array(fields.remove("subprotocols")?)?;
+    let subprotocols = string_array(fields.remove("subprotocols")?)?;
     let tls_ca = optional_bytes(fields.remove("tls_ca")?)?;
     let tls_certificate = optional_bytes(fields.remove("tls_certificate")?)?;
     let tls_private_key = optional_bytes(fields.remove("tls_private_key")?)?;
     let Value::String(url) = fields.remove("url")? else {
         return None;
     };
-    let versions = text_array(fields.remove("versions")?)?;
+    let versions = string_array(fields.remove("versions")?)?;
     let Value::Enum(zero_rtt) = fields.remove("zero_rtt")? else {
         return None;
     };

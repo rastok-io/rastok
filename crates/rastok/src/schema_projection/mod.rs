@@ -173,7 +173,7 @@ pub(crate) fn object(entries: impl IntoIterator<Item = (String, Value)>) -> Valu
     Value::Map(entries.into_iter().collect::<BTreeMap<_, _>>())
 }
 
-pub(crate) fn text(value: impl Into<String>) -> Value {
+pub(crate) fn string(value: impl Into<String>) -> Value {
     Value::String(value.into())
 }
 
@@ -202,9 +202,9 @@ pub(crate) fn as_array<'a>(value: &'a Value, path: &str) -> Result<&'a [Value], 
     }
 }
 
-pub(crate) fn as_text<'a>(value: &'a Value, path: &str) -> Result<&'a str, ProjectionError> {
+pub(crate) fn as_string<'a>(value: &'a Value, path: &str) -> Result<&'a str, ProjectionError> {
     match value {
-        Value::String(text) => Ok(text),
+        Value::String(value) => Ok(value),
         _ => Err(ProjectionError::new(
             path,
             LossReason::InvalidSchema,

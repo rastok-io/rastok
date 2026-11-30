@@ -917,8 +917,8 @@ impl Checker<'_, '_> {
             } => {
                 let literal = |checker: &mut Self, value: &expr::Expr| -> Option<String> {
                     match value {
-                        expr::Expr::Literal(crate::value::Value::String(text)) => {
-                            Some(text.clone())
+                        expr::Expr::Literal(crate::value::Value::String(literal)) => {
+                            Some(literal.clone())
                         }
                         _ => {
                             checker.bag.push(
@@ -3451,7 +3451,7 @@ impl Checker<'_, '_> {
                     let read = expr::Expr::Index {
                         base: Box::new(super::constants::typed_literal(
                             object,
-                            DataType::text_map(DataType::Variant),
+                            DataType::string_map(DataType::Variant),
                         )),
                         index: Box::new(expr::Expr::Literal(Value::String(member.clone()))),
                     };
@@ -4113,9 +4113,9 @@ impl Checker<'_, '_> {
                     crate::connector::contract::ValueDomain::Choice(words),
                     AttrValue::Const(constant),
                 ) => match &constant.value {
-                    crate::value::Value::String(text) if words.contains(&text.as_str()) => {
+                    crate::value::Value::String(value) if words.contains(&value.as_str()) => {
                         Some(format!(
-                            "expected one of {} as a bare word; `\"{text}\"` is a string; write `{text}`",
+                            "expected one of {} as a bare word; `\"{value}\"` is a string; write `{value}`",
                             words.join(", ")
                         ))
                     }
@@ -5958,7 +5958,7 @@ impl Checker<'_, '_> {
                     .with_field("detail", detail.to_string()),
             );
         };
-        // One text literal after ordinary frontend-argument parsing.
+        // One string literal after ordinary frontend-argument parsing.
         // Parentheses and a trailing comma are presentation; an
         // operator expression is not a build-time literal.
         let string_arg = |checker: &mut Self, value: &SynValue| -> Option<String> {
@@ -7386,7 +7386,7 @@ impl Checker<'_, '_> {
             },
             None => None,
         };
-        let ty = bound.unwrap_or_else(|| DataType::text_map(values));
+        let ty = bound.unwrap_or_else(|| DataType::string_map(values));
         self.checked_expression_depth(expr::Tree { root, ty }, at)
     }
 
@@ -7410,14 +7410,14 @@ impl Checker<'_, '_> {
             .ok()
     }
 
-    /// Compiles an expression that MUST be one text literal — map
+    /// Compiles an expression that MUST be one string literal — map
     /// keys and the STRING arguments of `asset`/`base64`. The Rastok expression
     /// compiler owns the escape rule; an expression, however
     /// string-shaped its spelling, refuses.
     fn string_literal(&mut self, expr: &ExprSource) -> Option<String> {
         let tree = self.expr(expr, &expr::Signature::new())?;
         match tree.root {
-            expr::Expr::Literal(crate::value::Value::String(text)) => Some(text),
+            expr::Expr::Literal(crate::value::Value::String(key)) => Some(key),
             _ => {
                 self.bag.push(
                     Diagnostic::new(
@@ -9145,7 +9145,7 @@ fn value_type(value: &crate::value::Value) -> Result<DataType, TypeError> {
                     None => item,
                 });
             }
-            DataType::text_map(element.unwrap_or(DataType::Variant))
+            DataType::string_map(element.unwrap_or(DataType::Variant))
         }
         crate::value::Value::Enum(_)
         | crate::value::Value::StructuralUnion { .. }

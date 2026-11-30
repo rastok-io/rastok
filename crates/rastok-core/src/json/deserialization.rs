@@ -205,9 +205,9 @@ fn deserialize_at(
                 zone: TimeZone::Utc,
                 ..
             }),
-            Value::String(text),
+            Value::String(spelling),
         ) => Value::Timestamp(
-            crate::time::Timestamp::parse_utc(&text)
+            crate::time::Timestamp::parse_utc(&spelling)
                 .ok_or_else(|| refusal(ConformanceReason::TypeMismatch))?,
         ),
         (_, value) => value,
@@ -290,7 +290,7 @@ mod tests {
             ("ids", DataType::array(DataType::LONG)),
             (
                 "amounts",
-                DataType::text_map(
+                DataType::string_map(
                     DataType::Decimal(DecimalType::new(10, 2).unwrap())
                         .optional()
                         .unwrap(),
@@ -428,7 +428,7 @@ mod tests {
         let choice = DataType::Enum(EnumType::new(vec![String::from("ok")]).unwrap());
         let ty = record(vec![(
             "rows",
-            DataType::array(DataType::text_map(choice.optional().unwrap())),
+            DataType::array(DataType::string_map(choice.optional().unwrap())),
         )]);
         let value = read(&ty, r#"{"rows":[{"one":"ok","two":null}]}"#).unwrap();
         assert!(ty.accepts(&value));
@@ -505,7 +505,7 @@ mod tests {
         let row = record(vec![("value", DataType::UINT.optional().unwrap())]);
         let ty = record(vec![
             ("rows", DataType::array(row.clone())),
-            ("map", DataType::text_map(row)),
+            ("map", DataType::string_map(row)),
             ("raw", DataType::Variant),
         ]);
         let (value, _) = crate::json::parse_value(

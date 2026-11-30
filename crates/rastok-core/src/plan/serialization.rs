@@ -1651,7 +1651,7 @@ fn schema_from(tree: &Cbor) -> Result<Vec<(String, DataType)>, DecodeError> {
 
 fn node_from(tree: &Cbor) -> Result<Node, DecodeError> {
     let fields = map_of(tree, "Node")?;
-    let path_text = text_of(get(fields, 1, "Node path")?, "Node path")?;
+    let path_text = string_of(get(fields, 1, "Node path")?, "Node path")?;
     let path = if path_text.is_empty() {
         node::OwnerPath::root()
     } else {
@@ -1723,12 +1723,12 @@ fn retry_spec_from(tree: &Cbor) -> Result<super::RetrySpec, DecodeError> {
         attempts: plan_constant_from(get(fields, 1, "Retry attempts")?)?,
         cases: array_of(get(fields, 2, "Retry cases")?, "Retry cases")?
             .iter()
-            .map(|value| text_of(value, "Retry case").map(ToString::to_string))
+            .map(|value| string_of(value, "Retry case").map(ToString::to_string))
             .collect::<Result<_, _>>()?,
         delay: find(fields, 3).map(loop_delay_from).transpose()?,
-        entry: node::Port::new(text_of(get(fields, 4, "Retry entry")?, "Retry entry")?)
+        entry: node::Port::new(string_of(get(fields, 4, "Retry entry")?, "Retry entry")?)
             .map_err(|_| err("Retry entry"))?,
-        terminal: node::Port::new(text_of(
+        terminal: node::Port::new(string_of(
             get(fields, 5, "Retry terminal")?,
             "Retry terminal",
         )?)
@@ -1739,12 +1739,12 @@ fn retry_spec_from(tree: &Cbor) -> Result<super::RetrySpec, DecodeError> {
 fn loop_spec_from(tree: &Cbor) -> Result<LoopSpec, DecodeError> {
     let fields = map_of(tree, "Loop specification")?;
     Ok(LoopSpec {
-        entry: node::Port::new(text_of(get(fields, 4, "Loop entry")?, "Loop entry")?)
+        entry: node::Port::new(string_of(get(fields, 4, "Loop entry")?, "Loop entry")?)
             .map_err(|_| err("Loop entry"))?,
         terminals: array_of(get(fields, 5, "Loop terminals")?, "Loop terminals")?
             .iter()
             .map(|port| {
-                node::Port::new(text_of(port, "Loop terminal")?).map_err(|_| err("Loop terminal"))
+                node::Port::new(string_of(port, "Loop terminal")?).map_err(|_| err("Loop terminal"))
             })
             .collect::<Result<_, _>>()?,
         fuel: find(fields, 1).map(plan_constant_from).transpose()?,
@@ -1756,7 +1756,7 @@ fn loop_spec_from(tree: &Cbor) -> Result<LoopSpec, DecodeError> {
                     return Err(err("Loop exhaustion target"));
                 };
                 Ok(super::LoopExpiredOutput {
-                    port: node::Port::new(text_of(port, "Loop exhaustion port")?)
+                    port: node::Port::new(string_of(port, "Loop exhaustion port")?)
                         .map_err(|_| err("Loop exhaustion port"))?,
                     ty: type_from(ty)?,
                 })
@@ -1930,7 +1930,7 @@ fn annotation_from(tree: &Cbor) -> Result<DataAnnotation, DecodeError> {
 fn owner_value_from(tree: &Cbor) -> Result<OwnerValue, DecodeError> {
     let fields = map_of(tree, "owner value")?;
     Ok(OwnerValue {
-        name: text_of(get(fields, 1, "owner value name")?, "owner value name")?.to_string(),
+        name: string_of(get(fields, 1, "owner value name")?, "owner value name")?.to_string(),
         site: site_from(get(fields, 2, "owner value site")?)?,
         expr: tree_from(get(fields, 3, "owner value expression")?)?,
         resolved: find(fields, 4).map(value_from).transpose()?,
@@ -1947,7 +1947,7 @@ fn spec_from(tree: &Cbor) -> Result<ConnectorSpec, DecodeError> {
         return Err(err("unknown Connector field"));
     }
     let contract =
-        crate::connector::ContractId::parse(text_of(get(pairs, 1, "contract")?, "contract")?)
+        crate::connector::ContractId::parse(string_of(get(pairs, 1, "contract")?, "contract")?)
             .map_err(|reason| DecodeError::Malformed(format!("invalid connector id: {reason}")))?;
     let behavior = match get(pairs, 2, "behavior")? {
         Cbor::Uint(1) => node::Behavior::Deterministic,
@@ -1960,7 +1960,7 @@ fn spec_from(tree: &Cbor) -> Result<ConnectorSpec, DecodeError> {
         match parts {
             [name, setting] => {
                 attributes.push((
-                    text_of(name, "attribute name")?.to_string(),
+                    string_of(name, "attribute name")?.to_string(),
                     attr_from(setting)?,
                 ));
             }
@@ -2038,7 +2038,7 @@ fn port_decl_from(tree: &Cbor) -> Result<PortDecl, DecodeError> {
 
 fn var_from(tree: &Cbor) -> Result<VarCell, DecodeError> {
     let pairs = map_of(tree, "var")?;
-    let name = text_of(get(pairs, 1, "var name")?, "var name")?.to_string();
+    let name = string_of(get(pairs, 1, "var name")?, "var name")?.to_string();
     let ty = type_from(get(pairs, 2, "var type")?)?;
     let init = match find(pairs, 3) {
         Some(value) => Some(value_from(value)?),
@@ -2161,7 +2161,7 @@ fn target_from(tree: &Cbor) -> Result<WriteTarget, DecodeError> {
         [Cbor::Uint(1), Cbor::Array(segments)] => Ok(WriteTarget::Data(
             segments
                 .iter()
-                .map(|seg| Ok(text_of(seg, "path segment")?.to_string()))
+                .map(|seg| Ok(string_of(seg, "path segment")?.to_string()))
                 .collect::<Result<Vec<_>, DecodeError>>()?,
         )),
         [Cbor::Uint(2), Cbor::Text(field)] => Ok(WriteTarget::App(field.clone())),
@@ -2190,7 +2190,7 @@ fn expr_from(tree: &Cbor) -> Result<expr::Expr, DecodeError> {
         [Cbor::Uint(2), Cbor::Array(segments)] => Ok(expr::Expr::Path(
             segments
                 .iter()
-                .map(|seg| Ok(text_of(seg, "path segment")?.to_string()))
+                .map(|seg| Ok(string_of(seg, "path segment")?.to_string()))
                 .collect::<Result<Vec<_>, DecodeError>>()?,
         )),
         [Cbor::Uint(3), Cbor::Uint(op), expr] => Ok(expr::Expr::Unary {
@@ -2400,10 +2400,10 @@ fn find(pairs: &BTreeMap<u64, Cbor>, key: u64) -> Option<&Cbor> {
     pairs.get(&key)
 }
 
-fn text_of<'a>(tree: &'a Cbor, what: &str) -> Result<&'a str, DecodeError> {
+fn string_of<'a>(tree: &'a Cbor, what: &str) -> Result<&'a str, DecodeError> {
     match tree {
         Cbor::Text(text) => Ok(text),
-        _ => Err(DecodeError::Malformed(format!("{what}: not text"))),
+        _ => Err(DecodeError::Malformed(format!("{what}: not a string"))),
     }
 }
 
@@ -2416,6 +2416,24 @@ mod tests {
         TemporalType, TimeUnit, TimeZone, TypeField,
     };
     use alloc::boxed::Box;
+
+    #[test]
+    fn malformed_package_fields_name_the_expected_string() {
+        let invalid = Cbor::Array(vec![Cbor::Uint(1)]);
+        let path = Cbor::Array(vec![Cbor::Uint(2), invalid.clone()]);
+        let symbols = Cbor::Array(vec![Cbor::Uint(14), invalid]);
+        let errors = [
+            expr_from(&path).unwrap_err().to_string(),
+            DecodeError::from(type_from(&symbols).unwrap_err()).to_string(),
+        ];
+        assert_eq!(
+            errors,
+            [
+                "malformed plan package: path segment: not a string",
+                "malformed plan package: enum symbol: not a string",
+            ]
+        );
+    }
 
     /// The actual deepest level of a built tree — the ground truth
     /// the walker's arithmetic is held to.
@@ -2443,7 +2461,7 @@ mod tests {
         max
     }
 
-    fn text(name: &str) -> String {
+    fn string(name: &str) -> String {
         String::from(name)
     }
 
@@ -2478,8 +2496,8 @@ mod tests {
             2,
             Cbor::Array(vec![
                 Cbor::Uint(4),
-                Cbor::Text(text("child")),
-                Cbor::Text(text("out")),
+                Cbor::Text(string("child")),
+                Cbor::Text(string("out")),
             ]),
         );
         assert_eq!(handler_from(&Cbor::Map(fields)), Err(err("activation")));
@@ -2535,7 +2553,7 @@ mod tests {
         let mut instance_owner = node_owner("worker");
         instance_owner.instance = instance::InstanceSpec {
             key: Some(expr::Tree {
-                root: expr::Expr::Path(vec![text("meta"), text("sys"), text("id")]),
+                root: expr::Expr::Path(vec![string("meta"), string("sys"), string("id")]),
                 ty: DataType::String,
             }),
             lifetime: instance::Lifetime::Idle(10),
@@ -2617,11 +2635,11 @@ mod tests {
         let ty = DataType::Struct(
             StructType::new(vec![TypeField::new("text", DataType::String)]).expect("flat schema"),
         );
-        let value = Value::Struct(vec![(text("text"), Value::String(text("description")))]);
+        let value = Value::Struct(vec![(string("text"), Value::String(string("description")))]);
         let wire = Cbor::Array(vec![
             Cbor::Uint(4),
             Cbor::Uint(1),
-            Cbor::Text(text("note")),
+            Cbor::Text(string("note")),
             type_tree(&ty),
             canonical::value(&value),
         ]);
@@ -2638,9 +2656,9 @@ mod tests {
             (1, Cbor::Uint(0)),
             (1, Cbor::Uint(2)), // a descriptive schema cannot acquire measure authority
             (1, Cbor::Uint(255)),
-            (2, Cbor::Text(text("secret"))),
-            (2, Cbor::Text(text("custom.personal"))),
-            (2, Cbor::Text(text("std/measure@2"))),
+            (2, Cbor::Text(string("secret"))),
+            (2, Cbor::Text(string("custom.personal"))),
+            (2, Cbor::Text(string("std/measure@2"))),
             (3, type_tree(&DataType::Variant)),
             (
                 3,
@@ -2655,13 +2673,13 @@ mod tests {
             (4, canonical::value(&Value::Struct(vec![]))),
             (
                 4,
-                canonical::value(&Value::Struct(vec![(text("text"), Value::Int(7))])),
+                canonical::value(&Value::Struct(vec![(string("text"), Value::Int(7))])),
             ),
             (
                 4,
                 canonical::value(&Value::Struct(vec![
-                    (text("text"), Value::String(text("a"))),
-                    (text("extra"), Value::Null),
+                    (string("text"), Value::String(string("a"))),
+                    (string("extra"), Value::Null),
                 ])),
             ),
         ] {
@@ -2680,7 +2698,7 @@ mod tests {
     #[test]
     fn declared_annotation_depth_includes_types_and_constant_values() {
         for (field_type, value) in [
-            (DataType::String, Value::String(text("label"))),
+            (DataType::String, Value::String(string("label"))),
             (
                 DataType::Decimal(DecimalType::new(38, 18).expect("decimal")),
                 Value::Decimal {
@@ -2703,9 +2721,9 @@ mod tests {
             let annotation = DataAnnotation::Declared(Box::new(
                 AnnotationApplication::new(
                     AnnotationBinding::Metadata,
-                    text("note"),
+                    string("note"),
                     ty,
-                    Value::Struct(vec![(text("value"), value)]),
+                    Value::Struct(vec![(string("value"), value)]),
                 )
                 .expect("typed application"),
             ));
@@ -2741,7 +2759,7 @@ mod tests {
     fn declared_annotations_require_the_complete_typed_application() {
         for fields in [
             vec![Cbor::Uint(4), Cbor::Uint(1)],
-            vec![Cbor::Uint(4), Cbor::Uint(2), Cbor::Text(text("USD"))],
+            vec![Cbor::Uint(4), Cbor::Uint(2), Cbor::Text(string("USD"))],
         ] {
             let error = annotation_from(&Cbor::Array(fields))
                 .expect_err("a tag and a binding alone do not define an annotation");
@@ -2777,13 +2795,13 @@ mod tests {
             )
         };
         let arguments = constants(vec![
-            (text("id"), Value::String(text("carrots"))),
-            (text("unit"), Value::String(text("item"))),
+            (string("id"), Value::String(string("carrots"))),
+            (string("unit"), Value::String(string("item"))),
         ]);
         let wire = vec![
             Cbor::Uint(4),
             Cbor::Uint(2),
-            Cbor::Text(text("std/measure@3")),
+            Cbor::Text(string("std/measure@3")),
             type_tree(&ty),
             canonical::value(&arguments),
         ];
@@ -2799,9 +2817,9 @@ mod tests {
         for (index, replacement) in [
             (1, Cbor::Uint(1)),
             (1, Cbor::Uint(3)),
-            (2, Cbor::Text(text("measure"))),
-            (2, Cbor::Text(text("custom_measure"))),
-            (2, Cbor::Text(text("std/measure@2"))),
+            (2, Cbor::Text(string("measure"))),
+            (2, Cbor::Text(string("custom_measure"))),
+            (2, Cbor::Text(string("std/measure@2"))),
             (3, type_tree(&DataType::Variant)),
             (4, canonical::value(&Value::Struct(vec![]))),
         ] {
@@ -2811,9 +2829,9 @@ mod tests {
         }
         for (field, value) in [
             ("unit", Value::Null),
-            ("unit", Value::String(text(""))),
-            ("id", Value::String(text("Bad Name"))),
-            ("unit", Value::String(text(" item"))),
+            ("unit", Value::String(string(""))),
+            ("id", Value::String(string("Bad Name"))),
+            ("unit", Value::String(string(" item"))),
         ] {
             let Value::Struct(mut fields) = arguments.clone() else {
                 panic!("struct")
@@ -2848,16 +2866,16 @@ mod tests {
             DataAnnotation::Declared(Box::new(
                 AnnotationApplication::new(
                     AnnotationBinding::Metadata,
-                    text("note"),
+                    string("note"),
                     DataType::Struct(
                         StructType::new(vec![TypeField::new("value", ty)]).expect("flat schema"),
                     ),
-                    Value::Struct(vec![(text("value"), value)]),
+                    Value::Struct(vec![(string("value"), value)]),
                 )
                 .expect("individually typed metadata"),
             ))
         };
-        let original = annotated_boundary_plan(note(DataType::String, Value::String(text("a"))));
+        let original = annotated_boundary_plan(note(DataType::String, Value::String(string("a"))));
         let mut raw = original.plan().clone();
         let mut other = raw.boundary()[0].clone();
         other.port = port("other");
@@ -2886,7 +2904,7 @@ mod tests {
         let table = AnnotationTable::new(vec![
             (SchemaPath::root(), root),
             (
-                SchemaPath::new(vec![SchemaPathSegment::Field(text("field"))]),
+                SchemaPath::new(vec![SchemaPathSegment::Field(string("field"))]),
                 sensitive(),
             ),
             (
@@ -2906,7 +2924,7 @@ mod tests {
                 sensitive(),
             ),
             (
-                SchemaPath::new(vec![SchemaPathSegment::TaggedUnionCase(text("Done"))]),
+                SchemaPath::new(vec![SchemaPathSegment::TaggedUnionCase(string("Done"))]),
                 sensitive(),
             ),
         ])
@@ -2925,7 +2943,7 @@ mod tests {
                 Cbor::Array(vec![
                     Cbor::Array(vec![Cbor::Array(vec![
                         Cbor::Uint(1),
-                        Cbor::Text(text("field")),
+                        Cbor::Text(string("field")),
                     ])]),
                     Cbor::Array(vec![Cbor::Array(vec![Cbor::Uint(1), Cbor::Uint(1)])]),
                 ]),
@@ -2948,7 +2966,7 @@ mod tests {
                 Cbor::Array(vec![
                     Cbor::Array(vec![Cbor::Array(vec![
                         Cbor::Uint(6),
-                        Cbor::Text(text("Done")),
+                        Cbor::Text(string("Done")),
                     ])]),
                     Cbor::Array(vec![Cbor::Array(vec![Cbor::Uint(1), Cbor::Uint(1)])]),
                 ]),
@@ -3151,11 +3169,11 @@ mod tests {
         let annotations = AnnotationTable::new(vec![
             (SchemaPath::root(), root),
             (
-                SchemaPath::new(vec![SchemaPathSegment::Field(text("a"))]),
+                SchemaPath::new(vec![SchemaPathSegment::Field(string("a"))]),
                 one_annotation(DataAnnotation::Sensitive(SensitivityLevel::Internal)),
             ),
             (
-                SchemaPath::new(vec![SchemaPathSegment::Field(text("b"))]),
+                SchemaPath::new(vec![SchemaPathSegment::Field(string("b"))]),
                 one_annotation(DataAnnotation::Sensitive(SensitivityLevel::Confidential)),
             ),
         ])
@@ -3248,7 +3266,7 @@ mod tests {
     #[test]
     fn port_directions_refuse_unknown_tags() {
         for unknown_tag in [3, 4] {
-            let declaration = Cbor::Array(vec![Cbor::Text(text("out")), Cbor::Uint(unknown_tag)]);
+            let declaration = Cbor::Array(vec![Cbor::Text(string("out")), Cbor::Uint(unknown_tag)]);
             assert!(
                 port_decl_from(&declaration).is_err(),
                 "an unknown tag cannot become a port direction"
@@ -3270,7 +3288,7 @@ mod tests {
         let Cbor::Array(mut fields) = encoded else {
             panic!("route");
         };
-        fields[0] = Cbor::Array(vec![Cbor::Null, Cbor::Text(text("in"))]);
+        fields[0] = Cbor::Array(vec![Cbor::Null, Cbor::Text(string("in"))]);
         assert_eq!(
             fields::route_from(&Cbor::Array(fields)),
             Err(err("Node index"))
@@ -3320,7 +3338,10 @@ mod tests {
                 panic!("Graph body")
             };
             graph.push(Cbor::Array(vec![Cbor::Map(BTreeMap::from([
-                (2, Cbor::Array(vec![Cbor::Uint(1), Cbor::Text(text("in"))])),
+                (
+                    2,
+                    Cbor::Array(vec![Cbor::Uint(1), Cbor::Text(string("in"))]),
+                ),
                 (
                     4,
                     fields::dispatch_tree(&super::super::Dispatch::Linear(vec![])),
@@ -3347,8 +3368,8 @@ mod tests {
                     2,
                     Cbor::Array(vec![
                         Cbor::Uint(4),
-                        Cbor::Text(text("child")),
-                        Cbor::Text(text("out")),
+                        Cbor::Text(string("child")),
+                        Cbor::Text(string("out")),
                     ]),
                 ),
                 (
@@ -3430,7 +3451,7 @@ mod tests {
         let setting = AttrSetting::Expr {
             site: EvaluationSite::Instance,
             expr: expr::Tree {
-                root: expr::Expr::Path(vec![text("instance"), text("key")]),
+                root: expr::Expr::Path(vec![string("instance"), string("key")]),
                 ty: DataType::String,
             },
         };
@@ -3444,17 +3465,21 @@ mod tests {
             extensions: vec![],
             instance: instance::InstanceSpec {
                 key: Some(expr::Tree {
-                    root: expr::Expr::Path(vec![text("meta"), text("app"), text("workspace")]),
+                    root: expr::Expr::Path(vec![
+                        string("meta"),
+                        string("app"),
+                        string("workspace"),
+                    ]),
                     ty: DataType::String,
                 }),
                 lifetime: instance::Lifetime::Age(30),
                 closing: Some(closing),
             },
             vals: vec![OwnerValue {
-                name: text("cwd"),
+                name: string("cwd"),
                 site: EvaluationSite::Instance,
                 expr: expr::Tree {
-                    root: expr::Expr::Path(vec![text("instance"), text("key")]),
+                    root: expr::Expr::Path(vec![string("instance"), string("key")]),
                     ty: DataType::String,
                 },
                 resolved: None,
@@ -3478,7 +3503,7 @@ mod tests {
         assert_eq!(
             decode(&lying_key_type).unwrap_err(),
             DecodeError::Invalid(PlanValidationError::InstanceKeyTypeMismatch {
-                owner: text("worker"),
+                owner: string("worker"),
                 expected: DataType::String,
                 found: DataType::BYTES,
             })
@@ -3497,7 +3522,7 @@ mod tests {
         assert_eq!(
             decode(&non_key_domain).unwrap_err(),
             DecodeError::Invalid(PlanValidationError::InvalidInstanceKey {
-                owner: text("worker"),
+                owner: string("worker"),
                 ty: DataType::array(DataType::INT),
             })
         );
@@ -3508,7 +3533,7 @@ mod tests {
         assert_eq!(
             decode(&zero_lifetime).unwrap_err(),
             DecodeError::Invalid(PlanValidationError::InvalidInstanceLifetime {
-                owner: text("worker"),
+                owner: string("worker"),
             })
         );
 
@@ -3521,7 +3546,7 @@ mod tests {
         assert_eq!(
             decode(&zero_closing).unwrap_err(),
             DecodeError::Invalid(PlanValidationError::InvalidClosingPolicy {
-                owner: text("worker"),
+                owner: string("worker"),
             })
         );
     }
@@ -3531,7 +3556,7 @@ mod tests {
         let map_value = {
             let mut entries = BTreeMap::new();
             entries.insert(
-                text("k"),
+                string("k"),
                 Value::Array(vec![
                     Value::Int(-3),
                     Value::Bytes(vec![1]),
@@ -3545,13 +3570,13 @@ mod tests {
             cond: Box::new(expr::Expr::Binary {
                 op: expr::BinaryOp::Lt,
                 number_types: None,
-                left: Box::new(expr::Expr::Path(vec![text("seen")])),
+                left: Box::new(expr::Expr::Path(vec![string("seen")])),
                 right: Box::new(expr::Expr::Literal(Value::Int(3))),
             }),
             then: Box::new(expr::Expr::Call {
                 function: expr::Function::Size,
                 args: vec![expr::Expr::List(vec![expr::Expr::MapLit(vec![(
-                    text("k"),
+                    string("k"),
                     expr::Expr::Unary {
                         op: expr::UnaryOp::Neg,
                         expr: Box::new(expr::Expr::Literal(Value::Int(1))),
@@ -3559,13 +3584,13 @@ mod tests {
                 )])])],
             }),
             otherwise: Box::new(expr::Expr::Index {
-                base: Box::new(expr::Expr::Path(vec![text("data"), text("f")])),
+                base: Box::new(expr::Expr::Path(vec![string("data"), string("f")])),
                 index: Box::new(expr::Expr::Literal(Value::Uint(0))),
             }),
         };
         let vars = vec![VarCell {
-            name: text("seen"),
-            ty: DataType::text_map(DataType::array(DataType::INT)),
+            name: string("seen"),
+            ty: DataType::string_map(DataType::array(DataType::INT)),
             init: Some(map_value.clone()),
             annotations: AnnotationTable::empty(),
         }];
@@ -3574,12 +3599,12 @@ mod tests {
             guard: Some(tree(expr.clone())),
             dispatch: crate::plan::Dispatch::Linear(vec![
                 DispatchStep::Let {
-                    name: text("x"),
+                    name: string("x"),
                     value: tree(expr.clone()),
                     annotations: AnnotationTable::empty(),
                 },
                 DispatchStep::SetVar {
-                    name: text("seen"),
+                    name: string("seen"),
                     value: tree(expr.clone()),
                 },
                 DispatchStep::Emit {
@@ -3598,16 +3623,16 @@ mod tests {
                     port: port("out"),
                     value: EmitValue::Patch(vec![
                         FieldWrite {
-                            target: WriteTarget::Data(vec![text("a"), text("b")]),
+                            target: WriteTarget::Data(vec![string("a"), string("b")]),
                             value: tree(expr),
                         },
                         FieldWrite {
-                            target: WriteTarget::App(text("m.dotted")),
+                            target: WriteTarget::App(string("m.dotted")),
                             value: tree(expr::Expr::Literal(Value::Null)),
                         },
                         FieldWrite {
-                            target: WriteTarget::Ext(text("content_type")),
-                            value: tree(expr::Expr::Literal(Value::String(text("t")))),
+                            target: WriteTarget::Ext(string("content_type")),
+                            value: tree(expr::Expr::Literal(Value::String(string("t")))),
                         },
                     ]),
                 },
@@ -3669,7 +3694,7 @@ mod tests {
                             port: port("typed"),
                             direction: node::PortDirection::Input,
 
-                            ty: Some(DataType::text_map(DataType::array(DataType::String))),
+                            ty: Some(DataType::string_map(DataType::array(DataType::String))),
                             annotations: AnnotationTable::empty(),
                         },
                     ],
@@ -3689,8 +3714,8 @@ mod tests {
                         }),
                         behavior: node::Behavior::Deterministic,
                         attributes: vec![
-                            (text("cmd"), AttrSetting::Value(map_value)),
-                            (text("codec"), AttrSetting::Word(text("lines"))),
+                            (string("cmd"), AttrSetting::Value(map_value)),
+                            (string("codec"), AttrSetting::Word(string("lines"))),
                         ],
                     })),
                     ports: vec![],
@@ -3698,8 +3723,8 @@ mod tests {
                 },
             ],
             edges: vec![],
-            app_schema: vec![(text("m.dotted"), DataType::Variant)],
-            ext_schema: vec![(text("content_type"), DataType::String)],
+            app_schema: vec![(string("m.dotted"), DataType::Variant)],
+            ext_schema: vec![(string("content_type"), DataType::String)],
             assets: vec![],
         }
     }
@@ -3718,7 +3743,7 @@ mod tests {
                             activation: node::HandlerActivation::Port(port("in")),
                             guard: None,
                             dispatch: crate::plan::Dispatch::Linear(vec![DispatchStep::Let {
-                                name: text("x"),
+                                name: string("x"),
                                 value: tree(root),
                                 annotations: AnnotationTable::empty(),
                             }]),
@@ -3737,7 +3762,7 @@ mod tests {
 
     #[test]
     fn v7_type_registry_is_total_and_pins_its_discriminants() {
-        let enumeration = DataType::Enum(EnumType::new(vec![text("a"), text("b")]).unwrap());
+        let enumeration = DataType::Enum(EnumType::new(vec![string("a"), string("b")]).unwrap());
         let structural =
             DataType::structural_union(vec![DataType::Null, DataType::String]).unwrap();
         let tagged = DataType::TaggedUnion(
@@ -3781,7 +3806,7 @@ mod tests {
                 Cbor::Array(vec![Cbor::Uint(11), Cbor::Array(vec![])]),
             ),
             (
-                DataType::text_map(DataType::String),
+                DataType::string_map(DataType::String),
                 Cbor::Array(vec![Cbor::Uint(12), Cbor::Uint(7), Cbor::Uint(7)]),
             ),
             (
@@ -3796,7 +3821,7 @@ mod tests {
                 enumeration,
                 Cbor::Array(vec![
                     Cbor::Uint(14),
-                    Cbor::Array(vec![Cbor::Text(text("a")), Cbor::Text(text("b"))]),
+                    Cbor::Array(vec![Cbor::Text(string("a")), Cbor::Text(string("b"))]),
                 ]),
             ),
             (
@@ -3811,7 +3836,7 @@ mod tests {
                 Cbor::Array(vec![
                     Cbor::Uint(16),
                     Cbor::Array(vec![Cbor::Array(vec![
-                        Cbor::Text(text("Done")),
+                        Cbor::Text(string("Done")),
                         Cbor::Array(vec![]),
                     ])]),
                 ]),
@@ -3907,7 +3932,7 @@ mod tests {
             Cbor::Uint(9),
             Cbor::Uint(3),
             Cbor::Uint(2),
-            Cbor::Text(text("Europe/Paris")),
+            Cbor::Text(string("Europe/Paris")),
         ]);
         assert_eq!(type_tree(&named_timestamp), named_wire);
         assert_eq!(type_from(&named_wire), Ok(named_timestamp));
@@ -3941,8 +3966,8 @@ mod tests {
             Cbor::Array(vec![
                 Cbor::Uint(11),
                 Cbor::Array(vec![
-                    Cbor::Array(vec![Cbor::Text(text("x")), Cbor::Uint(7)]),
-                    Cbor::Array(vec![Cbor::Text(text("x")), Cbor::Uint(7)]),
+                    Cbor::Array(vec![Cbor::Text(string("x")), Cbor::Uint(7)]),
+                    Cbor::Array(vec![Cbor::Text(string("x")), Cbor::Uint(7)]),
                 ]),
             ]),
             Cbor::Array(vec![
@@ -3967,8 +3992,8 @@ mod tests {
         let unsorted = Cbor::Array(vec![
             Cbor::Uint(11),
             Cbor::Array(vec![
-                Cbor::Array(vec![Cbor::Text(text("z")), Cbor::Uint(7)]),
-                Cbor::Array(vec![Cbor::Text(text("a")), Cbor::Uint(7)]),
+                Cbor::Array(vec![Cbor::Text(string("z")), Cbor::Uint(7)]),
+                Cbor::Array(vec![Cbor::Text(string("a")), Cbor::Uint(7)]),
             ]),
         ]);
         let normalized = type_tree(&type_from(&unsorted).unwrap());
@@ -3981,7 +4006,7 @@ mod tests {
         let union = TaggedUnionType::new(vec![TaggedCase::new("Failed", payload.clone()).unwrap()])
             .unwrap();
         let mut mapping = BTreeMap::new();
-        mapping.insert(text("failure"), text("Failed"));
+        mapping.insert(string("failure"), string("Failed"));
         let discriminator = Discriminator::new("kind", mapping).unwrap();
         let target = expr::NarrowTarget::Type(Box::new(
             expr::NarrowType::discriminated(DataType::TaggedUnion(union.clone()), discriminator)
@@ -3989,33 +4014,33 @@ mod tests {
         ));
         let forms = [
             expr::Expr::Struct(vec![(
-                text("message"),
-                expr::Expr::Literal(Value::String(text("bad"))),
+                string("message"),
+                expr::Expr::Literal(Value::String(string("bad"))),
             )]),
             expr::Expr::Tagged {
                 union: Box::new(union),
-                case: text("Failed"),
+                case: string("Failed"),
                 fields: vec![(
-                    text("message"),
-                    expr::Expr::Literal(Value::String(text("bad"))),
+                    string("message"),
+                    expr::Expr::Literal(Value::String(string("bad"))),
                 )],
             },
             expr::Expr::Is {
-                expr: Box::new(expr::Expr::Path(vec![text("data")])),
+                expr: Box::new(expr::Expr::Path(vec![string("data")])),
                 target: Box::new(target.clone()),
             },
             expr::Expr::As {
-                expr: Box::new(expr::Expr::Path(vec![text("data")])),
+                expr: Box::new(expr::Expr::Path(vec![string("data")])),
                 target: Box::new(expr::NarrowTarget::Case {
-                    name: text("Failed"),
+                    name: string("Failed"),
                     payload: Box::new(DataType::Struct(payload)),
                 }),
             },
             expr::Expr::Call {
                 function: expr::Function::Has,
                 args: vec![
-                    expr::Expr::Path(vec![text("data")]),
-                    expr::Expr::Literal(Value::String(text("usage"))),
+                    expr::Expr::Path(vec![string("data")]),
+                    expr::Expr::Literal(Value::String(string("usage"))),
                 ],
             },
         ];
@@ -4026,15 +4051,15 @@ mod tests {
 
     #[test]
     fn every_published_value_family_round_trips_in_v7() {
-        let mut text_map = BTreeMap::new();
-        text_map.insert(text("k"), Value::Bool(true));
+        let mut string_map = BTreeMap::new();
+        string_map.insert(string("k"), Value::Bool(true));
         let values = vec![
             Value::Null,
             Value::Bool(true),
             Value::Int(i64::MIN),
             Value::Uint(u64::MAX),
             Value::Double(-0.0),
-            Value::String(text("x")),
+            Value::String(string("x")),
             Value::Decimal {
                 unscaled: 100,
                 scale: 0,
@@ -4051,18 +4076,18 @@ mod tests {
                 nanoseconds: 3,
             },
             Value::Uuid([7; 16]),
-            Value::Struct(vec![(text("x"), Value::Int(1))]),
-            Value::Map(text_map),
-            Value::KeyedMap(vec![(Value::Int(1), Value::String(text("one")))]),
+            Value::Struct(vec![(string("x"), Value::Int(1))]),
+            Value::Map(string_map),
+            Value::KeyedMap(vec![(Value::Int(1), Value::String(string("one")))]),
             Value::Array(vec![Value::Int(1)]),
-            Value::Enum(text("Ready")),
+            Value::Enum(string("Ready")),
             Value::StructuralUnion {
                 branch: 1,
-                value: Box::new(Value::String(text("x"))),
+                value: Box::new(Value::String(string("x"))),
             },
             Value::TaggedUnion(Box::new(crate::value::TaggedUnionValue {
-                case: text("Done"),
-                payload: vec![(text("code"), Value::Int(0))],
+                case: string("Done"),
+                payload: vec![(string("code"), Value::Int(0))],
             })),
         ];
         for value in values {
@@ -4118,7 +4143,7 @@ mod tests {
                 8,
                 Cbor::Array(vec![
                     Cbor::Array(vec![Cbor::Array(vec![
-                        Cbor::Text(text("ghost")),
+                        Cbor::Text(string("ghost")),
                         Cbor::Uint(1),
                         Cbor::Uint(7),
                         Cbor::Uint(2),
@@ -4137,7 +4162,7 @@ mod tests {
                 8,
                 Cbor::Array(vec![
                     Cbor::Array(vec![Cbor::Array(vec![
-                        Cbor::Text(text("ghost")),
+                        Cbor::Text(string("ghost")),
                         Cbor::Uint(1),
                         Cbor::Array(vec![
                             Cbor::Uint(15),
@@ -4159,7 +4184,7 @@ mod tests {
             Cbor::Array(vec![Cbor::Array(vec![]), Cbor::Uint(0)]),
             Cbor::Array(vec![
                 Cbor::Array(vec![Cbor::Array(vec![
-                    Cbor::Text(text("")),
+                    Cbor::Text(string("")),
                     Cbor::Uint(1),
                     Cbor::Uint(7),
                     Cbor::Uint(1),
@@ -4168,7 +4193,7 @@ mod tests {
             ]),
             Cbor::Array(vec![
                 Cbor::Array(vec![Cbor::Array(vec![
-                    Cbor::Text(text("in")),
+                    Cbor::Text(string("in")),
                     Cbor::Uint(3),
                     Cbor::Uint(7),
                     Cbor::Uint(1),
@@ -4177,7 +4202,7 @@ mod tests {
             ]),
             Cbor::Array(vec![
                 Cbor::Array(vec![Cbor::Array(vec![
-                    Cbor::Text(text("in")),
+                    Cbor::Text(string("in")),
                     Cbor::Uint(1),
                     Cbor::Uint(7),
                     Cbor::Uint(3),
@@ -4211,7 +4236,7 @@ mod tests {
     fn equality_has_one_valid_operator_encoding_per_operand_pair() {
         let numbers = DataType::array(DataType::Number);
         let signature = expr::Signature::new().with("a", numbers.clone());
-        let operand = expr_tree(&expr::Expr::Path(vec![text("a")]));
+        let operand = expr_tree(&expr::Expr::Path(vec![string("a")]));
         let wire = |op| Cbor::Array(vec![Cbor::Uint(4), op, operand.clone(), operand.clone()]);
         for (code, source) in [(6, "a == a"), (7, "a != a")] {
             let typed = |r| Cbor::Array(vec![Cbor::Uint(code), type_tree(&numbers), type_tree(r)]);
@@ -4252,18 +4277,18 @@ mod tests {
                 left: Box::new(nested_binary),
                 right: Box::new(expr::Expr::Literal(Value::Int(0))),
             };
-            nested_maplit = expr::Expr::MapLit(vec![(text("k"), nested_maplit)]);
+            nested_maplit = expr::Expr::MapLit(vec![(string("k"), nested_maplit)]);
         }
         let mut nested_value = Value::Int(1);
         let mut nested_type = DataType::INT;
         for _ in 0..60 {
             nested_value = Value::Array(vec![nested_value]);
-            nested_type = DataType::text_map(nested_type);
+            nested_type = DataType::string_map(nested_type);
         }
         let mut deep_type_plan = one_step_plan(expr::Expr::Literal(Value::Null));
         deep_type_plan.nodes[1].handlers_mut()[0].dispatch =
             super::super::Dispatch::Linear(vec![DispatchStep::Let {
-                name: text("x"),
+                name: string("x"),
                 value: expr::Tree {
                     ty: nested_type.clone(),
                     root: expr::Expr::Literal(Value::Null),
@@ -4274,11 +4299,11 @@ mod tests {
         let union = TaggedUnionType::new(vec![TaggedCase::new("Failed", payload.clone()).unwrap()])
             .unwrap();
         let tagged_value = Value::TaggedUnion(Box::new(crate::value::TaggedUnionValue {
-            case: text("Failed"),
-            payload: vec![(text("message"), Value::String(text("bad")))],
+            case: string("Failed"),
+            payload: vec![(string("message"), Value::String(string("bad")))],
         }));
         let mut mapping = BTreeMap::new();
-        mapping.insert(text("failure"), text("Failed"));
+        mapping.insert(string("failure"), string("Failed"));
         let discriminated = expr::NarrowTarget::Type(Box::new(
             expr::NarrowType::discriminated(
                 DataType::TaggedUnion(union.clone()),
@@ -4289,17 +4314,17 @@ mod tests {
         let tagged_is = expr::Expr::Is {
             expr: Box::new(expr::Expr::Tagged {
                 union: Box::new(union),
-                case: text("Failed"),
-                fields: vec![(text("message"), expr::Expr::Literal(tagged_value.clone()))],
+                case: string("Failed"),
+                fields: vec![(string("message"), expr::Expr::Literal(tagged_value.clone()))],
             }),
             target: Box::new(discriminated),
         };
         let structured_as = expr::Expr::Struct(vec![(
-            text("result"),
+            string("result"),
             expr::Expr::As {
                 expr: Box::new(expr::Expr::Literal(tagged_value)),
                 target: Box::new(expr::NarrowTarget::Case {
-                    name: text("Failed"),
+                    name: string("Failed"),
                     payload: Box::new(DataType::Struct(payload)),
                 }),
             },
@@ -4312,7 +4337,7 @@ mod tests {
         let mut categorical = rich_plan();
         categorical.nodes[0].instance.key = Some(tree(expr::Expr::Literal(Value::Int(7))));
         categorical.nodes[0].vals = vec![OwnerValue {
-            name: text("answer"),
+            name: string("answer"),
             site: EvaluationSite::Plan,
             expr: tree(expr::Expr::Literal(Value::Int(42))),
             resolved: Some(Value::Int(42)),
@@ -4322,10 +4347,10 @@ mod tests {
             panic!("the rich plan's second node is a connector");
         };
         spec.attributes.push((
-            text("cwd"),
+            string("cwd"),
             AttrSetting::Expr {
                 site: EvaluationSite::Instance,
-                expr: tree(expr::Expr::Path(vec![text("instance"), text("key")])),
+                expr: tree(expr::Expr::Path(vec![string("instance"), string("key")])),
             },
         ));
         spec.attributes.sort_by(|left, right| left.0.cmp(&right.0));
@@ -4401,12 +4426,12 @@ mod tests {
             EmitValue::Nothing,
             EmitValue::Data(tree(expr::Expr::Literal(Value::Int(1)))),
             EmitValue::Patch(vec![FieldWrite {
-                target: WriteTarget::Data(vec![text("n")]),
+                target: WriteTarget::Data(vec![string("n")]),
                 value: tree(expr::Expr::Literal(Value::Int(1))),
             }]),
             EmitValue::FreshData(vec![FieldWrite {
-                target: WriteTarget::App(text("tenant")),
-                value: tree(expr::Expr::Literal(Value::String(text("alice")))),
+                target: WriteTarget::App(string("tenant")),
+                value: tree(expr::Expr::Literal(Value::String(string("alice")))),
             }]),
         ] {
             for statement in [

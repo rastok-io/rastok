@@ -8,8 +8,9 @@ use crate::datatype::{
 use crate::value::Value;
 
 use super::{
-    LossReason, ProjectionError, as_array, as_object, as_text, as_u32, exact_integer, field_path,
-    index_path, integer_value, object, parse_json_document, render_json_document, text, type_error,
+    LossReason, ProjectionError, as_array, as_object, as_string, as_u32, exact_integer, field_path,
+    index_path, integer_value, object, parse_json_document, render_json_document, string,
+    type_error,
 };
 
 /// Projects one complete JSON Schema document into a canonical Rastok type.
@@ -94,7 +95,7 @@ fn project_value(
 
     if let Some(reference) = map.get("$ref") {
         let reference_path = field_path(path, "$ref");
-        let reference = as_text(reference, &reference_path)?;
+        let reference = as_string(reference, &reference_path)?;
         if map
             .keys()
             .any(|key| is_assertion_keyword(key) && key != "$ref")
@@ -200,7 +201,7 @@ fn project_value(
             let mut branches = Vec::with_capacity(kinds.len());
             for (index, kind) in kinds.iter().enumerate() {
                 let kind_path = index_path(&field_path(path, "type"), index);
-                let kind = as_text(kind, &kind_path)?;
+                let kind = as_string(kind, &kind_path)?;
                 if !seen.insert(kind) {
                     return Err(ProjectionError::new(
                         kind_path,
@@ -254,7 +255,7 @@ fn project_typed(
                     .iter()
                     .enumerate()
                     .map(|(index, value)| {
-                        as_text(value, &index_path(&symbols_path, index)).map(String::from)
+                        as_string(value, &index_path(&symbols_path, index)).map(String::from)
                     })
                     .collect::<Result<Vec<_>, _>>()?;
                 return EnumType::new(symbols)
@@ -482,7 +483,7 @@ fn project_object(
     if let Some(required) = map.get("required") {
         for (index, name) in as_array(required, &required_path)?.iter().enumerate() {
             let item_path = index_path(&required_path, index);
-            let name = as_text(name, &item_path)?;
+            let name = as_string(name, &item_path)?;
             if !required_names.insert(name) {
                 return Err(ProjectionError::new(
                     item_path,
@@ -528,7 +529,7 @@ fn reverse_type(ty: &DataType, path: &str, root: bool) -> Result<Value, Projecti
         DataType::Bool => typed("boolean"),
         DataType::String => typed("string"),
         DataType::BoundedString(max) => object([
-            (String::from("type"), text("string")),
+            (String::from("type"), string("string")),
             (String::from("maxLength"), Value::Uint(u64::from(*max))),
         ]),
         DataType::Float(crate::datatype::FloatType::Binary64) => typed("number"),
@@ -540,7 +541,7 @@ fn reverse_type(ty: &DataType, path: &str, root: bool) -> Result<Value, Projecti
         }
         DataType::Integer(integer) => reverse_integer(*integer)?,
         DataType::Enum(enumeration) => object([
-            (String::from("type"), text("string")),
+            (String::from("type"), string("string")),
             (
                 String::from("enum"),
                 Value::Array(
@@ -555,7 +556,7 @@ fn reverse_type(ty: &DataType, path: &str, root: bool) -> Result<Value, Projecti
         ]),
         DataType::Array(array) => {
             let mut fields = BTreeMap::from([
-                (String::from("type"), text("array")),
+                (String::from("type"), string("array")),
                 (
                     String::from("items"),
                     reverse_type(array.element(), &field_path(path, "items"), false)?,
@@ -574,7 +575,7 @@ fn reverse_type(ty: &DataType, path: &str, root: bool) -> Result<Value, Projecti
             Value::Map(fields)
         }
         DataType::Map(map) if map.key() == &DataType::String => object([
-            (String::from("type"), text("object")),
+            (String::from("type"), string("object")),
             (String::from("properties"), object([])),
             (
                 String::from("additionalProperties"),
@@ -602,7 +603,7 @@ fn reverse_type(ty: &DataType, path: &str, root: bool) -> Result<Value, Projecti
                 })
                 .collect::<Result<BTreeMap<_, _>, ProjectionError>>()?;
             object([
-                (String::from("type"), text("object")),
+                (String::from("type"), string("object")),
                 (String::from("properties"), Value::Map(properties)),
                 (
                     String::from("required"),
@@ -610,7 +611,7 @@ fn reverse_type(ty: &DataType, path: &str, root: bool) -> Result<Value, Projecti
                         structure
                             .fields()
                             .iter()
-                            .map(|field| text(field.name()))
+                            .map(|field| string(field.name()))
                             .collect(),
                     ),
                 ),
@@ -668,7 +669,7 @@ fn reverse_type(ty: &DataType, path: &str, root: bool) -> Result<Value, Projecti
         };
         fields.insert(
             String::from("$schema"),
-            text("https://json-schema.org/draft/2020-12/schema"),
+            string("https://json-schema.org/draft/2020-12/schema"),
         );
     }
     Ok(schema)
@@ -690,14 +691,14 @@ fn reverse_integer(integer: IntegerType) -> Result<Value, ProjectionError> {
         }
     };
     Ok(object([
-        (String::from("type"), text("integer")),
+        (String::from("type"), string("integer")),
         (String::from("minimum"), integer_value(minimum)?),
         (String::from("maximum"), integer_value(maximum)?),
     ]))
 }
 
 fn typed(kind: &str) -> Value {
-    object([(String::from("type"), text(kind))])
+    object([(String::from("type"), string(kind))])
 }
 
 fn unsupported_target<T>(path: &str, detail: &str) -> Result<T, ProjectionError> {

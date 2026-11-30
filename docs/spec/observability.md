@@ -192,7 +192,7 @@ The protected `std/measure@3` binding carries the same ordinary flat
 argument schema as other annotation definitions. Complete arguments, numeric
 targets, consistent units per id and interpretation authority are checked
 independently when opening a package. The schema has exactly two required
-text fields; there is no aggregation argument or M1 aggregate.
+`string` fields; there is no aggregation argument or M1 aggregate.
 
 Input, output, cache and reasoning counts may be separate original samples.
 M1 derives no relationship or total from their names. Generic `subset_of`

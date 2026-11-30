@@ -62,7 +62,7 @@ pub fn process_attribute_site(
 pub fn process_exit_type() -> Result<DataType, TypeError> {
     let empty = || StructType::new(Vec::new());
     let optional_int = DataType::INT.optional()?;
-    let optional_text = DataType::String.optional()?;
+    let optional_string = DataType::String.optional()?;
     let exited = TaggedCase::new(
         "Exited",
         StructType::new(alloc::vec![
@@ -78,7 +78,7 @@ pub fn process_exit_type() -> Result<DataType, TypeError> {
     let decode_failed = TaggedCase::new(
         "DecodeFailed",
         StructType::new(alloc::vec![
-            TypeField::new("line", optional_text),
+            TypeField::new("line", optional_string),
             TypeField::new("message", DataType::String),
         ])?,
     )?;
@@ -182,7 +182,7 @@ impl ProcessExit {
                 value.map_or(Value::Null, |value| Value::Int(i64::from(value))),
             ),
         };
-        let optional_text = |value: Option<String>| Value::StructuralUnion {
+        let optional_string = |value: Option<String>| Value::StructuralUnion {
             branch: u16::from(value.is_some()),
             value: alloc::boxed::Box::new(value.map_or(Value::Null, Value::String)),
         };
@@ -202,7 +202,7 @@ impl ProcessExit {
             Self::DecodeFailed { message, line } => (
                 "DecodeFailed",
                 alloc::vec![
-                    (String::from("line"), optional_text(line)),
+                    (String::from("line"), optional_string(line)),
                     (String::from("message"), Value::String(message)),
                 ],
             ),
@@ -357,7 +357,7 @@ pub const PROCESS: ConnectorContract = ConnectorContract {
         },
         AttributeSpec {
             // stderr is an independent physical channel. It never inherits
-            // the stdout codec and defaults to one text value per line.
+            // the stdout codec and defaults to one string per line.
             name: "err_codec",
             presence: Presence::Defaulted(DefaultValue::Choice("lines")),
             domain: ValueDomain::Choice(&["bytes", "lines"]),
@@ -549,7 +549,8 @@ pub(super) fn validate(node: &Node, spec: &ConnectorSpec) -> Result<(), PlanVali
                 .values()
                 .all(|value| matches!(value, crate::value::Value::String(_))),
             crate::plan::AttrSetting::Expr { site, expr } => {
-                *site == EvaluationSite::Instance && expr.ty == DataType::text_map(DataType::String)
+                *site == EvaluationSite::Instance
+                    && expr.ty == DataType::string_map(DataType::String)
             }
             _ => false,
         };
