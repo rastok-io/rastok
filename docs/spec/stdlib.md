@@ -378,7 +378,7 @@ type ProcessExit = union {
   DecodeFailed   { message: string, line: string? }
   CaptureFailed
   OutcomeUnknown
-  OutputOverflow { limit: ulong, reason: enum { budget, capacity } }
+  OutputOverflow { limit: ulong, reason: enum { Budget, Capacity } }
 }
 ```
 
@@ -436,7 +436,7 @@ across stdout and stderr (D-2026-08-12-1, review round) — the total
 is judged before any byte is stored, so neither stream ever loses
 bytes silently; crossing it → exit
 `OutputOverflow { limit, reason }` and the run is killed. `reason`
-distinguishes `budget` (the declared cap) from `capacity` (the
+distinguishes `Budget` (the declared cap) from `Capacity` (the
 host's capture allocation refused — judged chunk by chunk via
 `try_reserve`; the pump's own bounded 8 KiB chunk copies remain
 ordinary allocations). The payload carries NO stream and NO exact

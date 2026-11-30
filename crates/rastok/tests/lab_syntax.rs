@@ -706,7 +706,7 @@ fn equality_diagnostics_do_not_disclose_classified_values_or_patterns() {
     for expected in ["{ value = 7654321 }", "{ data.value = 7654321 }"] {
         let source = format!(
             r#"
-type Protected = struct {{ value: int @sensitive(level = restricted) }}
+type Protected = struct {{ value: int @sensitive(level = Restricted) }}
 graph hidden : App {{ input in: Protected; output out: Protected; in -> out }}
 lab tests {{ scenario private {{
   app.in = {{ value = 1234567 }}

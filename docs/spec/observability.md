@@ -83,7 +83,7 @@ Annotation order is not semantic; canonical order follows annotation identity.
 The executable source interpretations are:
 
 ```rastok
-text @sensitive(level = confidential)
+string @sensitive(level = Confidential)
 text @secret
 text @personal(identifier = true)
 ulong @measure(id = input_tokens, unit = "token")
@@ -99,7 +99,7 @@ unbounded source concern.
 
 ### 3.1 `@sensitive`
 
-The levels are ordered `internal < confidential < restricted`. Exact copy,
+The levels are ordered `Internal < Confidential < Restricted`. Exact copy,
 projection and rename preserve the level. Combining values selects the maximum.
 Derived opaque guest output is at least as sensitive as every input visible to
 the guest. Logs, traces, diagnostics and Lab fixture projection consult this
@@ -107,7 +107,7 @@ policy before formatting or serialization.
 
 ### 3.2 `@secret`
 
-Secret is a handling class stronger than `restricted`; it is not a scalar
+Secret is a handling class stronger than `Restricted`; it is not a scalar
 type. It propagates through every computation that can depend on the value.
 M1 permits one executable path:
 

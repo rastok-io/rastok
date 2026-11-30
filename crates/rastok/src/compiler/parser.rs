@@ -3875,7 +3875,7 @@ mod tests {
     #[test]
     fn data_annotations_are_retained_as_named_constant_syntax() {
         let tree = parse_clean(
-            "type Usage = struct {\n  prompt: string @sensitive(level = confidential),\n  tokens: int @measure(id = usage.input_tokens, unit = \"token\")\n}\n",
+            "type Usage = struct {\n  prompt: string @sensitive(level = Confidential),\n  tokens: int @measure(id = usage.input_tokens, unit = \"token\")\n}\n",
         );
         let TopDecl::Type(decl) = &tree.decls[0] else {
             panic!("expected a type declaration");
@@ -3888,7 +3888,7 @@ mod tests {
             &fields[0].ty.annotations[0].arguments[0].value,
             SchemaAnnotationConstant::Symbol(path)
                 if path.iter().map(|name| name.text.as_str()).collect::<Vec<_>>()
-                    == ["confidential"]
+                    == ["Confidential"]
         ));
         assert_eq!(fields[1].ty.annotations[0].name.text, "measure");
         assert!(matches!(
@@ -3937,7 +3937,7 @@ mod tests {
     #[test]
     fn a_tagged_union_case_can_carry_data_policy_syntax() {
         let tree = parse_clean(
-            "type Result = union { Done @sensitive(level = internal) { value: string }, Empty }\n",
+            "type Result = union { Done @sensitive(level = Internal) { value: string }, Empty }\n",
         );
         let TopDecl::Type(decl) = &tree.decls[0] else {
             panic!("expected a type declaration");

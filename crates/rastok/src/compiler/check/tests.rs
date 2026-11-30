@@ -2289,7 +2289,7 @@ fn no_top_level_declaration_is_silently_ignored() {
 
 #[test]
 fn recognized_data_annotations_reach_the_annotated_port_schema() {
-    let source = "type Prompt = string @sensitive(level = confidential)\ngraph g : App {\n  operator o {\n    input in: Prompt\n    on in { out = . }\n  }\n  in -> o -> out\n}\n";
+    let source = "type Prompt = string @sensitive(level = Confidential)\ngraph g : App {\n  operator o {\n    input in: Prompt\n    on in { out = . }\n  }\n  in -> o -> out\n}\n";
     let (hir, bag) = check_source(source);
     assert!(!bag.has_errors(), "v15 carries valid policy metadata");
     let hir = hir.expect("the annotation reaches checked HIR");
@@ -2317,7 +2317,7 @@ fn aliases_expand_annotations_to_exact_collection_and_union_paths() {
     let source = r#"
 type TokenCount = int @measure(id = input_tokens, unit = "token")
 type Result = union {
-  Done @sensitive(level = internal) {
+  Done @sensitive(level = Internal) {
 counts: array<TokenCount>
   },
   Empty
@@ -2368,7 +2368,7 @@ on in { out = . }
 #[test]
 fn annotated_aliases_keep_the_canonical_structural_union_branch() {
     let source = r#"
-type Classified = string @sensitive(level = confidential)
+type Classified = string @sensitive(level = Confidential)
 type Choice = Classified | int
 graph g : App {
   operator o {
@@ -2415,7 +2415,7 @@ fn measure_secret_and_personal_contracts_reach_hir_without_changing_types() {
     let source = r#"
 type ScalarCost = decimal(38,18) @measure(id = amount, unit = "EUR")
 type Money = struct { amount: ScalarCost, currency: string }
-type Credential = string @sensitive(level = restricted) @secret
+type Credential = string @sensitive(level = Restricted) @secret
 type PersonalFact = string @personal
 type SubjectId = string @personal(identifier = true)
 type HealthFact = string @personal(special = true, criminal = false)
@@ -2620,9 +2620,9 @@ behavior = deterministic
 fn explicit_binding_types_retain_their_annotation_tables_in_hir() {
     let source = r#"
 graph g : App {
-  val label: string @sensitive(level = internal) = "demo"
+  val label: string @sensitive(level = Internal) = "demo"
   operator o {
-var credential: string @sensitive(level = restricted) = "placeholder"
+var credential: string @sensitive(level = Restricted) = "placeholder"
 on in {
   val tokens: int @measure(id = output_tokens, unit = "token") = 1
   out = .
@@ -2732,7 +2732,7 @@ fn invalid_data_annotations_refuse_by_annotation_and_exact_path() {
             "integer or exact decimal",
         ),
         (
-            "type X = string @sensitive(level = internal, level = restricted)\ngraph g : App {}\n",
+            "type X = string @sensitive(level = Internal, level = Restricted)\ngraph g : App {}\n",
             "sensitive",
             "$",
             "argument `level` appears twice",
@@ -2744,7 +2744,7 @@ fn invalid_data_annotations_refuse_by_annotation_and_exact_path() {
             "missing required argument `level`",
         ),
         (
-            "type X = string @secret(level = restricted)\ngraph g : App {}\n",
+            "type X = string @secret(level = Restricted)\ngraph g : App {}\n",
             "secret",
             "$",
             "unexpected argument `level`",

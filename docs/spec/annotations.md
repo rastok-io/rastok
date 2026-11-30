@@ -205,7 +205,7 @@ Unknown and duplicate arguments refuse. Arguments are plan constants.
 
 | Definition | Argument fields | Omission / normalization |
 |---|---|---|
-| `sensitive` | `level: enum { internal, confidential, restricted }` | `level` is required; no implicit public level |
+| `sensitive` | `level: enum { Internal, Confidential, Restricted }` | `level` is required; no implicit public level |
 | `secret` | No fields | No arguments are admitted |
 | `personal` | `special: bool`, `criminal: bool`, `identifier: bool` | An omitted flag means `false` in the resolved policy |
 | `measure` | `id: string`, `unit: string` | Both required; no implicit unit or aggregation |

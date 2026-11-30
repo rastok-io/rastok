@@ -39,7 +39,7 @@ personal-data plan requires an attested deployment profile covering its
 processing and recipients before execution. The supplied webhook profile is
 synthetic evidence for the demonstration, not authority for real processing.
 
-`@sensitive(level = ...)` orders `internal`, `confidential` and `restricted`.
+`@sensitive(level = ...)` orders `Internal`, `Confidential` and `Restricted`.
 Copies preserve policy; derived values conservatively carry relevant classification.
 The CLI and debugger redact before formatting. Redaction of a screen is not
 an erasure policy for stored data, nor a promise that arbitrary unannotated

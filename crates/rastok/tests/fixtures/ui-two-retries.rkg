@@ -24,7 +24,7 @@ type ModelExit = union {
   DecodeFailed { line: string?, message: string }
   Exited { exit_code: int, signal: int? }
   OutcomeUnknown {}
-  OutputOverflow { limit: ulong, reason: enum { budget, capacity } }
+  OutputOverflow { limit: ulong, reason: enum { Budget, Capacity } }
   SpawnFailed { message: string }
   TimeoutExpired {}
 }

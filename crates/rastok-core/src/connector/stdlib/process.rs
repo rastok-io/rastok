@@ -85,8 +85,8 @@ pub fn process_exit_type() -> Result<DataType, TypeError> {
     let capture_failed = TaggedCase::new("CaptureFailed", empty()?)?;
     let outcome_unknown = TaggedCase::new("OutcomeUnknown", empty()?)?;
     let reason = DataType::Enum(EnumType::new(alloc::vec![
-        String::from("budget"),
-        String::from("capacity"),
+        String::from("Budget"),
+        String::from("Capacity"),
     ])?);
     let output_overflow = TaggedCase::new(
         "OutputOverflow",
@@ -164,8 +164,8 @@ pub enum OutputOverflowReason {
 impl OutputOverflowReason {
     const fn as_str(self) -> &'static str {
         match self {
-            Self::Budget => "budget",
-            Self::Capacity => "capacity",
+            Self::Budget => "Budget",
+            Self::Capacity => "Capacity",
         }
     }
 }

@@ -1,5 +1,60 @@
 # Language 0.2: semantic identity inventory
 
+## Process exit symbols and sensitivity levels
+
+The overflow reason in `ProcessExit` is now `Budget` or `Capacity`. Enum
+symbols are part of the declared type and JSON carries their spelling.
+Instantiating a Process brings its exit type into the plan even when its
+output is drained. The debugger's retry fixture also declares that type
+structurally. Against `863884ab`, these are all the changed hashes across
+170 tracked sources and 79 language witnesses. No check verdict changed.
+
+| Program | Before | After |
+| --- | --- | --- |
+| `bench/vibe/fixtures/dry/T02-critical-triage/attempt-2.rkg` | `a2716d750b48c6ae1586084a2ed7dbf55ab3107dd8a31f3e52cce1bb55a4929c` | `6044f5a1a4fa9c3746b67ef1329b27c0c19a38c81f8af2596107a17bb3d4a5de` |
+| `bench/vibe/tasks/T01-log-relay/reference.rkg` | `68bae7c071ac213210e67a1a3f98a8e56f2b53bb0dafb02d3da8970562ce3bd5` | `6d07dd36322c5f93e8fcb5ac7a4378456b6ab3e4d1db7840c40bbc19caf2b79c` |
+| `bench/vibe/tasks/T02-critical-triage/reference.rkg` | `a2716d750b48c6ae1586084a2ed7dbf55ab3107dd8a31f3e52cce1bb55a4929c` | `6044f5a1a4fa9c3746b67ef1329b27c0c19a38c81f8af2596107a17bb3d4a5de` |
+| `bench/vibe/tasks/T11-export-budget/reference.rkg` | `4a370090bcd8425fd5a509817a1e92d8dc78f89dd7dad0bc209d6cbd36d603de` | `fe013e6bfb6005f32e4658a9a75a4f3755af757ff5a294c0c1f813c568ff7a39` |
+| `bench/vibe/tasks/T12-alert-fanout/reference.rkg` | `be88e16cde3f3d1452af637163eb933ad243002c1186a30804b8f015e92c6255` | `7b473191defb96ae7bc3c8a7c67320ed6f37d8f8016ceb641a67b6b743f10f2b` |
+| `bench/vibe/tasks/T14-extract-payload/reference.rkg` | `81a77e04213f369b50dde5787b546aa2fbcef2a1851fe6d46e1e3f12eb0c0efa` | `caad06df20649552f4899f7a9e71dbf5c9d23443e528be7afa09bbc5662afaf7` |
+| `bench/vibe/tasks/T20-export-recovery/reference.rkg` | `65bcf109e35782e6fd27e1e784e2592fe59c94ca711b136f3733cba11b59eb77` | `22c4f27562b7df746abd60c71835a36a5ddb1e2fd68e65e877e61f2e7619205b` |
+| `crates/rastok/tests/fixtures/alpha_0_1_1/R-088-stale-now-in-a-fake.rkg` | `a4ffa51990a727b6c191323ea1237081112ac60188bb75035cbdbaf9a9a45fef` | `3e01326c9fae04648c39176785c3eccb040560579a4f4f4abd66a30ea45959d8` |
+| `crates/rastok/tests/fixtures/alpha_0_1_1/R-092-expect-on-exit.rkg` | `a4ffa51990a727b6c191323ea1237081112ac60188bb75035cbdbaf9a9a45fef` | `3e01326c9fae04648c39176785c3eccb040560579a4f4f4abd66a30ea45959d8` |
+| `crates/rastok/tests/fixtures/alpha_0_1_1/R-164-session-mock-in-one-advance.rkg` | `62908872021da3305c1221a924e99d8774b1ce16e35674a8c0bdc627b4970a4d` | `4b2b390c10ab9cc47563f92de0731ba4e904a10c5cac2e0957b72d43c2394969` |
+| `crates/rastok/tests/fixtures/alpha_0_1_1/R-169-join-process.rkg` | `87709d5d8e691d0af30ede845cb6b6f2440c6a58b6d53a12978ec9d888e0e6a7` | `a3f3fa876a900163d6cd573380af7cf6dd589089fc0f0de449db865dd30cea21` |
+| `crates/rastok/tests/fixtures/echo-roundtrip.rkg` | `a062a5a89b3514eda407523eca54910ec81bdcbc613d93f1f7be36f903ba90a1` | `9ba2a599be4fa4586f4e5caa737849b3e343a968d38a7eb99e3aa57475e105cf` |
+| `crates/rastok/tests/fixtures/m0-probe.rkg` | `8c9e6e6f71ccd91cb167e5ec2c448d65d3345912647b9a490941111d6ac5f125` | `303c789ef093658fd018a15362290e7b58b9c64a341aa57727cbf080442971a2` |
+| `crates/rastok/tests/fixtures/ui-two-retries.rkg` | `77e447871181a57123a9c5f6b6aee5d87744d5832bc720a9a079081641addc8b` | `cdc8422516a85a990b964be540d4d61d5405a1eea292e72e1ebaa1803e40eb51` |
+| `docs/examples/codex-websocket-gateway.rkg` | `ba7ca75e7c0e7d70225e5be125a574ee05a969090630e0d2c3a4693efd6c141e` | `83587b0126b75266ee560e1c2f1d66e852c474e4cdb59b2a2f6ffbc2054e03d6` |
+| `examples/agent-chat.rkg` | `6eecdcc90adfea9ff8c7a46352055d0a1788fd409920f0007dc8f1a83fb20d85` | `aa16fe5ffdef10295357a693ed33001cf3c671539c3d8fe3651aef481f7b9d42` |
+| `examples/agent-dialogue.rkg` | `29ccff29c4e517630244c2c2ce2ea01ce52e07a2dc2ecfd48a1c023f534bfff7` | `50fb5b004e35b5c06f9d4f10167cb957c3b65caf76b9446efe83066f45263281` |
+| `examples/agent-gateway.rkg` | `ac6c4c2d255b18e2190c317d4714b1594ce3305770f86dc1d982c53699dc88de` | `09b7386ab91cea048faf6c0cf63cfe38a07c984f2572d85800e25c600eeb03ae` |
+| `examples/csv-count.rkg` | `b021342e17286a4304d07d22795f5ab9f7654fc885fe8b57ad22e90d8c5821ef` | `1c05075a1714065a23b59efddcffc9e26ecf3618ddee3760216b2944f32277ed` |
+| `examples/echo.rkg` | `a062a5a89b3514eda407523eca54910ec81bdcbc613d93f1f7be36f903ba90a1` | `9ba2a599be4fa4586f4e5caa737849b3e343a968d38a7eb99e3aa57475e105cf` |
+| `examples/jsonl.rkg` | `975d65567cdc336dc81fb90e3e6b595a1fb6b9cad78f1fc88e8de8f70626f2da` | `8a3319716d854843bb67ad2c3cea45747767ff808eb924f3c8f0b603cf5d64f1` |
+| `examples/keyed-retry.rkg` | `a6e528bbc1a7f1ecd9cfed6773a2bba1fc6f8342350821f799b623f140309510` | `c751058a3ed0253b05373a1955404b4fe6683ecd8ba7ed98790863abfd6bfc06` |
+| `R-001-b` | `1ed2bf93637eabe70b6a0d71c6f6778342948919481a39dda84e962e596e3c9f` | `c76b127169833265a96695aea52658d7f129ce5ceefe0d36db1963c2d6fdd147` |
+
+In each of the two `keyed-retry` reference traces, two Retry parent
+identities carry the new plan hash. Only those two byte strings and the
+resulting trace seal differ; no delivery, outcome or logical time changes.
+Across all 152 traces generated by the 82 tracked programs with executable
+Labs, the only other differences are the two scenarios of R-088 and the
+one scenario of R-092. Each carries the new plan hash once in a Retry
+identity and consequently a new seal. The other 147 traces are byte-identical.
+
+The Echo and JSONL package goldens and the embedded Echo package carry
+the corresponding types and hashes above. The three-attempt embedded
+Retry workload also instantiates a Process: its package hash moves from
+`8c00aa243cabc19a475d505cb2a5882a96055a03e89b5200a3f882cc9569ae54`
+to `95058453a53f2f5deb63a70c03e77099f6ff2b9da69cb71c0bea59b541db8f40`.
+The package encoding is still version 2.
+
+The spelling of `@sensitive` does not enter the plan. Its three levels keep
+the same protection codes (1, 2, 3). The regression that changes only
+`confidential` to `Confidential` on a string input keeps the hash
+`9122563cd52e8dba0fcabedefef0fbf3879cac7e3859304f379e4067bfc23e87`.
+
 ## 26 November 2026: source spellings
 
 The baseline is the integration tree before the language rename, `a8728f1b`.

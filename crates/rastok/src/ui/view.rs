@@ -1724,7 +1724,7 @@ mod tests {
 
     #[test]
     fn scenario_source_never_bypasses_classified_data_redaction() {
-        for annotation in ["@sensitive(level = restricted)", "@personal"] {
+        for annotation in ["@sensitive(level = Restricted)", "@personal"] {
             let source = format!(
                 r#"
 type Protected = struct {{ name: string {annotation} }}
@@ -2177,7 +2177,7 @@ graph inspected : App {
     #[test]
     fn a_source_copy_cannot_bypass_classification_further_inside_the_graph() {
         let source = r#"
-type Protected = struct { name: string @sensitive(level = restricted) }
+type Protected = struct { name: string @sensitive(level = Restricted) }
 graph webhook : App {
   output out: Protected
   connector listener : HttpServer { listen = "127.0.0.1:8080"; codec = string }

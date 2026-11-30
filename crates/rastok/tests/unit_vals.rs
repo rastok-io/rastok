@@ -256,7 +256,7 @@ fn global_constants_reject_duplicates_shadowing_and_nonconstant_values() {
 fn global_constants_cannot_erase_data_policy() {
     let catalogue = ContractCatalog::try_m0().unwrap();
     for declaration in [
-        "val value: string @sensitive(level = restricted) = \"private\"",
+        "val value: string @sensitive(level = Restricted) = \"private\"",
         "type Private = string @personal\nval value: Private = \"private\"",
     ] {
         let source = format!("{declaration}\ngraph g : App {{}}\n");
