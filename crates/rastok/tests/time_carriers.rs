@@ -183,7 +183,7 @@ fn recording_and_recovery_restore_the_origin_without_resetting_logical_time() {
 }
 
 #[test]
-fn tumbling_boxes_are_epoch_aligned_and_recovery_keeps_their_civil_identity() {
+fn slot_boxes_are_epoch_aligned_and_recovery_keeps_their_civil_identity() {
     let compilation = checked(
         r#"
 graph app : App {
@@ -275,7 +275,7 @@ graph app : App {
 }
 
 #[test]
-fn an_unrepresentable_tumbling_start_refuses_before_admission() {
+fn an_unrepresentable_slot_start_refuses_before_admission() {
     let compilation = checked(
         r#"graph app : App {
             input in: int

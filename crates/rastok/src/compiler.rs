@@ -1195,7 +1195,7 @@ graph finite_singleton : App {
                 .node_instance(crate::node::NodeIndex::new(1))
                 .expect("relay has one owner")
                 .lifetime,
-            crate::instance::Lifetime::Fixed(30_000_000_000)
+            crate::instance::Lifetime::Age(30_000_000_000)
         );
     }
 

@@ -665,10 +665,10 @@ struct ClosingSource {
 #[derive(Clone)]
 enum InstanceLifetimeSource {
     Persistent,
-    Idle { after: SynValue, span: Span },
-    Fixed { after: SynValue, span: Span },
-    SinglePass,
-    Tumbling { every: SynValue, span: Span },
+    Idle { max: SynValue, span: Span },
+    Age { max: SynValue, span: Span },
+    Once,
+    Slot { max: SynValue, span: Span },
 }
 
 impl<'bag, 'registry> Checker<'bag, 'registry> {
@@ -2632,10 +2632,10 @@ impl Checker<'_, '_> {
         };
         let source = match word {
             "persistent" => Some(InstanceLifetimeSource::Persistent),
-            "idle" => max.map(|(after, span)| InstanceLifetimeSource::Idle { after, span }),
-            "age" => max.map(|(after, span)| InstanceLifetimeSource::Fixed { after, span }),
-            "slot" => max.map(|(every, span)| InstanceLifetimeSource::Tumbling { every, span }),
-            "once" => Some(InstanceLifetimeSource::SinglePass),
+            "idle" => max.map(|(max, span)| InstanceLifetimeSource::Idle { max, span }),
+            "age" => max.map(|(max, span)| InstanceLifetimeSource::Age { max, span }),
+            "slot" => max.map(|(max, span)| InstanceLifetimeSource::Slot { max, span }),
+            "once" => Some(InstanceLifetimeSource::Once),
             "sliding" => {
                 self.deferred("a sliding lifetime", kind.span);
                 return None;
@@ -3113,15 +3113,15 @@ impl Checker<'_, '_> {
         };
         Some(match source {
             InstanceLifetimeSource::Persistent => InstanceLifetime::Persistent,
-            InstanceLifetimeSource::Idle { after, span } => {
-                InstanceLifetime::Idle(duration(self, after, *span)?)
+            InstanceLifetimeSource::Idle { max, span } => {
+                InstanceLifetime::Idle(duration(self, max, *span)?)
             }
-            InstanceLifetimeSource::Fixed { after, span } => {
-                InstanceLifetime::Fixed(duration(self, after, *span)?)
+            InstanceLifetimeSource::Age { max, span } => {
+                InstanceLifetime::Age(duration(self, max, *span)?)
             }
-            InstanceLifetimeSource::SinglePass => InstanceLifetime::SinglePass,
-            InstanceLifetimeSource::Tumbling { every, span } => {
-                InstanceLifetime::Tumbling(duration(self, every, *span)?)
+            InstanceLifetimeSource::Once => InstanceLifetime::Once,
+            InstanceLifetimeSource::Slot { max, span } => {
+                InstanceLifetime::Slot(duration(self, max, *span)?)
             }
         })
     }
@@ -8652,9 +8652,9 @@ fn remap_graph_assets(graph: &mut Graph, remap: &[u32]) {
         }
         match &mut policy.lifetime {
             InstanceLifetime::Idle(value)
-            | InstanceLifetime::Fixed(value)
-            | InstanceLifetime::Tumbling(value) => expr(&mut value.tree.root, remap),
-            InstanceLifetime::Persistent | InstanceLifetime::SinglePass => {}
+            | InstanceLifetime::Age(value)
+            | InstanceLifetime::Slot(value) => expr(&mut value.tree.root, remap),
+            InstanceLifetime::Persistent | InstanceLifetime::Once => {}
         }
         if let Some(closing) = &mut policy.closing {
             expr(&mut closing.drain_for.tree.root, remap);

@@ -4,7 +4,7 @@
 //! [`Duration`] is a signed difference, not an instant. Logical arithmetic
 //! saturates at the i64 bounds; civil arithmetic on [`Timestamp`] is checked.
 //! A run's immutable civil origin relates the two only when time is observed
-//! or a tumbling instance's civil start is identified.
+//! or a `slot` instance's civil start is identified.
 
 use alloc::string::String;
 use core::fmt;

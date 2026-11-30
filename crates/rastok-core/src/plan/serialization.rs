@@ -530,11 +530,11 @@ fn lifetime_tree(lifetime: &instance::Lifetime) -> Cbor {
         instance::Lifetime::Idle(nanos) => {
             Cbor::Array(vec![Cbor::Uint(2), canonical::signed(*nanos)])
         }
-        instance::Lifetime::Fixed(nanos) => {
+        instance::Lifetime::Age(nanos) => {
             Cbor::Array(vec![Cbor::Uint(3), canonical::signed(*nanos)])
         }
-        instance::Lifetime::SinglePass => Cbor::Array(vec![Cbor::Uint(4)]),
-        instance::Lifetime::Tumbling(nanos) => {
+        instance::Lifetime::Once => Cbor::Array(vec![Cbor::Uint(4)]),
+        instance::Lifetime::Slot(nanos) => {
             Cbor::Array(vec![Cbor::Uint(5), canonical::signed(*nanos)])
         }
     }
@@ -1830,9 +1830,9 @@ fn lifetime_from(tree: &Cbor) -> Result<instance::Lifetime, DecodeError> {
     match array_of(tree, "instance lifetime")? {
         [Cbor::Uint(1)] => Ok(instance::Lifetime::Persistent),
         [Cbor::Uint(2), nanos] => Ok(instance::Lifetime::Idle(signed_from(nanos)?)),
-        [Cbor::Uint(3), nanos] => Ok(instance::Lifetime::Fixed(signed_from(nanos)?)),
-        [Cbor::Uint(4)] => Ok(instance::Lifetime::SinglePass),
-        [Cbor::Uint(5), nanos] => Ok(instance::Lifetime::Tumbling(signed_from(nanos)?)),
+        [Cbor::Uint(3), nanos] => Ok(instance::Lifetime::Age(signed_from(nanos)?)),
+        [Cbor::Uint(4)] => Ok(instance::Lifetime::Once),
+        [Cbor::Uint(5), nanos] => Ok(instance::Lifetime::Slot(signed_from(nanos)?)),
         _ => Err(err("instance lifetime")),
     }
 }
@@ -3398,9 +3398,9 @@ mod tests {
         let lifetimes = [
             instance::Lifetime::Persistent,
             instance::Lifetime::Idle(1),
-            instance::Lifetime::Fixed(2),
-            instance::Lifetime::SinglePass,
-            instance::Lifetime::Tumbling(3),
+            instance::Lifetime::Age(2),
+            instance::Lifetime::Once,
+            instance::Lifetime::Slot(3),
         ];
         for lifetime in lifetimes {
             assert_eq!(lifetime_from(&lifetime_tree(&lifetime)).unwrap(), lifetime);
@@ -3447,7 +3447,7 @@ mod tests {
                     root: expr::Expr::Path(vec![text("meta"), text("app"), text("workspace")]),
                     ty: DataType::String,
                 }),
-                lifetime: instance::Lifetime::Fixed(30),
+                lifetime: instance::Lifetime::Age(30),
                 closing: Some(closing),
             },
             vals: vec![OwnerValue {

@@ -633,8 +633,8 @@ fn a_raw_instance_requires_a_canonical_key_type() {
 fn every_duration_lifetime_requires_a_positive_value() {
     for lifetime in [
         instance::Lifetime::Idle(0),
-        instance::Lifetime::Fixed(-1),
-        instance::Lifetime::Tumbling(0),
+        instance::Lifetime::Age(-1),
+        instance::Lifetime::Slot(0),
     ] {
         let mut raw = raw_probe();
         owner_mut(&mut raw, "relay").instance = instance::InstanceSpec {
@@ -658,9 +658,9 @@ fn every_duration_lifetime_requires_a_positive_value() {
 #[test]
 fn every_closed_lifetime_profile_validates_once_the_scheduler_supports_it() {
     for lifetime in [
-        instance::Lifetime::Fixed(1),
-        instance::Lifetime::SinglePass,
-        instance::Lifetime::Tumbling(1),
+        instance::Lifetime::Age(1),
+        instance::Lifetime::Once,
+        instance::Lifetime::Slot(1),
     ] {
         let mut raw = bare_operator_plan();
         raw.nodes[1].instance.lifetime = lifetime;
@@ -761,7 +761,7 @@ fn every_finite_scope_with_a_process_requires_explicit_closing() {
     );
 
     let mut graph = raw_probe();
-    graph.nodes[0].instance.lifetime = instance::Lifetime::Fixed(1);
+    graph.nodes[0].instance.lifetime = instance::Lifetime::Age(1);
     assert_eq!(
         ValidatedExecutionPlan::try_new(graph).unwrap_err(),
         PlanValidationError::MissingClosingPolicy {

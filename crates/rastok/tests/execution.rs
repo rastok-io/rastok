@@ -2948,7 +2948,7 @@ graph two_calls : App {
 }
 
 #[test]
-fn fixed_and_single_pass_reenter_with_clean_state_and_the_next_generation() {
+fn age_and_once_reenter_with_clean_state_and_the_next_generation() {
     for (lifetime, needs_advance) in [
         ("lifetime = { kind = age ; max = duration(\"1s\") }", true),
         ("lifetime = { kind = once }", false),
@@ -3095,7 +3095,7 @@ graph persistent : App {
 }
 
 #[test]
-fn keyed_fixed_instances_close_on_their_own_start_dates() {
+fn keyed_age_instances_close_on_their_own_start_dates() {
     let source = r#"
 graph keyed_fixed : App {
   input in: int
@@ -3176,7 +3176,7 @@ graph keyed_fixed : App {
 }
 
 #[test]
-fn a_single_pass_successor_waits_until_its_first_generation_stops() {
+fn a_once_successor_waits_until_its_first_generation_stops() {
     let source = r#"
 graph one : App {
   input in: int
@@ -3300,7 +3300,7 @@ graph explicit_stop : App {
 }
 
 #[test]
-fn a_tumbling_graph_is_a_real_global_window_and_closes_children_first() {
+fn a_slot_graph_is_a_real_global_window_and_closes_children_first() {
     let source = r#"
 graph windows : App {
   input in: int
@@ -3399,7 +3399,7 @@ graph windows : App {
 }
 
 #[test]
-fn a_closed_tumbling_box_never_reopens_as_a_second_generation() {
+fn a_closed_slot_box_never_reopens_as_a_second_generation() {
     let source = r#"
 graph clipped : App {
   input in: int
@@ -3452,7 +3452,7 @@ graph clipped : App {
 }
 
 #[test]
-fn a_stale_fixed_deadline_cannot_close_the_successor_generation() {
+fn a_stale_age_deadline_cannot_close_the_successor_generation() {
     let source = r#"
 graph parent : App {
   input in: int
@@ -5629,7 +5629,7 @@ fn a_refused_commit_leaves_the_delivery_replayable() {
 }
 
 #[test]
-fn single_pass_recovery_retains_a_close_request_after_a_committed_start() {
+fn once_recovery_retains_a_close_request_after_a_committed_start() {
     let compilation = compile(
         &[r#"
 graph app : App {

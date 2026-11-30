@@ -3111,20 +3111,20 @@ behavior = deterministic
 #[test]
 fn every_r4_lifetime_reaches_hir_with_its_duration() {
     enum ExpectedLifetime {
-        Fixed,
-        SinglePass,
-        Tumbling,
+        Age,
+        Once,
+        Slot,
     }
 
     let cases = [
         (
             "lifetime = { kind = age ; max = duration(\"30s\") }",
-            ExpectedLifetime::Fixed,
+            ExpectedLifetime::Age,
         ),
-        ("lifetime = { kind = once }", ExpectedLifetime::SinglePass),
+        ("lifetime = { kind = once }", ExpectedLifetime::Once),
         (
             "lifetime = { kind = slot ; max = duration(\"5m\") }",
-            ExpectedLifetime::Tumbling,
+            ExpectedLifetime::Slot,
         ),
     ];
     for (attribute, expected) in cases {
@@ -3138,12 +3138,12 @@ fn every_r4_lifetime_reaches_hir_with_its_duration() {
             .expect("the explicit policy reaches HIR")
             .lifetime;
         assert!(match expected {
-            ExpectedLifetime::Fixed => matches!(lifetime, InstanceLifetime::Fixed(_)),
-            ExpectedLifetime::SinglePass => {
-                matches!(lifetime, InstanceLifetime::SinglePass)
+            ExpectedLifetime::Age => matches!(lifetime, InstanceLifetime::Age(_)),
+            ExpectedLifetime::Once => {
+                matches!(lifetime, InstanceLifetime::Once)
             }
-            ExpectedLifetime::Tumbling => {
-                matches!(lifetime, InstanceLifetime::Tumbling(_))
+            ExpectedLifetime::Slot => {
+                matches!(lifetime, InstanceLifetime::Slot(_))
             }
         });
     }

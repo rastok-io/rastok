@@ -571,7 +571,7 @@ graph app : App {{
 }
 
 #[test]
-fn single_pass_drain_never_transfers_an_operation_into_the_successor_generation() {
+fn once_drain_never_transfers_an_operation_into_the_successor_generation() {
     let (plan, hash) = program(
         "lifetime = { kind = once } closing = { drain_for = duration(\"2s\"); settle_for = duration(\"1s\") }",
     );
