@@ -2,7 +2,7 @@
 // Their protected interpretations and annotation-only defaults belong to
 // the checker and independent core validator, not to shape equality.
 type sensitive = @struct {
-  level: enum { internal, confidential, restricted }
+  level: enum { Internal, Confidential, Restricted }
 }
 
 type secret = @struct {}

@@ -1,7 +1,7 @@
 // The first decoded response is retained by Retry, not delivered to App.out.
 type Reply = struct {
   tokens: int @measure(id = tokens, unit = "token")
-  detail: string @sensitive(level = confidential)
+  detail: string @sensitive(level = Confidential)
 }
 
 graph app : App {

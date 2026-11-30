@@ -28,7 +28,7 @@ fn compilation() -> rastok::compiler::Compilation {
 }
 
 // Both map lookups now represent absence; see the language 0.2 identity inventory.
-const JSONL_HASH: &str = "975d65567cdc336dc81fb90e3e6b595a1fb6b9cad78f1fc88e8de8f70626f2da";
+const JSONL_HASH: &str = "8a3319716d854843bb67ad2c3cea45747767ff808eb924f3c8f0b603cf5d64f1";
 
 #[test]
 fn the_semantic_hash_is_pinned() {

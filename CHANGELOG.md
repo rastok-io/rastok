@@ -19,6 +19,12 @@ carry their own number. Every changelog entry states them.
 
 ## Unreleased
 
+Enum symbols use PascalCase. A Process reports `OutputOverflow.reason` as
+`Budget` or `Capacity`; JSON preserves that spelling. Declaring `ProcessExit`
+in a graph changes its semantic hash even if no handler reads the reason.
+The levels of `@sensitive` are now `Internal`, `Confidential` and `Restricted`.
+Changing their spelling does not change the identity of a protection rule.
+
 `uint` now holds 32 bits. Use `ulong` for an existing 64-bit unsigned field.
 The other source widths are `sbyte`, `byte`, `short`, `ushort`, `int`,
 `long`, `half`, `float` and `double`. A literal with a `u` suffix is a

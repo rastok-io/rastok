@@ -28,12 +28,26 @@ fn same_identity(a: &Compilation, b: &Compilation) {
 }
 
 #[test]
+fn sensitivity_spelling_preserves_the_policy_hash() {
+    let catalog = ContractCatalog::try_m0().expect("standard catalogue");
+    let source = "graph app : App { input in: string @sensitive(level = Confidential) }";
+    let compiled = compile(&[source], &catalog).expect("the standard confidentiality level");
+    // The same graph used the lowercase spelling before the enum convention.
+    assert_eq!(
+        compiled.hash.to_string(),
+        "9122563cd52e8dba0fcabedefef0fbf3879cac7e3859304f379e4067bfc23e87"
+    );
+    let old = source.replace("Confidential", "confidential");
+    assert!(compile(&[&old], &catalog).is_err());
+}
+
+#[test]
 fn standard_definitions_are_ordinary_structural_data() {
     for (name, fields) in [
         ("secret", ""),
         (
             "sensitive",
-            "level: enum { internal, confidential, restricted }",
+            "level: enum { Internal, Confidential, Restricted }",
         ),
         (
             "personal",
@@ -57,7 +71,7 @@ fn standard_definitions_are_ordinary_structural_data() {
 #[test]
 fn standard_aliases_keep_their_interpretation_and_compact_identity() {
     for (name, carrier, arguments) in [
-        ("sensitive", "string", "level = confidential"),
+        ("sensitive", "string", "level = Confidential"),
         ("personal", "string", "identifier = true"),
         ("measure", "int", "id = carrots, unit = \"item\""),
         ("measure", "decimal(38,18)", "id = amount, unit = \"USD\""),
@@ -110,7 +124,7 @@ fn alias_cannot_bypass_secret_or_duplicate_policy_refusals() {
     );
     for ty in [
         "string @personal @Pii",
-        "string @sensitive(level = internal) @Sensitive(level = restricted)",
+        "string @sensitive(level = Internal) @Sensitive(level = Restricted)",
         "int @measure(id = carrots, unit = \"item\") @Quantity(id = carrots, unit = \"item\")",
     ] {
         let error = checked(

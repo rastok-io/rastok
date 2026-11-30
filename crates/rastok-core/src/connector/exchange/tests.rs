@@ -159,6 +159,28 @@ fn every_process_exit_projection_inhabits_the_one_union() {
 }
 
 #[test]
+fn overflow_reason_uses_the_declared_symbol_in_json() {
+    for (reason, expected) in [
+        (OutputOverflowReason::Budget, "\"Budget\""),
+        (OutputOverflowReason::Capacity, "\"Capacity\""),
+    ] {
+        let value = ProcessExit::OutputOverflow { limit: 42, reason }.into_value();
+        let crate::envelope::Value::TaggedUnion(exit) = value else {
+            panic!("ProcessExit is tagged")
+        };
+        let (_, reason) = exit
+            .payload
+            .iter()
+            .find(|(field, _)| field == "reason")
+            .expect("overflow reason");
+        assert_eq!(
+            crate::json::write_value(reason).expect("enum is a JSON string"),
+            expected
+        );
+    }
+}
+
+#[test]
 fn file_exit_is_the_exact_portable_terminal_union() {
     let ty = file_exit_type().expect("the standard FileExit type is valid");
     let crate::datatype::DataType::TaggedUnion(union) = &ty else {

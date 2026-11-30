@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn classified_predicates_and_assertion_values_are_not_explanation_channels() {
         let original = r#"
-type Protected = struct { value: int @sensitive(level = restricted) }
+type Protected = struct { value: int @sensitive(level = Restricted) }
 graph hidden : App {
   input in: Protected
   output out: Protected

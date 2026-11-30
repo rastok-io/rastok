@@ -2364,7 +2364,7 @@ graph m0_probe : App {
 
     #[test]
     fn annotated_schema_crosses_source_hir_v15_and_decode_exactly() {
-        let source = "type Classified = string @sensitive(level = restricted)\ngraph app : App { input in: Classified }\n";
+        let source = "type Classified = string @sensitive(level = Restricted)\ngraph app : App { input in: Classified }\n";
         let registry = ContractCatalog::try_m0().expect("the standard catalogue holds");
         let source_id = SourceId::new(0);
         let mut bag = Bag::new();
@@ -2402,7 +2402,7 @@ graph m0_probe : App {
     fn a_forged_secret_policy_stays_fail_closed_before_mutation() {
         let registry = ContractCatalog::try_m0().expect("the standard catalogue holds");
         let source_id = SourceId::new(0);
-        let source = "graph app : App { input in: string @sensitive(level = restricted) }\n";
+        let source = "graph app : App { input in: string @sensitive(level = Restricted) }\n";
         let mut bag = Bag::new();
         let tree = crate::compiler::parser::parse(source_id, source, &registry, &mut bag);
         let unit = crate::compiler::check::Unit {
@@ -2436,9 +2436,9 @@ graph m0_probe : App {
         let source = r#"
 graph app : App {
   input in: string
-  val label: string @sensitive(level = internal) = "demo"
+  val label: string @sensitive(level = Internal) = "demo"
   operator o {
-    var credential: string @sensitive(level = restricted) = "placeholder"
+    var credential: string @sensitive(level = Restricted) = "placeholder"
     on in {
       val tokens: int @measure(id = output_tokens, unit = "token") = 1
       out = .
@@ -2481,17 +2481,17 @@ graph app : App {
         let plain =
             compile(&[source("").as_str()], &registry).expect("the unannotated program compiles");
         let internal = compile(
-            &[source(" @sensitive(level = internal)").as_str()],
+            &[source(" @sensitive(level = Internal)").as_str()],
             &registry,
         )
         .expect("the annotated program compiles");
         let spaced = compile(
-            &[source(" @sensitive( level = internal )").as_str()],
+            &[source(" @sensitive( level = Internal )").as_str()],
             &registry,
         )
         .expect("formatting is not identity");
         let restricted = compile(
-            &[source(" @sensitive(level = restricted)").as_str()],
+            &[source(" @sensitive(level = Restricted)").as_str()],
             &registry,
         )
         .expect("the second policy compiles");
@@ -2509,7 +2509,7 @@ graph app : App {
     fn exact_data_policy_crosses_copy_projection_and_categorical_decode() {
         let source = r#"
 type Usage = struct {
-  prompt: string @sensitive(level = confidential)
+  prompt: string @sensitive(level = Confidential)
   tokens: int @measure(id = input_tokens, unit = "token")
 }
 graph app : App {
@@ -2582,7 +2582,7 @@ graph app : App {
     fn a_calculation_retains_security_but_drops_accounting_meaning() {
         let source = r#"
 type Count = int
-  @sensitive(level = internal)
+  @sensitive(level = Internal)
   @measure(id = input_tokens, unit = "token")
 graph app : App {
   input in: Count
@@ -2625,7 +2625,7 @@ graph app : App {
     fn a_sensitive_guard_taints_the_selected_output() {
         let source = r#"
 type Input = struct {
-  allow: bool @sensitive(level = restricted)
+  allow: bool @sensitive(level = Restricted)
   payload: string
 }
 graph app : App {
@@ -2667,7 +2667,7 @@ graph app : App {
 graph app : App {
   input in: string
   output out: string
-  val label: string @sensitive(level = confidential) = "classified label"
+  val label: string @sensitive(level = Confidential) = "classified label"
   operator relay {
     input in: string
     output out: string
@@ -2746,7 +2746,7 @@ graph app : App {
     #[test]
     fn derived_policy_does_not_masquerade_as_a_source_declaration() {
         let source = r#"
-type Classified = string @sensitive(level = confidential)
+type Classified = string @sensitive(level = Confidential)
 graph app : App {
   input in: Classified
   operator relay { on in { out = data } }
@@ -2786,7 +2786,7 @@ graph app : App {
     #[test]
     fn sensitive_policy_executes_and_redacts() {
         let source = r#"
-type Classified = string @sensitive(level = confidential)
+type Classified = string @sensitive(level = Confidential)
 graph app : App {
   input in: Classified
   operator relay { on in { out = data } }
@@ -3275,8 +3275,8 @@ graph m0_probe : App {
 
     #[test]
     fn the_semantic_hash_is_pinned_byte_for_byte() {
-        // The Process Contract/idempotence cutover is inventoried in
-        // docs/architecture/retry-c4-qualification.md; its causal trace stays fixed.
+        // The type of the Process terminal includes its overflow symbols.
+        // The old and new hashes are recorded in language-0.2-identity.md.
         let hash = compile(
             &[M0_PROBE],
             &ContractCatalog::try_m0().expect("the standard catalogue holds"),
@@ -3285,7 +3285,7 @@ graph m0_probe : App {
         .hash;
         assert_eq!(
             hash.to_string(),
-            "8c9e6e6f71ccd91cb167e5ec2c448d65d3345912647b9a490941111d6ac5f125"
+            "303c789ef093658fd018a15362290e7b58b9c64a341aa57727cbf080442971a2"
         );
     }
 

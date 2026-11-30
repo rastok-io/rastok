@@ -1808,7 +1808,7 @@ graph hoarse : App {
                 .any(|(name, value)| name == "limit" && *value == Value::Uint(50))
         );
         assert!(detail.iter().any(|(name, value)| {
-            name == "reason" && *value == Value::Enum(String::from("budget"))
+            name == "reason" && *value == Value::Enum(String::from("Budget"))
         }));
     }
 

@@ -1033,7 +1033,7 @@ fn run_and_replay_share_the_lab_json_projection_and_redaction() {
         r#"type Output = struct {
   line: string
   size: int
-  private: string @sensitive(level = restricted)
+  private: string @sensitive(level = Restricted)
 }
 graph output : App {
   input in: string
@@ -1882,7 +1882,7 @@ fn simulate_assertion_reports_never_print_classified_data_or_predicates() {
     std::fs::write(
         &path,
         r#"
-type Protected = struct { value: int @sensitive(level = restricted) }
+type Protected = struct { value: int @sensitive(level = Restricted) }
 graph hidden : App { input in: Protected; output out: Protected; in -> out }
 lab hidden { simulation s { scenario check {
   app.in = { value = 1234567 }

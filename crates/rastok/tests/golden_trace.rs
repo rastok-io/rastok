@@ -452,7 +452,7 @@ fn the_readable_diff_labels_expected_actual_and_the_causal_trigger() {
 fn readable_golden_values_do_not_bypass_classified_data_policy() {
     let source = M0_PROBE.replace(
         "text: string",
-        "text: string @sensitive(level = confidential)",
+        "text: string @sensitive(level = Confidential)",
     );
     let plan = compile(&[&source], &ContractCatalog::try_m0().unwrap())
         .unwrap()

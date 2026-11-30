@@ -2581,7 +2581,7 @@ fn values_nest_recursively_across_struct_and_map() {
 
 #[test]
 fn an_inline_enum_is_a_complete_field_type() {
-    let source = "type Capture = struct { reason: enum { budget, capacity } }\n\ngraph g : App {\n  input in: string\n  output out: string\n  operator o {\n    on in { out = data }\n  }\n  in -> o -> out\n}\n";
+    let source = "type Capture = struct { reason: enum { Budget, Capacity } }\n\ngraph g : App {\n  input in: string\n  output out: string\n  operator o {\n    on in { out = data }\n  }\n  in -> o -> out\n}\n";
     compile(
         &[source],
         &ContractCatalog::try_m0().expect("the standard catalogue holds"),
@@ -2607,10 +2607,10 @@ fn broken_type_declarations_refuse_even_unused() {
             "duplicate field",
         ),
         (
-            "enum { x, x }",
+            "enum { X, X }",
             "E-TYPE-DUP",
             "field",
-            "x",
+            "X",
             "duplicate symbol",
         ),
     ] {

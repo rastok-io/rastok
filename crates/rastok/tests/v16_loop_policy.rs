@@ -15,7 +15,7 @@ fn recovered_graph_outputs_and_expiry_are_redacted_before_logging() {
     use rastok::plan::GraphVersion;
     use rastok::runtime::execution::Execution;
     let source = r#"
-type State = struct { n: int, private: string @sensitive(level = restricted) }
+type State = struct { n: int, private: string @sensitive(level = Restricted) }
 graph app : App {
   input in: State
   output out: State
@@ -110,7 +110,7 @@ graph app : App {
 #[test]
 fn operator_commands_preserve_state_policy_through_recurrence_and_expiry() {
     let source = r#"
-type State = struct { n: int, private: string @sensitive(level = confidential) }
+type State = struct { n: int, private: string @sensitive(level = Confidential) }
 graph app : App {
   input in: State
   output out: string
@@ -136,7 +136,7 @@ graph app : App {
 #[test]
 fn graph_routes_preserve_state_policy_and_the_qualified_expiry() {
     let source = r#"
-type State = struct { n: int, private: string @sensitive(level = confidential) }
+type State = struct { n: int, private: string @sensitive(level = Confidential) }
 graph app : App {
   input in: State
   output out: string
@@ -182,7 +182,7 @@ graph app : App {
     on in match {
       data <= 0 => out = data
       _ => {
-        val classified: int @sensitive(level = restricted) = 0
+        val classified: int @sensitive(level = Restricted) = 0
         Loop.next = classified
       }
     }
@@ -206,7 +206,7 @@ graph app : App + Loop {
     input in: int
     output out: int
     on in {
-      val reason: int @sensitive(level = restricted) = 1
+      val reason: int @sensitive(level = Restricted) = 1
       out = reason
     }
   }
@@ -220,7 +220,7 @@ graph app : App + Loop {
 #[test]
 fn intermediate_graph_policy_survives_executable_edge_flattening() {
     let source = r#"
-type Private = int @sensitive(level = restricted)
+type Private = int @sensitive(level = Restricted)
 graph app : App {
   input in: int
   output out: int

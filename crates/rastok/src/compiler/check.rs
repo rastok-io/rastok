@@ -5600,15 +5600,15 @@ impl Checker<'_, '_> {
                     "level",
                 )?;
                 let level = match level.as_str() {
-                    "internal" => SensitivityLevel::Internal,
-                    "confidential" => SensitivityLevel::Confidential,
-                    "restricted" => SensitivityLevel::Restricted,
+                    "Internal" => SensitivityLevel::Internal,
+                    "Confidential" => SensitivityLevel::Confidential,
+                    "Restricted" => SensitivityLevel::Restricted,
                     _ => {
                         self.annotation_refusal(
                             annotation.span,
                             &annotation.name.text,
                             path,
-                            "`level` must be `internal`, `confidential`, or `restricted`",
+                            "`level` must be `Internal`, `Confidential`, or `Restricted`",
                         );
                         return None;
                     }

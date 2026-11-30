@@ -653,6 +653,10 @@ Node; Graph-level immutable `val`s remain lexical.
 | Element | Convention | Example |
 |---|---|---|
 | Declaration keyword | `graph` / `operator` / `connector` | `graph teams_inbound { ... }`, `operator classify { ... }`, `connector inbound : HttpServer { ... }` |
+| Language types | Lowercase | `string`, `ulong`, `decimal`, `array<byte>` |
+| Declared types, union cases and enum symbols | PascalCase; JSON preserves the spelling of an enum symbol | `ProcessExit`, `OutputOverflow`, `Budget` |
+| Enum symbols taken from an external format | Keep the external spelling, including case | `enum { response }` |
+| Type parameters and bare configuration choices | Lowercase words, not enum symbols | `nanosecond`, `utc`, `codec = json`, `mode = ack`, `kind = age`, `zero_rtt = disabled` |
 | Graph names | snake_case (graphs are named like modules, not like node types) | `teams_inbound`, `codex_session`, `api_to_s3` |
 | Contract names and Extensions | PascalCase | `HttpServer`, `Process`, `App`, `Loop` |
 | Node instances | snake_case | `inbound`, `to_codex`, `client_ws`, `sessions` |

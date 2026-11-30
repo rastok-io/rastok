@@ -48,7 +48,7 @@ not on an import in the program.
 
 | Annotation | Meaning |
 |---|---|
-| `@sensitive(level = ...)` | Classifies confidentiality as internal, confidential or restricted |
+| `@sensitive(level = ...)` | Classifies confidentiality as `Internal`, `Confidential` or `Restricted` |
 | `@personal(...)` | Classifies personal data with identifier, special and criminal flags |
 | `@secret` | Declares secret handling; clear secret-bearing executable schemas are refused |
 | `@measure(id = ..., unit = ...)` | Associates a numeric field with a measurement id and unit |

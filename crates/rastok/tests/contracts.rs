@@ -130,7 +130,7 @@ fn json_requests_refuse_tagged_unions() {
 #[test]
 fn json_requests_accept_the_writers_scalar_and_collection_types() {
     for ty in [
-        "enum { yes, no }",
+        "enum { Yes, No }",
         "decimal(6, 2)",
         "string?",
         "map<string, int>",
@@ -384,7 +384,7 @@ fn standard_exit_aliases_preserve_schema_policy_and_package_identity() {
     let source = r#"
 type Exit = FileExit
 type Result = struct {
-  outcome: Exit? @sensitive(level = confidential)
+  outcome: Exit? @sensitive(level = Confidential)
   history: array<Exit>
 }
 graph g : App {

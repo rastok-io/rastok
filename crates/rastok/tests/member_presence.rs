@@ -105,7 +105,7 @@ fn presence_and_presence_control_flow_preserve_receiver_classification() {
         let source = SOURCE
             .replace(
                 "input in: map<string, variant>",
-                "input in: map<string, variant> @sensitive(level = restricted)",
+                "input in: map<string, variant> @sensitive(level = Restricted)",
             )
             .replace("out = has(data.usage)", body);
         let compiled = compile(&[&source], &ContractCatalog::try_m0().unwrap()).unwrap();

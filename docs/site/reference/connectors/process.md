@@ -54,7 +54,7 @@ In `job` mode, Calls on one instance are serialized and [queue time counts towar
 | `DecodeFailed` | `{ line: string?, message: string }` | outcome_unknown |
 | `Exited` | `{ exit_code: int, signal: int? }` | after_effect |
 | `OutcomeUnknown` | Empty | outcome_unknown |
-| `OutputOverflow` | `{ limit: ulong, reason: enum { budget, capacity } }` | outcome_unknown |
+| `OutputOverflow` | `{ limit: ulong, reason: enum { Budget, Capacity } }` | outcome_unknown |
 | `SpawnFailed` | `{ message: string }` | before_effect |
 | `TimeoutExpired` | Empty | outcome_unknown |
 

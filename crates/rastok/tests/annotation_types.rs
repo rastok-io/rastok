@@ -25,7 +25,7 @@ fn relay(declarations: &str, ty: &str) -> String {
 #[test]
 fn flat_struct_data_has_the_same_plan_and_hash_as_an_ordinary_struct() {
     let flat = relay(
-        "type Mode = enum { sum, last }\ntype Label = @struct { name: string, weight: decimal(38,18)?, mode: Mode }",
+        "type Mode = enum { Sum, Last }\ntype Label = @struct { name: string, weight: decimal(38,18)?, mode: Mode }",
         "Label",
     );
     let plain = flat.replace("@struct", "struct");
@@ -101,7 +101,7 @@ fn declared_annotation_arguments_are_typed_by_path() {
         ("text: string", "text = 1", "string", "text"),
         ("revision: int", "revision = 2147483648", "int", "revision"),
         ("revision: uint", "revision = -1", "uint", "revision"),
-        ("mode: Mode", "mode = last", "enum", "mode"),
+        ("mode: Mode", "mode = Last", "enum", "mode"),
         ("enabled: bool", "enabled = \"true\"", "bool", "enabled"),
         (
             "text: string",
@@ -141,7 +141,7 @@ fn declared_annotation_arguments_are_typed_by_path() {
             format!("@note({arguments})")
         };
         let source = relay(
-            &format!("type Mode = enum {{ sum }}\ntype note = @struct {{ {declaration} }}"),
+            &format!("type Mode = enum {{ Sum }}\ntype note = @struct {{ {declaration} }}"),
             &format!("string {annotation}"),
         );
         let bag = checked(&source).expect_err("a malformed typed application refuses first");
@@ -175,7 +175,7 @@ fn well_typed_annotation_constants_are_retained() {
         ("revision: int", "revision = -2147483648"),
         ("amount: decimal(5,2)", "amount = decimal(\"1.20\")"),
         ("amount: decimal(5,2)", "amount = 12"),
-        ("mode: Mode", "mode = sum"),
+        ("mode: Mode", "mode = Sum"),
         ("text: string", r#"text = "line\nquote\"""#),
         ("enabled: bool", "enabled = false"),
         ("enabled: bool?", "enabled = null"),
@@ -183,7 +183,7 @@ fn well_typed_annotation_constants_are_retained() {
     ] {
         let source = relay(
             &format!(
-                "type Mode = enum {{ sum }}\ntype note = @struct {{ {declaration} }}\ntype Alias = note"
+                "type Mode = enum {{ Sum }}\ntype note = @struct {{ {declaration} }}\ntype Alias = note"
             ),
             &format!("string @Alias({arguments})"),
         );
@@ -202,7 +202,7 @@ fn flat_struct_prefix_and_field_annotations_have_distinct_parser_positions() {
     let mut bag = Bag::new();
     let tree = parse(
         SourceId::new(0),
-        "type Label = @struct { value: string @sensitive(level = confidential) }?",
+        "type Label = @struct { value: string @sensitive(level = Confidential) }?",
         &catalogue,
         &mut bag,
     );

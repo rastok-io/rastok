@@ -112,7 +112,7 @@ logical instant.
 | `array<T>` | Ordered homogeneous sequence | Variable length |
 | `array<T,N>` | Fixed sequence in the logical model only | Exactly `N` elements, including `N = 0`; source declarations refuse this form with `E-PARSE-DEFERRED` |
 | `map<K,V>` | Homogeneous keyed collection | Canonical, non-null scalar or enum keys |
-| `enum { ready, done }` | Named unit cases | Write `ready` or `done` where this enum is expected, including a typed list element or opposite an enum operand of `==` or `!=`; a conflicting visible binding refuses |
+| `enum { Ready, Done }` | Named unit cases | Write `Ready` or `Done` where this enum is expected, including a typed list element or opposite an enum operand of `==` or `!=`; a conflicting visible binding refuses |
 | `T?` | `T` or null | Absence and null are distinct at a boundary |
 | `A \| B` | Structural union | Branches must be pairwise disjoint; exactly one branch matches |
 | `union { Ok { value: string }, Refused }` | Tagged union | Named cases with closed payloads; the case remains part of the value |
