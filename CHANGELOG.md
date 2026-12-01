@@ -19,217 +19,14 @@ carry their own number. Every changelog entry states them.
 
 ## v0.2.0-alpha (unreleased)
 
-This version changes the source language. A keyed instance must say when
-it closes, and a read that might find nothing must handle that possibility.
-Start with the [0.1 to 0.2 migration guide](docs/site/migration.md) if you
-have a graph to port.
+Graphs that could pass `check` and then fail on a missing key, a short array or a bad conversion now have to handle that case.
+Keyed instances declare when they close, so a key cannot silently keep state forever.
+The string, numeric and lifetime names change together, without built-in aliases.
+Use this table to port a 0.1.1 graph, or follow the [worked migration](docs/site/migration.md).
 
-The plan package format is **2**. There is no reader for a format 1
-`.rkp`: recompile the `.rkg` source. The diagnostic recording format
-remains **1**, but replay checks the embedded plan as well. Keep the 0.1
-binary for recordings that embed a format 1 plan. All six standard
-Connector Contracts remain **@1**.
-
-### What the Lab and checker show
-
-`in` tests array elements or map keys. The iteration macro `exists` is
-not shipped.
-
-A conditional can return a list or map literal on one branch and null on
-the other when its destination is the corresponding optional collection.
-
-When a dynamic value might not fit a bounded string or a byte member,
-the refusal suggests `as?` and handling null, also inside an optional or array.
-
-Refusals identify a missing or mistyped record field, a metadata integer
-outside its domain, or the child lifetime a Loop cannot prove safe. For an
-empty persistent instance, check suggests a delay before an explicit stop.
-
-Schemaless JSON replies from Lab mocks arrive as JSON values, like replies
-from a Driver. Read an object with `as? T`. `run` can feed the `string`
-branch of an App input union without decoding JSON on stdin.
-
-For a cleartext HTTP URL, HttpClient uses HTTP/1.1 by default. Request
-HTTP/2 alone to select its cleartext preface.
-
-HttpClient accepts HTTP 204 and 205 without decoding an empty body. The
-Driver and the Lab deliver `Completed` with the status and no `out` frame.
-
-Every `var` needs an initial value. If it is missing, the refusal points to
-the declaration and shows how to initialize it.
-
-A missing `closing` policy names and points to the finite owner, including
-the root App, when its subtree contains an outbound Connector.
-
-A nested Graph checks its instance key against its declared inputs, not the
-input of a Connector to which it forwards the envelope.
-
-`W-MATCH-CATCHALL` follows nested handler branches. It reports a wildcard
-that classifies a lost answer, not one that simply discards the event.
-
-A record built under a struct type test keeps the types of the fields it
-copies. If the plan finds a conflicting port type, it uses the declared
-port name for structurally identical type aliases.
-
-An envelope can set metadata and carry a declared struct in its `data`
-field. Its payload is checked against the port, as in other emissions.
-
-A checked struct cast (`as?`) converts each numeric field without loss
-whether the input is a typed record or a JSON object.
-
-A required `meta.app` field read has its sealed type. Existing casts to
-that type keep the same plan.
-
-HttpClient's `DecodeFailed` terminal now carries `message: string`. A
-request that cannot be encoded names its input and codec; a response
-that cannot be read names the output or the rejected declared member
-and what was expected. Neither message copies the rejected value.
-Supply the message in Lab mocks and exact expectations; a case test such
-as `data is DecodeFailed` still works. This payload change is specific to
-`std/http-client@1`; the WebSocket terminal cases do not gain a message. The
-[identity inventory](docs/architecture/language-0.2-identity.md#httpclient-codec-refusal-messages)
-lists the affected plan hashes and causal traces.
-
-The debugger header shows the completed scenario's Lab verdict. Select the
-first failed expectation to inspect the transition where it was checked.
-
-`check` reports `W-MATCH-CATCHALL` when an unnamed lost-answer case reaches
-a wildcard on a finite outbound Call's terminal route or in the first
-handler receiving it directly. Naming the cases documents the decision.
-The warning neither rejects the program nor changes its plan.
-
-### Types at a boundary
-
-Enum symbols use PascalCase. A Process reports `OutputOverflow.reason` as
-`Budget` or `Capacity`; JSON preserves that spelling. Declaring `ProcessExit`
-in a graph changes its semantic hash even if no handler reads the reason.
-The levels of `@sensitive` are now `Internal`, `Confidential` and `Restricted`.
-Changing their spelling does not change the identity of a protection rule.
-
-`uint` now holds 32 bits. Use `ulong` for an existing 64-bit unsigned field.
-The other source widths are `sbyte`, `byte`, `short`, `ushort`, `int`,
-`long`, `half`, `float` and `double`. A literal with a `u` suffix is a
-`uint` if it fits and a `ulong` otherwise; `4294967296u` cannot enter a `uint`.
-
-The binary value type is `array<byte>`, or `array<byte,N>` for a fixed length.
-It keeps its compact encoding. `size(b)` counts bytes and `b[?i]` returns the
-byte at the index, or null. The `bytes` wire codec keeps its name. JSON does
-not implicitly encode or decode these values as base64, even with a schema.
-
-`string(max)` limits the number of Unicode scalar values. A string literal
-is checked against that bound in union branches, collection elements and
-map keys and values, including in Lab inputs and expectations. Media types
-are strings; the `media_type` type and constructor are gone. The reserved
-Content-Type keeps MIME validation and now has a 255-character limit,
-parameters included. An overlong header refuses delivery without truncation.
-
-A JSON number without a schema is read as `long`, `ulong` or `double`, in
-that order, without silently rounding. A numeric `as?` on a `variant`
-uses the same checked conversion. Declared decimals read the exact token.
-JSON Schema `number` projects to `double`; `integer` projects to `long`.
-
-Declared decimals and 64-bit integers accept JSON numbers written as strings.
-The conversion reads the exact value and refuses malformed or out-of-range
-input. Checked casts of a materialized value use the same numeric rule.
-
-A local `val` initialized with `json!` keeps its `variant` type through
-plan validation. Converting it with `as?` no longer produces an internal
-compiler error.
-
-The exact free-scale type is now `decimal`, not `number`.
-`decimal("19.99")` returns it. `decimal(p,s)` keeps its fixed precision
-and scale. When two fixed exact types need more than 38 digits to share
-one fixed decimal, they meet at `decimal` without rounding either value.
-
-### Reads and conversions
-
-A required application metadata read must be supplied on every incoming
-route. `E-META-ZONE` names an App input or Connector output reaching the
-reader without a write. Metadata from a proven route is unchanged.
-
-Read a possibly missing map key or array element with `[?key]` or `[?i]`,
-a possibly missing map field with `.?field`, and a possibly mismatched type with `as? T`.
-Use `.orValue(default)` when absence has a fallback; it evaluates the
-default only when needed. A graph-level struct can supply the same typed
-default to several Operators. Reading a field of that struct directly or
-in an expression no longer produces an internal plan error.
-Unproven plain reads and casts now refuse at check.
-An invocation setting may use `data as T` when every producer supplies `T`.
-Numeric `as?` conversions preserve the value or return null. A conversion
-to a floating type accepts an exact binary fit or the same displayed value.
-`4.099999904632568359375 as float` and `0.1 as float` both succeed;
-`7.5 as? int` returns null without truncating. A literal that fits
-`double` can also enter a narrower float when that double is exact there:
-`0.10000000149011612` fits `float`, while `0.1000000015` does not.
-Reading a timestamp, duration or decimal from a runtime string
-returns an optional. A malformed constant is refused even in a reaction.
-
-Numeric literals take their destination or the other operand's type when
-they fit. Writing `7` for a `uint` produces the same plan as `7u`. A
-computed value widens when the destination admits its entire type:
-`int` to `double` is safe, but `long` to `double` needs an explicit check.
-Operators, conditional arms, collection elements and optional defaults use
-a common type when inferring their result. With a declared result type,
-each arm, element, map value or fallback is checked against that declaration.
-Two fixed decimals can therefore enter an `array<decimal>` even when no
-single fixed decimal holds both. An `int?` fits a `long?`, and an `int` and
-a `long` can share an `array<long>`. Arithmetic on `decimal` remains unsupported.
-With a `uint?` holding seven, `u == 7` is true; if it is null the
-comparison is false. A computed `int` and `uint` share the type `long`.
-Widening a `float` to `double` or putting it in a `variant` preserves its
-displayed value, not the digits introduced by its binary64 carrier.
-On a wire the destination reads its own port type; the sealed envelope,
-its identity and the value recorded in a trace stay as emitted.
-
-A map literal now constructs its optional values when it enters a wider
-union, such as `map<string,int?> | string`. Previously, check accepted
-the assignment but the reaction could fault.
-
-Fixed decimals now compare by value rather than by their scales:
-`19.90` and `19.900` compare equal. Programs that relied on different
-scales comparing unequal change result; display and stored values do not.
-
-Equality of `decimal` values compares their mathematical value, including
-in lists, structures, map values and Lab expectations. Seven as a signed
-or unsigned integer, `decimal("7.0")` and `decimal("7.00")` compare equal.
-`!=` is the complement of `==`. Display, stored values, declared decimal
-scales and the set of allowed key types do not change.
-
-An annotated `val` keeps its declared type when read or folded, including
-through another binding: `val seven: decimal = 7u` is a `decimal`, while
-`val seven = 7u` is still a `uint`.
-
-Strings support `contains`, `startsWith` and `endsWith` as exact,
-case-sensitive tests. Regex matching is not implemented.
-
-`string(x)` renders a scalar explicitly, including exact decimals, UTC
-timestamps, durations and enum symbols. Each `float` operation rounds to
-binary32, whether the result is displayed, emitted or used in another calculation.
-Narrow an optional before rendering it. Neither a cast to `string` nor
-concatenation implicitly formats a number.
-
-Duration components are now read exactly in every unit, including compound
-durations: `4.1s` is 4,100,000,000 ns, not 4,099,999,999 ns.
-A component finer than one nanosecond refuses at check for a constant and
-returns null for a runtime string instead of being truncated. The semantic hash
-changes when a previously misread duration contributes its reduced value to
-the plan. Every duration satisfies `duration(string(d)) == d`.
-
-Keyed owners can read `instance.key` in their handlers, immutable values
-and instance-bound Connector settings. A Graph can pass its key through
-a named value. The key cannot be assigned or read from an ancestor.
-
-An entire port payload may be a timestamp, duration or null. The terminal
-renders UTC timestamps and signed seconds directly. A typed HttpClient
-JSON response can declare UTC timestamp fields. If a timestamp is invalid,
-there is no delivery on `out` and the `DecodeFailed` message names the
-declared field and its expected type.
-
-### Migrating a 0.1 program
-
-| 0.1 source | New source | Scope |
+| 0.1.1 | 0.2 | Scope |
 |---|---|---|
-| `text` | `string` | The Unicode string type. Type declarations, casts and type tests use the same spelling. The type tag and semantic hash are unchanged. |
+| `text` | `string` | The Unicode string type. Type declarations, casts and type tests use the same spelling. This rename preserves the semantic hash. |
 | `text! { … }` | `string! { … }` | The verbatim reader produces the same literal, including its line endings and indentation. |
 | `codec = text` | `codec = string` | HttpClient, HttpServer, WebSocketClient and WebSocketServer keep their `@1` identities. The selected word enters the semantic hash; HTTP and WebSocket framing do not change. |
 | `kind = fixed; after = D` | `kind = age; max = D` | Lifetime measured from creation. |
@@ -240,40 +37,70 @@ declared field and its expected type.
 | `xs[i]` without proof of the index | `xs[?i]` | Test the result or use `.orValue(default)`. |
 | `m[k]` or `m.name` without proof of the key | `m[?k]` or `m.?name` | A missing key yields null. |
 | `x as T` when the cast can fail | `x as? T` | Handle null, or first prove the type with `x is T`. |
-| `timestamp(s)`, `duration(s)`, `decimal(s)` on runtime text | Same call, optional result | Handle absence rather than sending the result to a nonoptional port. |
+| `timestamp(s)`, `duration(s)`, `decimal(s)` on runtime strings | Same call, optional result | Handle absence rather than sending the result to a nonoptional port. |
 | `media_type(s)` | Use the string itself | The constructor was removed. The reserved Content-Type field still validates MIME syntax. |
 | Required `meta.app.f` without a write on every route | Write `f` on every route, or read `meta.app.?f` if only some routes write it | `E-META-ZONE` if a required read can miss. Even an optional read needs a field the graph writes somewhere. |
 | HttpClient `DecodeFailed {}` | `DecodeFailed { message = "…" }` | Supply the message in mocks and exact expectations. The empty constructor is refused with `E-PORT-TYPE`; `data is DecodeFailed` is unchanged. |
 | Malformed constant, such as `timestamp("not a date")` | Correct the literal | `E-EXPR` at check, even in a reaction. |
+| `uint` holding a 64-bit value | `ulong` | Use `uint` for 32 bits. |
+| `number` | `decimal` | Exact decimal with no declared scale; use `as? double` to read an approximate number. |
+| `bytes`, `bytes(n)` | `array<byte>`, `array<byte,n>` | Binary data keeps its compact encoding. The wire codec is still called `bytes`. |
+| `media_type` declarations | `string` | The reserved Content-Type field is a bounded string, not a separate type. |
+| `budget`, `capacity` in `OutputOverflow.reason` | `Budget`, `Capacity` | Enum values keep their spelling in JSON. |
+| Lowercase protection levels | `Internal`, `Confidential`, `Restricted` | The spelling of `@sensitive` changes, not its protection or identity. |
 
-There is no builtin alias. Authors may declare `type text = string` in their own unit.
+### Breaking
 
-A Graph, Operator or Connector with an instance key must now declare its
-lifetime (`E-LIFETIME-REQUIRED`). Writing `lifetime = { kind = persistent }`
-preserves the previous behavior and semantic hash. Without a key, omission
-still means a persistent singleton. `W-EMPTY-INSTANCE` applies only when a
-keyed `persistent` Operator can finish its first reaction without writing
-state or stopping: without a deadline, the empty instance never closes on
-its own, regardless of its `on stop` handler.
+- Use the new built-in names. An application may still define a local type alias of its own.
+- Recompile source to read it with 0.2. The plan package format is **2**; the CLI does not open format 1 packages. The diagnostic recording format remains **1**. Keep the 0.1.1 binary to replay recordings containing an old plan. All six standard Connector Contracts remain **@1**.
+- Declare a lifetime for every keyed Graph, Operator or Connector (`E-LIFETIME-REQUIRED`). Explicit `persistent` preserves the old behavior and hash. Without a key, omission still means a persistent singleton. A timed lifetime must have a positive duration. Retry and Loop delays keep their own spelling.
+- Initialize every `var`, even an optional one. If the initializer is missing, `check` points to the declaration and suggests a value of the declared type.
+- For a required application metadata read, every incoming route must write the field. `E-META-ZONE` identifies a route that can miss; an optional read still needs a writer somewhere. A required read has its declared type and an existing cast to that type keeps its plan.
+- Prove an index, key or plain cast is safe, or use optional access. A malformed constant timestamp, duration or decimal is refused even in a handler. The same constructor on a runtime string returns an optional instead of faulting.
+- Choose the width of a numeric field explicitly. The integer types are `sbyte`, `byte`, `short`, `ushort`, `int`, `uint`, `long` and `ulong`; the floating types are `half`, `float` and `double`. A suffixed literal such as `7u` is a `uint` if it fits, otherwise a `ulong`. A declared `uint` refuses `4294967296u`.
+- Read a JSON number without a schema as `long`, `ulong` or `double`, in that order, without silent rounding. Declared decimals read the exact token. JSON Schema `number` projects to `double` and `integer` to `long`. Neither schema-driven nor schemaless JSON implicitly converts binary data to or from base64.
+- Keep the complete Content-Type, parameters included, within 255 Unicode scalar values. The reserved field still checks MIME syntax. An overlong inbound header refuses delivery rather than truncating it.
+- Update Process consumers and HTTP mocks. Every graph that declares `ProcessExit` changes hash because it describes the renamed overflow reasons. HttpClient reports an unencodable request or an unreadable response with `DecodeFailed { message: string }`. It names the input and codec, or the rejected output or declared field and expected type, never the rejected value. Exact expectations and mocks must supply the message; case tests and WebSocket outcomes do not change.
 
-Three examples choose different lifetimes or closing behavior: expense
-approval closes a decided request, webhook delivery expires after five
-idle minutes, and agent-http releases a session after two idle hours.
-Five webhook reference traces change; a rejected payload never starts
-delivery. The [identity inventory](docs/architecture/language-0.2-identity.md)
-records the affected programs and why their hashes or traces change.
+### Added
 
-### CLI and Rust hosts
+- Use `item in xs` for array membership and `key in m` for map keys. Strings support the exact, case-sensitive predicates `contains`, `startsWith` and `endsWith`. Array concatenation, the iteration macro `exists` and regex matching are not shipped.
+- Read a possibly absent value with `[?i]`, `.?field` or `as? T`. Test the result or use `.orValue(default)`, which evaluates the default only when needed. An invocation setting can use a plain `data as T` if every producer supplies `T`.
+- Bound a string with `string(max)`. The limit counts Unicode scalar values and applies to literals in unions, array elements and map keys and values, including Lab inputs and expectations. On binary data, `size(b)` counts bytes and `b[?i]` returns a byte or null.
+- Choose `decimal` for an exact value of any supported scale or `decimal(p,s)` for a fixed precision and scale. Two fixed decimals with no fixed common type within 38 digits share `decimal` without rounding. Decimal arithmetic is not supported. A JSON string can supply an exact decimal, `long` or `ulong`; malformed and out-of-range inputs refuse.
+- Write numeric literals for their destination or the other operand when they fit: `7` and `7u` give the same plan at a `uint` destination. Computed values widen only if every value fits (`int` to `double`, but not `long` to `double`). Operators, ternaries, collections and optional defaults infer a common type. With a declared type each arm, element, map value or fallback is checked against it. For example, `int?` fits `long?`; a list of `int` and `long` fits `array<long>`; different fixed decimals can enter `array<decimal>`.
+- Use `as?` for conversions that can lose information, including reads from `variant`. It returns null instead of truncating: `7.5 as? int` is null. A floating destination accepts an exact binary fit or a matching displayed value. Both `4.099999904632568359375` and `0.1` fit `float`. A literal that fits `double` also fits if that double is exact in the narrower type: `0.10000000149011612` fits `float`, but `0.1000000015` does not.
+- Use `string(x)` to render a scalar, including decimals, UTC timestamps, durations and enum symbols. Narrow an optional first. Neither a cast to string nor concatenation formats numbers implicitly. A whole port payload may be a timestamp, duration or null. A typed HTTP response can declare UTC timestamp fields.
+- Read `instance.key` in its owner's handlers, immutable values and instance-bound Connector settings. A Graph can pass its key through a named value. An ancestor's key cannot be read directly and no key can be assigned.
+- Inspect the scenario verdict in the debugger header. Select a failed verdict to go to the first failed expectation.
+- Name a lost answer on a finite outbound Call's terminal route or in its first direct handler. In a nested match, `W-MATCH-CATCHALL` distinguishes a wildcard that classifies the reply from one that drops it. The warning does not change the plan.
+- Find a keyed persistent Operator that can end its first reaction without writing state or stopping: `W-EMPTY-INSTANCE` suggests a delay or an explicit stop. Without a deadline the empty instance never closes by itself, regardless of its `on stop` handler.
 
-`rastok -V` and `rastok version` print the same version line as `rastok --version`.
+### Fixed
 
-`rastok connectors --json` now reports `string`, `string_list` and `string_map` in `domain.kind` instead of `text`, `text_list` and `text_map`, respectively.
+- Compare decimals by value, including inside lists, structs, maps and Lab expectations. Seven, `decimal("7.0")` and `decimal("7.00")` are equal; fixed `19.90` and `19.900` compare equal too. `!=` is the complement. Display, stored values, declared scales and allowed key types are unchanged. An optional unsigned seven equals `7`, but null does not. Computed `int` and `uint` compare in their common type, `long`.
+- Keep a binding's declared type through later reads and constant expressions. `val seven: decimal = 7u` is a decimal; without the annotation it is a `uint`. A local `json!` binding remains a `variant` when read with `as?`. A graph-level struct can be a shared fallback, or supply a field directly in an expression.
+- Get the same numeric result whether you display, emit or reuse it. Each `float` operation rounds to binary32. Widening to `double` or storing a float in `variant` preserves its displayed value. A port reads its declared type without altering the emitted envelope, its identity or the recorded value.
+- Read duration components exactly in every unit and in compound durations. `4.1s` is 4,100,000,000 nanoseconds. A component finer than one nanosecond refuses for a constant or returns null for a runtime string. `duration(string(d)) == d`. A previously misread duration changes the hash if its value contributes to the plan.
+- Use a map with optional values in a wider union, or a conditional that selects a collection literal or null for an optional collection. A record built under a struct type test keeps its field types. An envelope may set metadata and carry a declared struct in `data`. A checked struct cast converts numeric fields without loss for both typed records and JSON objects.
+- Test the JSON shape that the real Driver delivers: a schemaless JSON object from a Lab mock is read with `as? T`, not a nominal struct type test. A nested Graph checks its key against its own declared inputs. A missing `closing` policy points to the finite owner, including the root App, when it contains an outbound Connector.
+- Get HTTP/1.1 by default for a cleartext URL; select HTTP/2 alone to request its cleartext preface. Both Driver and Lab deliver HTTP 204 and 205 as `Completed` with no body and no `out` frame. Other invalid bodies, including malformed declared timestamps, produce `DecodeFailed` without an `out` frame.
+- See which field is missing or mistyped, which metadata integer is out of range, or which child lifetime a Loop cannot prove safe. Conflicting port types use the declared port name even with structurally identical aliases. For a dynamic value that may not fit a bounded string or byte, the error suggests `as?` and handling null, including inside an optional or array. An invalid membership test points to that test within a longer condition.
+- The expense-approval example closes a decided request, webhook delivery expires after five idle minutes and agent-http releases a session after two idle hours. Five webhook reference traces change; a rejected payload never starts delivery. The [identity inventory](docs/architecture/language-0.2-identity.md) lists affected hashes and causal traces, including Connector and codec changes.
 
-Rust hosts must update these public `rastok-core` names and recompile.
-There are no aliases. The CBOR text encoding and WebSocket text frames
-do not change.
+### CLI
 
-| 0.1 Rust API | 0.2 Rust API |
+`rastok -V` and `rastok version` print the same line as `rastok --version`.
+`run` accepts stdin lines for the exact string branch of an App input union; it does not parse them as JSON.
+The terminal renders timestamps in UTC and durations as signed seconds.
+`rastok connectors --json` reports `string`, `string_list` and `string_map` in `domain.kind` instead of `text`, `text_list` and `text_map`.
+
+### Rust hosts
+
+Recompile with the new public `rastok-core` names. There are no aliases.
+CBOR text encodings and WebSocket text frames do not change.
+
+| 0.1.1 Rust API | 0.2 Rust API |
 |---|---|
 | `DataType::Text`, `DataType::BoundedText`, `DataType::text_map` | `DataType::String`, `DataType::BoundedString`, `DataType::string_map` |
 | `Value::Text`, `ValueKind::Text`, `Scalar::Text`, `EvalValue::Text` | `Value::String`, `ValueKind::String`, `Scalar::String`, `EvalValue::String` |
@@ -283,19 +110,11 @@ do not change.
 | `Lifetime::Fixed`, `Lifetime::Tumbling`, `Lifetime::SinglePass` | `Lifetime::Age`, `Lifetime::Slot`, `Lifetime::Once` |
 | `InstanceDeadline::Fixed`, `InstanceDeadline::Tumbling` | `InstanceDeadline::Age`, `InstanceDeadline::Slot` |
 
-In the hosted `rastok` crate, update matches on File and Process settings
-errors to `FileSettingsError::PathNotString` and
-`ProcessSettingsError::{CommandNotString, ArgNotString, CwdNotString, EnvValueNotString}`.
-Arrow projections use `ArrowStringKind` and `ArrowType::String`.
-Hosts that inspect compiler output use `ScalarType::{String, BoundedString}`,
-`SchemaAnnotationConstant::String`, `FrontendReader::String` and
-`InstanceLifetime::{Age, Slot, Once}`.
+In the hosted `rastok` crate, match File and Process setting errors as
+`FileSettingsError::PathNotString` and `ProcessSettingsError::{CommandNotString, ArgNotString, CwdNotString, EnvValueNotString}`.
+Arrow projections use `ArrowStringKind` and `ArrowType::String`. For compiler output, use `ScalarType::{String, BoundedString}`, `SchemaAnnotationConstant::String`, `FrontendReader::String` and `InstanceLifetime::{Age, Slot, Once}`.
 
-Rust hosts that inspect individual port deliveries call
-`Execution::enable_envelope_views()` before driving execution. By default,
-the core delivers the same App outputs and commits the same journal records
-without retaining a second history of routed envelopes. The Lab and debugger
-enable that history, including when inspecting a recording.
+Call `Execution::enable_envelope_views()` before driving execution to inspect individual port deliveries. Without it, App outputs and journal records stay the same, but the host does not retain another history of routed envelopes. The Lab and debugger enable this history, including for recordings.
 
 ## v0.1.1-alpha (18 November 2026)
 
