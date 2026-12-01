@@ -96,6 +96,7 @@ Use this table to port a 0.1.1 graph, or follow the [worked migration](docs/site
 
 `rastok -V` and `rastok version` print the same line as `rastok --version`.
 `run` accepts stdin lines for the exact string branch of an App input union; it does not parse them as JSON.
+The column in `file:line:column` starts at 1 and counts Unicode scalar values, not UTF-8 bytes. The underline uses terminal display cells: `界` takes two, a combining accent adds none, and tabs keep the same stops as in the source.
 The terminal renders timestamps in UTC and durations as signed seconds.
 `rastok connectors --json` reports `string`, `string_list` and `string_map` in `domain.kind` instead of `text`, `text_list` and `text_map`.
 

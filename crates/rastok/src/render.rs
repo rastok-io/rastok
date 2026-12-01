@@ -17,6 +17,7 @@
 
 use crate::diagnostics::{Diagnostic, SourceId};
 use std::fmt::Write as _;
+use unicode_width::UnicodeWidthStr;
 
 mod scenario;
 pub(crate) mod value;
@@ -122,7 +123,7 @@ fn mark_columns(out: &mut String, text: &str, marker: char) {
         if i != 0 {
             out.push('\t');
         }
-        out.extend(std::iter::repeat_n(marker, run.chars().count()));
+        out.extend(std::iter::repeat_n(marker, run.width()));
     }
 }
 
@@ -189,6 +190,33 @@ mod tests {
             "{printed}"
         );
         assert_eq!(diagnostic.spans(), &[span]);
+    }
+
+    #[test]
+    fn underline_uses_terminal_cells_while_locations_count_source_characters() {
+        use crate::diagnostics::{Code, Phase, Span};
+        // The prefix and selection vary separately: their width errors must not cancel.
+        for (prefix, selected, column, markers) in [
+            ("界 ", "x", 3, "   ^"),
+            ("x ", "界", 3, "  ^^"),
+            ("e\u{301} ", "x", 4, "  ^"),
+            ("x ", "e\u{301}", 3, "  ^"),
+            ("é\t界", "e\u{301}界", 4, " \t  ^^^"),
+            ("👩‍🔬 ", "x", 5, "   ^"),
+        ] {
+            let line = format!("{prefix}{selected}!");
+            let range = prefix.len()..prefix.len() + selected.len();
+            let span = Span::new(SourceId::new(0), range);
+            let diagnostic =
+                Diagnostic::new(Code::new("E-EXPR"), Phase::Check, "refused").with_span(span);
+            let mut sources = Sources::new();
+            sources.add("unicode.rkg", &line);
+            let expected =
+                format!("  --> unicode.rkg:1:{column}\n  |\n1 | {line}\n  | {markers}\n");
+            let printed = render(&diagnostic, &sources);
+            assert!(printed.ends_with(&expected), "{printed}");
+            assert_eq!(diagnostic.spans(), &[span]);
+        }
     }
 
     #[test]
