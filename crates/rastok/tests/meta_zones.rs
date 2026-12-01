@@ -408,3 +408,30 @@ lab checks { scenario both { app.in = { code = "ok" }
             .any(|d| d.code().as_str() == "E-PORT-TYPE")
     );
 }
+
+#[test]
+fn a_required_metadata_read_keeps_its_sealed_field_type() {
+    let source = r#"graph app : App { input in: string; output out: string
+ operator mark { input in: string; output out: string
+   on in { out = { data = "other"; meta.app.file = data } } }
+ operator read { input in: string; output out: string; on in { out = meta.app.file } }
+ in -> mark -> read -> out
+}
+lab app { scenario read { app.in = "test"
+ expect app.out == "test" } }"#;
+    let catalogue = ContractCatalog::try_m0().unwrap();
+    let explicit = source.replace("out = meta.app.file", "out = meta.app.file as string");
+    assert_eq!(
+        compile(&[&explicit], &catalogue).unwrap().hash.to_string(),
+        "4a52c606c9d21eba2eba71a2baebe91ff3096b7a694025b366ad09eac0986643"
+    );
+    let program = compile(&[source], &catalogue).unwrap();
+    let (plan, hash) =
+        rastok::plan::decode(&rastok::plan::encode(&program.plan, &program.hash)).unwrap();
+    assert_eq!(hash, program.hash);
+    assert!(
+        rastok::lab::run(&plan, rastok::plan::GraphVersion(1), &program.labs[0])[0]
+            .report
+            .passed()
+    );
+}

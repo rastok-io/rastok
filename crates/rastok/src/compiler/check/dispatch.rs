@@ -515,7 +515,8 @@ impl Checker<'_, '_> {
         if !self.bag.diagnostics()[before_handler..]
             .iter()
             .any(|d| d.severity() == crate::diagnostics::Severity::Error)
-            && let Err(error) = crate::plan::validate_dispatch(&dispatch, &signature)
+            && let Err(error) =
+                crate::plan::validate_dispatch(&dispatch, &self.expression_signature(&signature))
         {
             let diagnostic = match error.kind {
                 crate::plan::DispatchErrorKind::ExpressionDepth { depth } => {

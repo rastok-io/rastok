@@ -29,7 +29,8 @@ namespace at the root, and no connector name in a meta path.
 DEPLOYED GRAPH's statically visible RKG writes ONLY: types unify
 across writers, a conflict refusing with both sites named; a read of
 a name the graph writes nowhere refuses. There is no declaration
-form. Three boundaries close the inference (D-2026-08-10-1):
+form. A required `meta.app.field` read has the type sealed by those writes;
+it needs no cast to that type. Three boundaries close the inference (D-2026-08-10-1):
 a LAB never extends the production schema — fixtures, mocks, and
 expectations are checked against the graph's resolved schema and
 cannot add a field to it (nor touch the plan or the semantic hash);
