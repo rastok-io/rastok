@@ -50,6 +50,10 @@ input of a Connector to which it forwards the envelope.
 `W-MATCH-CATCHALL` follows nested handler branches. It reports a wildcard
 that classifies a lost answer, not one that simply discards the event.
 
+A record built under a struct type test keeps the types of the fields it
+copies. If the plan finds a conflicting port type, it uses the declared
+port name for structurally identical type aliases.
+
 An envelope can set metadata and carry a declared struct in its `data`
 field. Its payload is checked against the port, as in other emissions.
 

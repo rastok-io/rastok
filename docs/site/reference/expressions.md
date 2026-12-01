@@ -152,6 +152,9 @@ number or another narrower type. The receiver still has to be evaluable.
 | `on in where predicate { ... }` | Single-input filter | False consumes the input and emits nothing |
 | `on (a, b) where predicate ...` | Join candidate selection | False consumes nothing; bounded waiting is covered in [Instances, state and time](../guide/06-instances-state-and-time.md) |
 
+A positive `data is Line` branch can construct an output record with
+`{ id = data.id }`: the field keeps the type that `Line` declares.
+
 Between numeric types, `as?` returns null if the value would change. A
 binary float is worth the number shown by its shortest rendering:
 `0.1 as? decimal` gives the exact number 0.1, while `7.5 as? int` gives

@@ -20,8 +20,7 @@ pub(super) fn describe(ty: &DataType, names: &[(&str, &DataType)]) -> String {
 }
 
 fn render(ty: &DataType, names: &[(&str, &DataType)], depth: usize) -> String {
-    // Both callers supply names in sorted order, so equivalent aliases do
-    // not make diagnostics depend on declaration order.
+    // Prefer the written port type when known; other aliases use name order.
     if let Some((name, _)) = names.iter().find(|(_, named)| *named == ty) {
         return (*name).to_owned();
     }

@@ -24,6 +24,27 @@ lab app { scenario read {
     assert!(r[0].report.passed(), "{:?}", r[0].report.failures);
 }
 
+#[test]
+fn a_tested_struct_field_keeps_its_type_in_a_record_emission() {
+    let source = r#"type Line = struct { id: string }
+type Out = struct { id: string }
+graph app : App { input in: variant; output out: Out
+ operator read { input in: variant; output out: Out
+   on in match { data is Line => out = { id = data.id }; _ => nothing } }
+ in -> read -> out
+}
+lab app { scenario read {
+ app.in = { id = "ok" }
+ expect app.out == { id = "ok" }
+ app.in = "not a record"
+ expect app.out == nothing
+} }"#;
+    let p = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap();
+    let (decoded, _) = plan::decode(&plan::encode(&p.plan, &p.hash)).unwrap();
+    let r = rastok::lab::run(&decoded, plan::GraphVersion(1), &p.labs[0]);
+    assert!(r[0].report.passed(), "{:?}", r[0].report.failures);
+}
+
 const SOURCE: &str = r#"
 graph presence : App {
   input in: map<string, variant>
@@ -52,6 +73,22 @@ lab presence {
   }
 }
 "#;
+
+#[test]
+fn a_pinned_route_names_the_destination_alias_even_when_another_type_has_its_fields() {
+    let source = r#"type Line = struct { id: string }
+type Out = struct { id: string }
+type Before = struct { id: int }
+graph app : App { input in: Before; output out: Out; in -> out }"#;
+    let bag = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap_err();
+    let d = &bag.diagnostics()[0];
+    assert_eq!(d.code().as_str(), "E-PORT-TYPE");
+    assert!(
+        d.message().contains("to `Out`") && d.message().contains("field `id`"),
+        "{}",
+        d.message()
+    );
+}
 
 #[test]
 fn presence_survives_package_validation_and_execution() {
