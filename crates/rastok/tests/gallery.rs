@@ -68,6 +68,13 @@ fn opening_examples_match_versioned_scenario_goldens() {
         let output = command.output().unwrap();
         assert!(output.status.success(), "{graph}: {output:?}");
         assert_page_quotes_stdout(&root, graph, &output.stdout);
+        if graph == "sensor-alarm" {
+            let page = std::fs::read_to_string(root.join("docs/site/examples/05-sensor-alarm.md"))
+                .unwrap();
+            let warnings = std::str::from_utf8(&output.stderr).unwrap();
+            assert_eq!(warnings.matches("warning[W-EMPTY-INSTANCE]").count(), 2);
+            assert!(page.contains(&format!("```text\n{warnings}```")));
+        }
         assert!(
             String::from_utf8_lossy(&output.stdout)
                 .contains(&format!("{count} scenario(s), 0 failed")),

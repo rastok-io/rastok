@@ -152,7 +152,8 @@ hello
 
 Replay needs neither the original source nor `cat`. Its summary goes to
 stderr; the output value goes to stdout. The matching seals describe the
-same recorded execution, not a new call to the outside world.
+same recorded execution, not a new call to the outside world. The seal above
+is from one run; compare your replay with the seal printed by your own run.
 
 A Lab execution and a real run do not have equal raw seals by default:
 their input provenance differs, and real response timing can differ from

@@ -41,7 +41,7 @@ Public destinations since the **5 November 2026** opening:
 [website](https://www.rastok.com) ·
 [documentation](https://docs.rastok.com) ·
 [source](https://github.com/rastok-io/rastok) ·
-[releases](https://github.com/rastok-io/rastok/releases).
+[0.2.0-alpha release](https://github.com/rastok-io/rastok/releases/tag/v0.2.0-alpha).
 
 ## A first graph
 
@@ -197,7 +197,8 @@ The [Getting Started page](docs/site/getting-started.md) owns this block. Contin
 the [learning path](docs/site/getting-started.md#three-ways-to-learn): eight examples, from
 [echo](docs/site/examples/01-echo.md) to agents and a
 [typed HTTP model adapter](docs/site/examples/08-model-adapter.md), each with a
-scenario to break.
+scenario to break. The [authoring rules](docs/site/reference/authoring-rules.md)
+pair common refusals with source that passes `check`.
 
 ## See it run
 

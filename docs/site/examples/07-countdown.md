@@ -92,6 +92,11 @@ The checker reports exactly:
 
 ```text
 error[E-LOOP]: this Loop cannot be proved finite: the Loop measure is outside the supported direct integer-path fragment
+  --> examples/countdown.rkg:7:3
+  |
+7 |   operator count : Loop {
+  |   ^^^^^^^^^^^^^^^^^^^^^^^
+  = detail: this Loop cannot be proved finite: the Loop measure is outside the supported direct integer-path fragment
 ```
 
 Restore the measure before trying the next edit (this discards edits to the example):

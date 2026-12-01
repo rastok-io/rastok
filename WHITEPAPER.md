@@ -49,8 +49,9 @@
 > [example catalogue](docs/examples/README.md) are checked and simulated.
 > Inline snippets are excerpts, not standalone compilation units. Sections
 > explicitly marked *future design* do not describe commands available today;
-> optional-access expressions, jq/SQL guests, Timer, Calendar,
-> Saga, experiment and coverage generation remain named gates.
+> [optional reads and checked conversions](docs/site/reference/authoring-rules.md)
+> are available in 0.2. jq/SQL guests, Timer, Calendar, Saga, experiment and
+> coverage generation remain design work.
 
 > **Rastok is the boxes-and-arrows paradigm, rebuilt as an engineering
 > discipline.** The flows that organizations already draw (integrations,
@@ -692,9 +693,9 @@ envelope itself. Mixing the two refuses at compile time
 explicit escape `data = { … }`. One form, one classification.
 
 **Static by default.** The data has a *static type*, known at compile
-time. This is the Rust discipline: a statically-typed value inherits
-the operator algebra of its type — string ops on `text`, arithmetic
-on numbers, relational ops on tables — instead of reinventing them.
+time. The type determines the operations: string predicates on `string`,
+for example, and arithmetic on the supported numeric types. Relational
+operators on tables belong to the proposed query language, not the alpha.
 The single dynamic type is **`variant`**: a self-describing
 semi-structured value (the JSON / Snowflake-Delta `VARIANT` model).
 It is *safe*, `unknown`-style — it must be **narrowed** before any
@@ -707,8 +708,8 @@ structural and tagged unions; an unsupported or ambiguous projection
 refuses instead of degrading to `array<byte>` or `variant`. It keeps logical
 type, internal representation, boundary codec and external content type
 distinct. Persisted and transported payload representations are bytes,
-but bytes are the logical type only for opaque binary data. Graph-born values
-use ccbor; external raw bytes keep their reading port's bytes/text distinction.
+but opaque binary data has the source type `array<byte>`. Graph-born values
+use ccbor; the reading port distinguishes binary data from a string.
 Arrow buffers may remain opaque; Avro is a schema/import-export projection. Pure
 routing therefore does not pay parse cost. The exact authority is
 [docs/spec/types.md](docs/spec/types.md), with host syntax in
@@ -1095,7 +1096,9 @@ graph my_app : App {
 }
 
 operator pricing {
-  instance = { key = meta.app.tenant_id }
+  input upgrade: struct { tenant: string, new_tier: string }
+  output out: struct { tenant: string, new_tier: string }
+  instance = { key = data.tenant }
   lifetime = { kind = persistent }
   val TIERS = { "free": 0, "pro": 99, "enterprise": 999 }   // Operator-level constant (a map: `:` keys)
   var subscribed_tier: string = "free"                   // private Node-instance state
@@ -1103,7 +1106,7 @@ operator pricing {
   on upgrade {
     val tier = data.new_tier                           // handler-local binding (val = DRY, used twice)
     subscribed_tier = tier
-    out = { meta.app.price = TIERS[tier] }    // all of it is a Rastok expression
+    out = { meta.app.price = TIERS[?tier].orValue(0) }  // unknown tiers use the free price
   }
 }
 ```
@@ -1154,6 +1157,10 @@ with typed control and query/output ports:
 
 ```rastok
 operator settings {
+  input admin: map<string, int>
+  input read: bool
+  output changed: struct { rate_limit: int }
+  output current: struct { rate_limit: int }
   var rate_limit: int = 100
 
   on admin {
@@ -1167,8 +1174,8 @@ operator settings {
 
 A future admin surface would push envelopes to `settings.admin` through an
 explicit inbound Connector; neither Rastok Cloud nor UI data editing is shipped.
-The optional-access expression above is a future expression-subset example;
-consumers wire `settings.changed` or request `settings.read`.
+The optional read is executable: a missing setting leaves the current limit
+unchanged. Consumers wire `settings.changed` or request `settings.read`.
 Ownership and ordering are visible in topology instead of hidden behind a
 nominal remote read.
 
@@ -1181,7 +1188,7 @@ wiring. Intrinsic computation uses Rastok expressions. Structural or
 specialized computation may use registered tagged frontends with fixed
 compilers/executors and typed boundaries. jq is the initial specified document
 guest; jq and SQL execution are both still deferred. The executable tagged
-readers are JSON, text and base64, not general guest programs.
+readers are `json!`, `string!` and `base64!`, not general guest programs.
 Additional guests are admitted only through the same contract.
 
 **Rastok expressions — the intrinsic core.** Every expression position in the
@@ -1195,12 +1202,10 @@ count = count + 1
 key   = meta.app.session_id
 ```
 
-The expression language is *total*: it always terminates, has no side
-effects, and cannot express loops. That is the point — every expression in a graph
-can be type-checked, costed, and simulated without running anything.
-Absence is explicit: a bare read requires the field to be present. Optional
-access such as `data.?discount.orValue(0)` is a future expression-subset
-surface, not an executable fallback in the current build.
+Expressions have no side effects or loops. An expression can still fault,
+for example on division by zero. A bare read needs proof that its field
+exists. For a map of discounts, `data.?discount.orValue(0)` supplies zero
+only when the key is missing.
 
 **`jq! { … }` — future document reshaping.** When the job is structural — build
 a nested JSON body, filter and restructure a collection — a tagged jq
@@ -1531,13 +1536,15 @@ idempotency material before the call opens. HTTP versions are attempted in
 declared order only until request bytes may be visible; after that point a
 failure is terminal rather than an unsafe implicit retry. H1 uses origin-form,
 H2 multiplexes calls on a pooled connection, and H3 uses verified quiche TLS.
-All usable statuses return an ordinary typed body plus status/header/version
-observations and one terminal exit. Finite local saturation leaves the
+For 204 and 205 the Call ends in `Completed` without a body or an `out`
+frame. Other usable responses deliver a body and a terminal exit.
+An unreadable response ends in `DecodeFailed`; its message names what was
+expected, not the value received. Finite local saturation leaves the
 journaled call pending; it is pacing, never a fabricated network failure.
 
-HTTP schema intent remains typed without pretending the registry of media
-types is closed. `media_type` is an open logical scalar with a canonical text
-carrier; standard request fields live in a sparse typed `headers` struct,
+Media types are strings. The reserved `meta.ext.content_type` field is a
+`string(255)`: the MIME syntax and the length of the complete value,
+including parameters, are checked. Standard request fields live in a typed `headers` struct,
 while uncommon extension fields live in `custom_headers`. Driver-owned and
 managed fields cannot be overridden through that extension map. Responses
 retain every header byte in `meta.ext.http_headers` and additionally project
@@ -1695,11 +1702,12 @@ instance = {
     conversation = data.conversation_id
   }
 }
+lifetime = { kind = idle; max = duration("2h") }
 ```
 
 Field order is not identity; the address frame seals the complete resolved key
 type beside its value, so field name, resolved type, and canonical value are.
-Optional/missing leaves, floats, dynamic `number`, null, variant, union,
+Optional or missing leaves, floats, free-scale `decimal`, null, variant, union,
 collections, tables, and opaque values refuse. The same canonical bytes serve
 routing, journal identity, state lookup, and future shard hashing.
 
@@ -2421,28 +2429,10 @@ Five things define the contract in
 
 ### 6.4 Graph coverage and test generation
 
-Because the topology is a static DAG, paths from source to sink are
-finitely enumerable. Future coverage tooling could produce the following
-illustrative report; `rastok coverage` is not a current CLI command:
-
-```
-$ rastok coverage approved_action_flow
-
-Nodes:    8
-Edges:    11
-Paths:    4
-Branches: 2
-
-Generated test skeletons:
-  P1: codex → classify(priv=true) → correlate → gate(ok) → executor
-  P2: codex → classify(priv=true) → correlate → gate(deny) → audit
-  P3: codex → classify(priv=false) → executor
-  P4: operator_ui → correlate(orphan) → audit
-```
-
-A skeleton scenario is generated per path and grouped in the App's lab.
-The PM/PO fills in the business specifics; the structural coverage is
-derived from the graph.
+**Design only.** A future coverage tool could enumerate paths in the static
+graph and offer one scenario skeleton per path. The author would supply the
+inputs, external outcomes and assertions. The alpha CLI does not generate
+scenarios or report graph coverage.
 
 ### 6.5 LLM-driven graph derivation
 
@@ -2839,8 +2829,9 @@ File and the four HTTP/WebSocket Contracts are also at `@1`. These version regis
 are independent. The [Connector identity inventory](docs/architecture/connector-rework-identity.md)
 records the Process-dependent semantic hashes and Retry traces that change.
 The earlier [Node realignment inventory](docs/architecture/node-realignment-identity.md)
-records a package-only movement with unchanged causal identities. No public
-release or compatibility reader is implied.
+records a package-only movement with unchanged causal identities. For the
+0.2 changes, see the [language identity inventory](docs/architecture/language-0.2-identity.md).
+Recompile a format 1 package from its source.
 
 | Executable today | Qualification / exact limit |
 |---|---|

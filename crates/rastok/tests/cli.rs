@@ -205,6 +205,8 @@ fn the_resident_dialogue_example_echoes_a_real_json_line_on_out() {
             )
         });
     let reply: serde_json::Value = serde_json::from_str(text).unwrap();
+    let page = include_str!("../../../docs/site/examples/06-agent-gateway.md");
+    assert!(page.contains(&format!("```text\nout: {text}\n```")));
     assert_eq!(
         reply,
         serde_json::json!({"tenant":"local", "answer":"hello from cat"})

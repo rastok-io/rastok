@@ -42,7 +42,7 @@ example pages live in `examples/`.
 
 The User Guide lives in `guide/`, between General and Examples in the site
 navigation. Its ten opening chapters use only `title`, `description` and
-`order`, with unique positive orders 1 through 9. No extra front-matter field
+`order`, with unique positive orders 1 through 10. No extra front-matter field
 is needed for the guide or its diagrams.
 
 Every page has:

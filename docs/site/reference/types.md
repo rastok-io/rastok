@@ -120,7 +120,7 @@ an unsigned value outside the `long` range makes the whole cast return null.
 | `T?` | `T` or null | Absence and null are distinct at a boundary |
 | `A \| B` | Structural union | Branches must be pairwise disjoint; exactly one branch matches |
 | `union { Ok { value: string }, Refused }` | Tagged union | Named cases with closed payloads; the case remains part of the value |
-| `variant` | Self-describing value tree | Narrow with `is` or `as` before typed member or index access |
+| `variant` | Self-describing value tree | Test its type with `is`. To read a schemaless JSON object as a declared struct, use `as? T` and handle null. |
 
 An optional enum `E?` resolves bare symbols wherever enum `E` does, including
 collection values and Lab assertions; a union with several non-null branches
@@ -165,7 +165,7 @@ and import design still to be discussed.
 | `{ room = "kitchen", celsius = 21 }` | Declared `struct` | Braced field assignments, `name = value`, checked against the struct type expected where the literal appears |
 | `[]`, `{:}` | Empty array, empty map | Use the expected type; without one, `array<variant>` and `map<string,variant>`; `{}` is an empty struct, not a map |
 | `timestamp("2026-10-30T12:00:00Z")` | `timestamp` | Parsed civil instant |
-| `json! { "count": 42 }` | `variant` | Also accepts scalar JSON; duplicate keys refuse; numbers stay exact |
+| `json! { "count": 42 }` | `variant` | Also accepts scalar JSON. Duplicate keys and numbers without a lossless `long`, `ulong` or `double` representation refuse. |
 | `string! { message }` | `string` | Verbatim reader |
 | `base64! { SGk= }` | `array<byte>` | Standard base64, padding required; ASCII whitespace ignored |
 | `asset("fixtures/sample.pdf")` | `array<byte>` | Bytes read at build time and embedded in the plan |

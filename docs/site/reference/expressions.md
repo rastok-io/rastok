@@ -270,7 +270,7 @@ not inherit it.
 
 | Form | Result | Boundary |
 |---|---|---|
-| `json! <JSON value>` | `variant` | One complete JSON value; duplicate keys refuse and numbers stay exact |
+| `json! <JSON value>` | `variant` | One complete JSON value; duplicate keys refuse. A number must fit `long`, `ulong` or `double` without loss. |
 | `string! { ... }` | `string` | Verbatim text, closing-delimiter margin, no interpolation |
 | `base64! { ... }` | `array<byte>` | Padded standard base64; whitespace ignored |
 
@@ -286,6 +286,7 @@ position.
 | Regular expression matching (`s.matches(pattern)`) | Not part of the three string predicates in D-2026-11-28-1 |
 | Per-item fan-out (`foreach` is reserved); `for item in` is not accepted | `docs/spec/grammar.md`, reserved-keyword section |
 | Expression macros `exists`, `exists_one`, `all`, `map` and `filter` | `docs/spec/grammar.md`, expression production; current subset in `docs/spec/expressions.md` §1.1 |
+| Array concatenation with `+` | `docs/spec/expressions.md` §1.1; use a list literal for known elements. |
 | jq, SQL and additional registered guest-language implementations | `docs/spec/expressions.md` §§2–3 |
 | `map<string, array<scalar>>` metadata leaves | `docs/spec/envelope.md` §0 |
 | Unit/App boot values using `env` or `secret` outside the declared settings | `docs/spec/expressions.md` §1 |

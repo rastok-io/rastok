@@ -53,7 +53,8 @@ terminal must be typed and wired like every other productible outcome.
 The measure-only countdown proves exhaustion impossible, so it needs no
 expiry declaration.
 
-`Loop.delay` may be fixed, with `kind = fixed` and `after`, or exponential,
+`Loop.delay = { kind = fixed; after = duration("1s") }` sets a fixed delay.
+A delay may also be exponential,
 with `kind = exponential`, `first` and `ceiling`. Durations are positive;
 there is no jitter. The delay starts when the manager consumes the command
 after the application has no outstanding work. No next application overlaps
