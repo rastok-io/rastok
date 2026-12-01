@@ -50,6 +50,9 @@ field. Its payload is checked against the port, as in other emissions.
 A checked struct cast (`as?`) converts each numeric field without loss
 whether the input is a typed record or a JSON object.
 
+A required `meta.app` field read has its sealed type. Existing casts to
+that type keep the same plan.
+
 HttpClient's `DecodeFailed` terminal now carries `message: string`. A
 request that cannot be encoded names its input and codec; a response
 that cannot be read names the output or the rejected declared member

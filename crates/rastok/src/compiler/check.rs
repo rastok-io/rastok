@@ -885,14 +885,18 @@ impl Checker<'_, '_> {
     }
 
     fn expression_signature(&self, signature: &expr::Signature) -> expr::Signature {
+        let mut signature = self
+            .unit_signature(signature)
+            .with_app_leaf_types(self.app_types.clone());
+        for (field, ty) in self.app_types.iter() {
+            signature = signature.with(format!("meta.app.{field}"), ty.clone());
+        }
         self.standard_types
             .iter()
             .chain(self.resolved_types.iter())
-            .fold(
-                self.unit_signature(signature)
-                    .with_app_leaf_types(self.app_types.clone()),
-                |signature, (name, ty)| signature.with_type(name.clone(), ty.clone()),
-            )
+            .fold(signature, |signature, (name, ty)| {
+                signature.with_type(name.clone(), ty.clone())
+            })
     }
 
     /// Resolves every ordinary `asset(…)` expression call to the canonical

@@ -229,7 +229,7 @@ payload struct is written under the outer `data` root.
 |---|---|---|
 | `data` | Payload of the current single input | Construct a new output payload or checked patch |
 | `meta.sys.id`, `parent_id`, `origin_id`, `graph_version` | Runtime identity and version fields | Runtime only, including in the Lab |
-| `meta.app.*` | Fields inferred from graph-authored writes | Declared-by-use application metadata; conflicting types refuse |
+| `meta.app.*` | A required read has the field type inferred from graph-authored writes; no cast is needed | Declared-by-use application metadata; conflicting types refuse |
 | `meta.ext.*` | Contract-declared boundary context | Declared fields only; the payload/content-type coupling remains enforced |
 | `instance.key` | Selected key of this owner, with fields for a struct key | Read-only in handlers, owner bindings and instance-bound settings; not in its own definition or an unkeyed child |
 | `Loop.state` | Envelope admitted to the current Loop application | Replaced through a manager command, not mutated directly |
