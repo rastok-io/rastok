@@ -296,7 +296,7 @@ property.
 | Command | What it does |
 |---|---|
 | `rastok --help`, `rastok -h`, `rastok help` | prints command syntax on stdout and exits successfully |
-| `rastok --version` | prints the compiled package version on stdout and exits successfully |
+| `rastok --version`, `rastok -V`, `rastok version` | prints the compiled package version on stdout and exits successfully |
 | `rastok new <name>` | writes a starter graph and its Lab to `<name>.rkg` |
 | `rastok check <file.rkg>...` | compiles the unit and prints its Node count and semantic hash |
 | `rastok simulate <file.rkg>... [--compare <dir> \| --save <dir>] [--ui]` | runs every Lab scenario; compares with or saves golden traces; serves the debugger |
