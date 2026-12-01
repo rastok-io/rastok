@@ -208,7 +208,12 @@ fn a_json_response_can_be_routed_directly_to_another_json_connector() {
 fn a_process_service_json_request_with_a_string_kind_reaches_its_mock() {
     let source = include_str!("fixtures/alpha_0_1_1/R-089-union-in-a-json-frame.rkg")
         .replace("kind: Kind", "kind: string")
-        .replace("kind = Brief {}", "kind = \"brief\"");
+        .replace("kind = Brief {}", "kind = \"brief\"")
+        .replace("data is Line =>", "(data as? Line) != null =>")
+        .replace(
+            "where data is Line && data.says == \"done\"",
+            "== json! {\"article\": \"A\", \"says\": \"done\"}",
+        );
     let compiled = compile_one(&source).unwrap();
     let runs = rastok::lab::run(
         &compiled.plan,

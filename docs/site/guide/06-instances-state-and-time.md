@@ -20,20 +20,16 @@ lifetime = { kind = idle; max = duration("10s") }
 closing = { drain_for = duration("1s"); settle_for = duration("1s") }
 ```
 
-The key selects Alice's or Bob's App instance before delivery. Its descendants
-belong to that selected parent instance: an unkeyed child is a singleton
-inside each parent, not a global singleton shared by both tenants. Each
-Node has an instance: an Operator owns its mailbox and state; a Connector
-owns its open exchanges. A Graph owns
-containment and lifecycle, not a shared application transaction. The declared
-input of a nested Graph types its key even if its first route goes straight
-to a Connector that accepts `variant`.
+The key selects Alice's or Bob's instance before delivery. An unkeyed child
+is a singleton within its parent, not across tenants. An Operator owns state
+and mailboxes; a Connector owns exchanges. A nested Graph types its key from
+its declared input, even before a Connector that accepts `variant`.
+Keys do not create threads: the [Worker](../reference/execution.md) runs
+transactions sequentially while external Calls can remain open.
 
-These are logical owners, not a thread or process per key. The current
-hosted Worker executes transactions sequentially while external Calls can
-remain pending. The [execution reference](../reference/execution.md) separates
-that I/O concurrency from the worker pool and distributed placement planned
-for later versions.
+Try a resident Process with `rastok run examples/agent-dialogue.rkg`
+and `cat` on PATH. Type a line and read its echo on `out`. The next line
+uses the same local session; Ctrl-C stops it.
 
 The key reads the entering envelope and permitted enclosing immutable
 values. Its type must be valid on every admitting input. Changing the payload (DATA) later
@@ -84,10 +80,9 @@ the run's recorded start timestamp maps them onto the logical timeline.
 
 ## Close with explicit budgets
 
-The example's `closing` policy first permits admitted work to drain, then
-allows canceled Calls to settle. Both durations are positive. A confirmed
-terminal outcome stays its normal typed exit; an unconfirmed outcome at the
-settlement deadline becomes `OutcomeUnknown`.
+Closing drains admitted work, then settles canceled Calls. Both durations
+are positive. Confirmed outcomes keep their typed exits; unconfirmed ones
+become `OutcomeUnknown` at the settlement deadline.
 
 A finite owner needs this policy when it is an outbound Connector or owns
 one in its subtree. The rule includes the root App. Children close

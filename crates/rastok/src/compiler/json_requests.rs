@@ -5,6 +5,79 @@ use crate::datatype::{DataType, TemporalType};
 use crate::diagnostics::{Bag, Diagnostic, Phase};
 use crate::plan::{AttrSetting, ValidatedExecutionPlan};
 
+pub(super) fn check_struct_tests(
+    plan: &ValidatedExecutionPlan,
+    hir: &super::hir::Hir,
+    sources: &[&str],
+    bag: &mut Bag,
+) {
+    use super::lexer::{Lexer, TokenKind};
+    for (owner, port, target, span) in &hir.input_struct_tests {
+        let mut producers = plan
+            .edges()
+            .iter()
+            .filter(|e| {
+                e.to.as_ref().is_some_and(|to| {
+                    &plan.nodes[to.node.index()].path == owner && to.port.name() == port
+                })
+            })
+            .peekable();
+        let codec_output = plan
+            .nodes
+            .iter()
+            .any(|n| &n.path == owner && crate::connector::stdlib::schemaless_json_output(n, port));
+        if !codec_output
+            && (producers.peek().is_none()
+                || !producers.all(|e| {
+                    crate::connector::stdlib::schemaless_json_output(
+                        &plan.nodes[e.from.node.index()],
+                        e.from.port.name(),
+                    )
+                }))
+        {
+            continue;
+        }
+        // Use the author's alias, not the first structurally identical type in the unit.
+        let source = sources
+            .get(span.source().index() as usize)
+            .and_then(|s| s.get(span.range()))
+            .unwrap_or("");
+        let mut lexer = Lexer::new(span.source(), source);
+        let mut scratch = Bag::default();
+        let mut name = "struct";
+        loop {
+            let token = lexer.next(&mut scratch);
+            if token.kind == TokenKind::Eof {
+                break;
+            }
+            if token.text == "is" {
+                let candidate = lexer.peek(&mut scratch).text;
+                if hir
+                    .named_schemas
+                    .iter()
+                    .any(|(n, s)| n == candidate && s.ty() == target)
+                {
+                    name = candidate;
+                    break;
+                }
+            }
+        }
+        let owner = if owner.is_root() {
+            "app".to_string()
+        } else {
+            owner.to_string()
+        };
+        let detail = format!(
+            "JSON objects from the codec reach `{owner}.{port}` as maps, not structs; use `as? {name}`"
+        );
+        bag.push(
+            Diagnostic::new(super::check::E_EXPR, Phase::Check, detail.clone())
+                .with_span(*span)
+                .with_field("detail", detail),
+        );
+    }
+}
+
 pub(super) fn check(plan: &ValidatedExecutionPlan, bag: &mut Bag) {
     use crate::connector::stdlib::{
         HTTP_CLIENT_CONNECTOR_ID, HTTP_SERVER_CONNECTOR_ID, PROCESS_CONNECTOR_ID,

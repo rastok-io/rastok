@@ -56,10 +56,7 @@ graph app : App {
     input exit: HttpClientExit
     output out: Outcome
     var got: Receipt? = null
-    on body match {
-      data is Receipt => got = data as Receipt
-      _ => got = null
-    }
+    on body { got = data as? Receipt }
     on exit match {
       data is Completed && data.status == 200 && got is Receipt && got.ref == (meta.app.ref as string) => {
         out = Booked { ref = meta.app.ref as string }

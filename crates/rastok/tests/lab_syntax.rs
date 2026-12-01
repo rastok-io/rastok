@@ -14,6 +14,42 @@ use rastok::plan::GraphVersion;
 
 const APP: &str = "graph demo : App { input in: string; output out: string; in -> out }\n";
 
+#[test]
+fn a_mock_jsonl_reply_crosses_the_same_boundary_as_a_childs_stdout() {
+    let source = r#"type Receipt = struct { kind: string }
+type JsonObject = map<string, variant>
+graph demo : App {
+  input in: Receipt; output out: variant
+  connector child : Process { mode = service; command = "cat"; codec = jsonl
+    max_frame = "4KiB"; behavior = deterministic
+    closing = { drain_for = duration("1s"); settle_for = duration("1s") } }
+  in -> child -> out; child.err -> nothing; child.exit -> nothing
+}
+lab demo {
+  mock child { on in where data is Receipt { out = data } }
+  scenario echo { app.in = { kind = "stored" }
+    expect app.out where data is JsonObject
+  }
+}"#;
+    let runs = reports(&compile(source));
+    assert!(runs[0].report.passed(), "{:?}", runs[0].report.failures);
+    for port in ["app.out", "child.out"] {
+        let impossible = source.replace(
+            "app.out where data is JsonObject",
+            &format!("{port} where data is Receipt"),
+        );
+        let error =
+            compiler::compile(&[&impossible], &ContractCatalog::try_m0().unwrap()).unwrap_err();
+        assert!(
+            error
+                .diagnostics()
+                .iter()
+                .any(|d| d.code() == Code::new("E-EXPR")
+                    && d.message().contains("use `as? Receipt`"))
+        );
+    }
+}
+
 fn http_mock(dispatch: &str) -> String {
     format!(
         r#"graph demo : App {{
@@ -34,6 +70,54 @@ lab checks {{
 }}
 "#
     )
+}
+
+#[test]
+fn only_schemaless_json_producers_rule_out_a_struct_test() {
+    for (contract, settings, extra) in [
+        (
+            "Process",
+            r#"mode = job; command = "cat"; codec = jsonl; idempotent = true; behavior = deterministic"#,
+            "peer.err -> nothing",
+        ),
+        (
+            "WebSocketClient",
+            r#"url = "ws://example.test/"; codec = json; handshake_timeout = duration("1s"); behavior = deterministic"#,
+            "",
+        ),
+        (
+            "WebSocketServer",
+            r#"listen = "127.0.0.1:0"; codec = json; handshake_timeout = duration("1s")"#,
+            "",
+        ),
+        (
+            "HttpClient",
+            r#"url = "https://example.test/"; codec = json; timeout = duration("1s"); behavior = deterministic"#,
+            "",
+        ),
+    ] {
+        let source = format!(
+            r#"type Receipt = struct {{ kind: string }}
+type Object = map<string, variant>
+graph probe : App {{ input in: Receipt; output out: bool
+  connector peer : {contract} {{ {settings} }}
+  operator inspect {{ input in: variant; output out: bool; on in {{ out = data is Receipt }} }}
+  in -> peer; peer.out -> inspect -> out; peer.exit -> nothing; {extra}
+}}"#
+        );
+        let catalogue = ContractCatalog::try_m0().unwrap();
+        let error = compiler::compile(&[&source], &catalogue).expect_err("objects arrive as maps");
+        assert!(
+            error
+                .diagnostics()
+                .iter()
+                .any(|d| d.code() == Code::new("E-EXPR")
+                    && d.message().contains("use `as? Receipt`")),
+            "{contract}: {error:?}"
+        );
+        compile(&source.replace("data is Receipt", "data is Object"));
+        compile(&source.replace("in -> peer;", "in -> peer; in -> inspect;"));
+    }
 }
 
 fn assert_mock_cardinality(source: &str, terminal: &str, expected: usize, found: usize) {
@@ -67,6 +151,21 @@ fn a_completed_call_mock_requires_one_response_frame() {
         1,
         0,
     );
+}
+
+#[test]
+fn a_no_content_mock_ends_without_a_response_frame() {
+    for status in [204, 205] {
+        let exit = format!("exit = Completed {{ status = {status} }}");
+        let body = http_mock(&format!("{{ {exit} }}"));
+        assert!(reports(&compile(&body))[0].report.passed());
+        assert_mock_cardinality(
+            &http_mock(&format!("{{ out = \"body\"; {exit} }}")),
+            "Completed",
+            0,
+            1,
+        );
+    }
 }
 
 #[test]
@@ -132,21 +231,6 @@ fn mock_cardinality_is_per_leaf_and_nothing_is_not_a_frame() {
         1,
         0,
     );
-}
-
-#[test]
-fn a_no_content_mock_ends_without_a_response_frame() {
-    for status in [204, 205] {
-        let exit = format!("exit = Completed {{ status = {status} }}");
-        let body = http_mock(&format!("{{ {exit} }}"));
-        assert!(reports(&compile(&body))[0].report.passed());
-        assert_mock_cardinality(
-            &http_mock(&format!("{{ out = \"body\"; {exit} }}")),
-            "Completed",
-            0,
-            1,
-        );
-    }
 }
 
 #[test]

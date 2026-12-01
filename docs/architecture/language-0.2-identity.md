@@ -15,7 +15,7 @@ give the intermediate hashes and the reason for each change.
 | `docs/examples/expense-approval.rkg` | `ee970253d5ab95691c6165a56fd03e0fb480357147ca81afd2ea87cc1f798c94` | `3752df3ce24bfabe003ccacbe7705287108a8666a56c13303677c9b66f8bff23` | Both approval branches stop the instance; the HTTP exit carries a message. |
 | `docs/examples/teams-codex-gateway.rkg` | No plan | No plan | Sketch, not an executable example. |
 | `examples/agent-chat.rkg` | `b6871786eb9c0e1c52f0ab12816c34a357b04761b9f85dd229d015947ee65caf` | `aa16fe5ffdef10295357a693ed33001cf3c671539c3d8fe3651aef481f7b9d42` | Optional JSON reads, bounded Content-Type and Process exit symbols. |
-| `examples/agent-dialogue.rkg` | `29ccff29c4e517630244c2c2ce2ea01ce52e07a2dc2ecfd48a1c023f534bfff7` | `50fb5b004e35b5c06f9d4f10167cb957c3b65caf76b9446efe83066f45263281` | Process exit symbols. |
+| `examples/agent-dialogue.rkg` | `29ccff29c4e517630244c2c2ce2ea01ce52e07a2dc2ecfd48a1c023f534bfff7` | `8381f08f18ed5054e37e3aab45c3274b23a41c3fb554a7f994fcb8bb3a13ba9a` | Process exit symbols; one wire message, a string input alternative and a checked JSON reply. |
 | `examples/agent-gateway.rkg` | `ac6c4c2d255b18e2190c317d4714b1594ce3305770f86dc1d982c53699dc88de` | `09b7386ab91cea048faf6c0cf63cfe38a07c984f2572d85800e25c600eeb03ae` | Process exit symbols. |
 | `examples/agent-http.rkg` | `09af51bcfa63123b15fecff35ddc2c1c44a2931e05e23fdf2fa734239f18963e` | `52b765ba79b1ea25c92d5d716d0d2f3e91bcd159dd81809e858b354dcd122d2d` | Two-hour idle sessions, named exit routes and the HTTP exit message. |
 | `examples/countdown.rkg` | `5c50af9b240a4af94e8a27501f54e493943281f91dff4a167f2a5e208a6b9406` | Same hash | Unchanged plan. |
@@ -24,7 +24,7 @@ give the intermediate hashes and the reason for each change.
 | `examples/file-pipeline.rkg` | `850c57014dd9a7240ea670306bbdef0040e96ff2d78bfebfde32938a9ef9d44d` | Same hash | The byte type keeps its compact encoding; spelling out the exit routes preserves the plan. |
 | `examples/gauge.rkg` | `0d3ad43d9fb09c8626146342f6a50d1f4c387a8de52a47a3134a408cf74cb22e` | Same hash | Unchanged plan. |
 | `examples/jsonl.rkg` | `21d029fd305c7c7612d078ef59fd22a9038a5d1c2ee04826ba0f22ba4822e33d` | `8a3319716d854843bb67ad2c3cea45747767ff808eb924f3c8f0b603cf5d64f1` | Optional JSON member reads and Process exit symbols. |
-| `examples/keyed-retry.rkg` | `a6e528bbc1a7f1ecd9cfed6773a2bba1fc6f8342350821f799b623f140309510` | `c751058a3ed0253b05373a1955404b4fe6683ecd8ba7ed98790863abfd6bfc06` | Process exit symbols. Listing the remaining exit routes preserves their meaning. |
+| `examples/keyed-retry.rkg` | `a6e528bbc1a7f1ecd9cfed6773a2bba1fc6f8342350821f799b623f140309510` | `98f50438c7e3285ad952d34f94123cf760a8e4f60f14f6ef9446ad9ccc373b1d` | Process exit symbols. Listing the remaining exit routes preserves their meaning; checked JSON reply. |
 | `examples/sensor-alarm.rkg` | `2b7994353b59abd40ccbb012e61b97011d377c86555e575fdc7c18c8c20caf04` | Same hash | Explicit persistent lifetimes preserve the old plan. The warnings do not enter it. |
 | `examples/webhook-to-partner.rkg` | `9a9eac02bc87dbaccce163954edee0b2d2788c76749ed710258e25a52ab48a88` | `4583fb2221dac2d4c535ef23eb79b2682fb02d8aafe91e8ace4e365738c854aa` | Five-minute idle delivery instances with closing budgets, named exit routes and the HTTP exit message. |
 
@@ -555,3 +555,15 @@ Its one scenario still passes; the SHA-256 of its trace changes from
 `c71e45528624fc758b875f16dcbad4051ef8b4b915ff838fc8048112eeb9231d`.
 The package and recording already distinguish a decimal from a double;
 neither encoding needs a new format number for the reader change.
+
+### Schemaless JSON replies
+
+The Lab projects these mock replies to the JSON wire representation. A program
+that reads a record from such a reply now converts the object explicitly.
+
+| Program | Before | After | Why |
+|---|---|---|---|
+| `examples/agent-dialogue.rkg` | `50fb5b004e35b5c06f9d4f10167cb957c3b65caf76b9446efe83066f45263281` | `8381f08f18ed5054e37e3aab45c3274b23a41c3fb554a7f994fcb8bb3a13ba9a` | A line or typed turn becomes a wire message; the response adapter builds a reply. Both scripted-model traces change at ingress. |
+| `examples/keyed-retry.rkg` | `c751058a3ed0253b05373a1955404b4fe6683ecd8ba7ed98790863abfd6bfc06` | `98f50438c7e3285ad952d34f94123cf760a8e4f60f14f6ef9446ad9ccc373b1d` | A checked conversion reads the answer. Both two-tenant traces change at the Retry parent identity and carry JSON objects on the return wire. |
+| `R-164-session-mock-in-one-advance.rkg` | `4b2b390c10ab9cc47563f92de0731ba4e904a10c5cac2e0957b72d43c2394969` | `20d863cb484d32eb062ead5d7ad8eedec671eed697a19edfce25f796f3569d44` | The resident session converts a JSON line before inspecting its fields. |
+| `lost-answer-readback.rkg` | `7ea1fa489a0aec878721d0a47417935d9fb31a0fcddd69fbed9e88066f10b4b8` | `19603dea1d13caf663622c5ed99fc359e6ec98b1c9f4d4f92b60d09216857f8d` | The readback converts the JSON receipt before retaining it. |

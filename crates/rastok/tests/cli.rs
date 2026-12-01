@@ -115,6 +115,96 @@ fn check_renders_a_semantic_refusal_in_the_rustc_shape() {
     assert!(stderr.contains("^^"), "the underline: {stderr}");
 }
 
+#[cfg(unix)]
+#[test]
+fn the_resident_dialogue_example_echoes_a_real_json_line_on_out() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+    let source =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/agent-dialogue.rkg");
+    let mut child = rastok()
+        .arg("run")
+        .arg(source)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let (sent, received) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        let mut lines = BufReader::new(stdout).lines();
+        let _ = sent.send(lines.next().transpose());
+        lines.collect::<std::io::Result<Vec<_>>>()
+    });
+    child
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(b"hello from cat\n")
+        .unwrap();
+    let response = received.recv_timeout(std::time::Duration::from_secs(15));
+    let pid = child.id().to_string();
+    let children = Command::new("pgrep")
+        .args(["-P", &pid, "-x", "cat"])
+        .output()
+        .unwrap();
+    let interrupted = Command::new("kill").args(["-INT", &pid]).output().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while child.try_wait().unwrap().is_none() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    if child.try_wait().unwrap().is_none() {
+        let _ = child.kill();
+    }
+    let output = child.wait_with_output().unwrap();
+    let trailing = reader.join().unwrap().unwrap();
+    assert!(
+        interrupted.status.success()
+            && (output.status.success() || output.status.signal() == Some(2)),
+        "{output:?}"
+    );
+    assert!(
+        output.stderr.is_empty() && trailing.is_empty(),
+        "{output:?} {trailing:?}"
+    );
+    let children = String::from_utf8(children.stdout).unwrap();
+    let pids: Vec<_> = children.split_whitespace().collect();
+    assert_eq!(pids.len(), 1, "one resident cat answered");
+    let alive = || {
+        Command::new("kill")
+            .args(["-0", pids[0]])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while alive() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!alive(), "interrupting run left its cat process behind");
+    let line = response
+        .expect("the real child answers before timeout")
+        .unwrap();
+    let text = line
+        .as_deref()
+        .and_then(|s| s.strip_prefix("out: "))
+        .unwrap_or_else(|| {
+            panic!(
+                "expected a reply on out, got {line:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            )
+        });
+    let reply: serde_json::Value = serde_json::from_str(text).unwrap();
+    assert_eq!(
+        reply,
+        serde_json::json!({"tenant":"local", "answer":"hello from cat"})
+    );
+}
+
 #[test]
 fn check_refuses_the_execution_ui_by_name() {
     let output = rastok()

@@ -116,8 +116,8 @@ fn each_gallery_break_it_edit_exposes_a_record_difference_without_saving() {
         (
             "agent-dialogue",
             "agent-gateway",
-            "answer = \"Plant tomatoes.\"",
-            "answer = \"Plant carrots.\"",
+            "text = \"Plant tomatoes.\"",
+            "text = \"Plant carrots.\"",
         ),
         (
             "agent-gateway",

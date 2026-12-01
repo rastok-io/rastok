@@ -152,6 +152,11 @@ writable as JSON.
 
 ## Recompile and compare
 
+A schemaless JSON codec delivers an object as a map, including when a mock
+writes a record. If all sources of an input deliver schemaless JSON,
+replace `data is Receipt` with `val receipt = data as? Receipt` and handle
+null. The mock still receives the graph's typed request.
+
 The format 2 plan reader rejects a format 1 `.rkp`: recompile the
 ported `.rkg` source. Diagnostic recordings (`.rkr`) keep format 1, but
 replay also checks the plan embedded in the recording. Keep the 0.1 binary

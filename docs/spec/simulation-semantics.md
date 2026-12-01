@@ -282,6 +282,14 @@ is `.` (`out = .`).
 
 ### 5.1 Mocks
 
+A mock sees the value the graph sends. A Process JSONL stdout or a schemaless
+HttpClient JSON response runs the mock's output through the wire codec:
+objects reach the graph as maps, including nested objects. A declared HTTP
+response schema still gives the mock its decoded type. Testing a value
+supplied exclusively by schemaless JSON outputs with `is` cannot establish
+a struct; use `as? T` to read its fields. This also applies to a real JSON
+WebSocket output; it does not provide a WebSocket Session mock.
+
 - The `on …` clauses inside a `mock` are **Lab Driver-script syntax**. They
   describe how the simulated external peer answers a Connector request; they
   are not handlers owned by the Connector, are not part of the application

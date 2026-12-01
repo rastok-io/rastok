@@ -2,14 +2,25 @@
 // `cat` is the real generic transport probe. The Lab supplies imagined model
 // replies; these are not Codex's wire protocol or proof of model memory.
 type Turn = struct { tenant: string, prompt: string }
+type Message = struct { tenant: string, text: string }
 type Reply = struct { tenant: string, answer: string }
 
 graph dialogues : App {
-  input in: Turn
+  input in: Turn | string
   input close: Turn
   output out: Reply
   output invalid: string
   output exit: ProcessExit
+
+  operator turn {
+    input in: Turn | string
+    output out: Turn
+    on in match {
+      data is Turn => out = data as Turn
+      data is string => out = { tenant = "local"; prompt = data }
+      _ => nothing
+    }
+  }
 
   graph conversation {
     input in: Turn
@@ -22,8 +33,8 @@ graph dialogues : App {
 
     operator request {
       input in: Turn
-      output out: Turn
-      on in { out = data }
+      output out: Message
+      on in { out = { tenant = data.tenant; text = data.prompt } }
     }
 
     connector model : Process {
@@ -39,9 +50,12 @@ graph dialogues : App {
       input in: variant
       output out: Reply
       output invalid: string
-      on in match {
-        data is Reply => out = data as Reply
-        _ => invalid = "valid JSON, but not a Reply"
+      on in {
+        val message = data as? Message
+        match {
+          message is Message => out = { tenant = message.tenant; answer = message.text }
+          _ => invalid = "valid JSON, but not a Message"
+        }
       }
     }
     operator finish {
@@ -58,7 +72,7 @@ graph dialogues : App {
     close -> finish
     finish.out -> model.instance.stop
   }
-  in -> conversation
+  in -> turn -> conversation
   close -> conversation.close
   conversation.out -> out
   conversation.invalid -> invalid
@@ -67,13 +81,13 @@ graph dialogues : App {
 
 lab scripted_model {
   mock conversation.model {
-    on in where data is Turn match {
-      data.prompt == "quit" => exit = Exited { exit_code = 0; signal = null }
-      data.prompt == "garden" => out = { tenant = data.tenant; answer = "Plant tomatoes." }
-      data.prompt == "water?" => out = { tenant = data.tenant; answer = "Water the tomatoes in the morning." }
-      data.prompt == "trip" => out = { tenant = data.tenant; answer = "Visit Kyoto." }
-      data.prompt == "how long?" => out = { tenant = data.tenant; answer = "Three days in Kyoto." }
-      _ => out = { tenant = data.tenant; answer = "I am still here." }
+    on in where data is Message match {
+      data.text == "quit" => exit = Exited { exit_code = 0; signal = null }
+      data.text == "garden" => out = { tenant = data.tenant; text = "Plant tomatoes." }
+      data.text == "water?" => out = { tenant = data.tenant; text = "Water the tomatoes in the morning." }
+      data.text == "trip" => out = { tenant = data.tenant; text = "Visit Kyoto." }
+      data.text == "how long?" => out = { tenant = data.tenant; text = "Three days in Kyoto." }
+      _ => out = { tenant = data.tenant; text = "I am still here." }
     }
   }
   scenario alice_and_bob {

@@ -125,6 +125,23 @@ The second scenario returns a scripted unknown-method error. It is JSON data,
 not a Process `exit`. The separate resident primer,
 [agent-dialogue.rkg](../../../examples/agent-dialogue.rkg), shows an
 application `quit`, observed resource exit and a fresh resource on new input.
+Its real child, `cat`, echoes a JSON line with `tenant` and `text`. The
+adapter reads the object with `as? Message` and puts the text in the reply's
+`answer` field. Only the Lab supplies the scripted conversation.
+
+With `cat` on PATH, run the primer interactively:
+
+```sh
+rastok run examples/agent-dialogue.rkg
+```
+
+Type `hello from cat` and press Enter. The real reply is:
+
+```text
+out: {"answer":"hello from cat","tenant":"local"}
+```
+
+Each line uses the same local session. Press Ctrl-C to stop it.
 
 ## Add the small browser client
 

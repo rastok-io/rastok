@@ -9,6 +9,35 @@ pub use rastok_core::connector::stdlib::*;
 
 const DECLARED: &[&str] = &["Timer", "Calendar", "Memory"];
 
+/// These codec outputs read a JSON object as a map. A typed HTTP response
+/// and a Connector's terminal stay in their declared types.
+pub(crate) fn schemaless_json_output(node: &crate::plan::Node, port: &str) -> bool {
+    use crate::plan::AttrSetting;
+    let Some(spec) = node.connector() else {
+        return false;
+    };
+    let Some(AttrSetting::Word(codec)) = spec.attribute("codec") else {
+        return false;
+    };
+    if port != "out" {
+        return false;
+    }
+    match spec.contract.as_str() {
+        PROCESS_CONNECTOR_ID => matches!(codec.as_str(), "jsonl" | "ndjson"),
+        WEBSOCKET_CLIENT_CONNECTOR_ID | WEBSOCKET_SERVER_CONNECTOR_ID => codec == "json",
+        HTTP_CLIENT_CONNECTOR_ID => {
+            codec == "json"
+                && !node.ports.iter().any(|p| {
+                    p.port.name() == port
+                        && p.ty
+                            .as_ref()
+                            .is_some_and(|t| *t != crate::datatype::DataType::Variant)
+                })
+        }
+        _ => false,
+    }
+}
+
 impl ContractCatalog {
     /// Builds the standard catalogue using the validation applied to every
     /// registered declaration.

@@ -542,6 +542,7 @@ struct CliSupervision<'a> {
     time: HostedTimeSource,
     input: std::sync::mpsc::Receiver<Option<std::io::Result<String>>>,
     inbound_path: node::Path,
+    string_branch: Option<u16>,
     recorder: &'a mut Option<rastok::recording::Recorder>,
     log_projector: &'a mut Option<rastok::observability::JournalLogProjector>,
     printed_outputs: usize,
@@ -560,6 +561,7 @@ impl rastok::worker::Supervision for CliSupervision<'_> {
             Ok(Some(Ok(line))) => Ok(std::task::Poll::Ready(Some(cli_submission(
                 &self.inbound_path,
                 line,
+                self.string_branch,
             )))),
             Ok(Some(Err(error))) => Err(format!("stdin: {error}")),
             Ok(None) => Ok(std::task::Poll::Ready(None)),
@@ -606,6 +608,33 @@ fn run(
     let Ok((compilation, _)) = load(paths) else {
         return ExitCode::FAILURE;
     };
+    use rastok::datatype::DataType;
+    let mut string_branch = None;
+    if let Some(input) = compilation
+        .plan
+        .resolved_ports()
+        .boundary()
+        .iter()
+        .find(|p| p.direction() == node::PortDirection::Input && p.port().name() == "in")
+    {
+        match input.ty() {
+            DataType::String | DataType::BoundedString(_) | DataType::Variant => {}
+            DataType::StructuralUnion(union)
+                if let Some((index, DataType::String)) =
+                    union.receiving_branch(&DataType::String)
+                    && let Ok(index) = u16::try_from(index) =>
+            {
+                // The index identifies the same canonical alternative used by a Lab injection.
+                string_branch = Some(index);
+            }
+            other => {
+                eprintln!(
+                    "error: standard input supplies a string; `app.in` has type {other} and cannot receive it"
+                );
+                return ExitCode::FAILURE;
+            }
+        }
+    }
     let boot = configuration.map(rastok::deployment_config::DeploymentConfig::boot);
     let time = match HostedTimeSource::start() {
         Ok(time) => time,
@@ -719,6 +748,7 @@ fn run(
         time,
         input,
         inbound_path,
+        string_branch,
         recorder: &mut recorder,
         log_projector: &mut log_projector,
         printed_outputs: 0,
@@ -735,14 +765,6 @@ fn run(
             eprintln!("error: {record_error}");
         }
         eprintln!("error: {error}");
-        if matches!(
-            error,
-            rastok::worker::RunError::Admission(
-                rastok::runtime::execution::ExecutionFault::IngressPinViolation { .. }
-            )
-        ) {
-            eprintln!("only a `string` App input can be fed from standard input in this build");
-        }
         return ExitCode::FAILURE;
     }
     let logical_time = worker.execution().logical_time();
@@ -888,12 +910,24 @@ fn boundary_fault(message: String) -> rastok::ui::FaultView {
 
 /// Wraps one stdin line as a `text/plain` ingress proposal on the App's
 /// `in` port.
-fn cli_submission(inbound_path: &node::Path, line: String) -> IngressProposal {
+fn cli_submission(
+    inbound_path: &node::Path,
+    line: String,
+    string_branch: Option<u16>,
+) -> IngressProposal {
+    let value = Value::String(line);
+    let value = match string_branch {
+        Some(branch) => Value::StructuralUnion {
+            branch,
+            value: Box::new(value),
+        },
+        None => value,
+    };
     IngressProposal {
         provenance: IngressProvenance::single(inbound_path.clone()),
         draft: EnvelopeDraft {
             port: node::Port::new("in").unwrap_or_else(|_| unreachable!("`in` is a valid port")),
-            data: Data::materialized(Value::String(line)),
+            data: Data::materialized(value),
             ext: {
                 let mut ext = Namespace::new();
                 ext.insert(
