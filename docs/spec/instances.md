@@ -99,7 +99,9 @@ arrival sequence, commit time, target mailbox, target state, or target
 The M1.3 port solver first resolves every effective input type. The checker
 then type-checks the key expression under every input port that can admit an
 envelope. Every projection must be total and produce the same key type;
-otherwise the Node refuses at check. Source omission of a port annotation
+otherwise the Node refuses at check. A nested Graph checks its declared input
+before fan-out: routing to a Connector that accepts `variant` does not widen
+the Graph's key signature. Source omission of a port annotation
 never turns the key into `variant` and never creates a second inference
 engine. For an inbound source that creates an instance directly from an
 accepted world envelope, the Connector contract's resolved ingress-produced

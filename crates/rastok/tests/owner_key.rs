@@ -7,6 +7,44 @@ use rastok::connector::contract::ContractCatalog;
 use rastok::plan::{GraphVersion, decode, encode};
 
 #[test]
+fn a_nested_graphs_declared_input_types_its_key_before_a_connector() {
+    let source = r#"type Note = struct { account: string }
+graph app : App { input in: Note
+  graph keyed { input in: Note
+    instance = { key = data.account }; lifetime = { kind = persistent }
+    connector client : HttpClient { url = "http://example.test"; codec = json
+      timeout = duration("1s"); behavior = deterministic }
+    in -> client; client.out -> nothing; client.exit -> nothing
+  }
+  in -> keyed
+}"#;
+    let program = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap();
+    let (_, hash) = decode(&encode(&program.plan, &program.hash)).unwrap();
+    assert_eq!(hash, program.hash);
+    let mixed = source
+        .replace(
+            "graph app : App { input in: Note",
+            "graph app : App { input in: Note; input other: Note",
+        )
+        .replace(
+            "graph keyed { input in: Note",
+            "graph keyed { input in: Note; input second: Note",
+        )
+        .replace(
+            "in -> client;",
+            "operator receive { input in: Note; on in { stop } }; second -> receive; in -> client;",
+        )
+        .replace("in -> keyed\n", "in -> keyed; other -> keyed.second\n");
+    let two_ports = compile(&[&mixed], &ContractCatalog::try_m0().unwrap()).unwrap();
+    assert_eq!(
+        decode(&encode(&two_ports.plan, &two_ports.hash)).unwrap().1,
+        two_ports.hash
+    );
+    let not_total = mixed.replace("input second: Note", "input second: variant");
+    assert!(compile(&[&not_total], &ContractCatalog::try_m0().unwrap()).is_err());
+}
+
+#[test]
 fn local_keys_and_lexical_values_survive_package_transport_and_idle_closure() {
     let source = r#"type Note = struct { user: string, id: int }
 graph app : App {
