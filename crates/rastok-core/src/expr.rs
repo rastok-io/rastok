@@ -1240,11 +1240,13 @@ fn compile_contextual(
     if let Some(expected) = expected {
         contextual_integer_tokens(&mut tokens, text, expected).map_err(|error| vec![error])?;
     }
+    let mut memberships = Vec::new();
     let mut parser = ExprParser {
         tokens: &tokens,
         pos: 0,
         text,
         signature,
+        memberships: &mut memberships,
         depth: 0,
     };
     let mut root = parser.ternary().map_err(|diagnostic| vec![diagnostic])?;
@@ -1281,7 +1283,12 @@ fn compile_contextual(
         resolve_declared_members(&mut root, expected, signature, text)
             .map_err(|diagnostic| vec![diagnostic])?;
     }
-    let ty = check(&root, signature, Some(text)).map_err(|diagnostic| vec![diagnostic])?;
+    let source = MembershipSource {
+        text,
+        ranges: &memberships,
+    };
+    let ty = check_node(&root, signature, CheckPass::Located(&source))
+        .map_err(|diagnostic| vec![diagnostic])?;
     resolve_narrowed_reads(&mut root, signature);
     // Resolved conversions also spend the transported expression budget.
     let mut constructors = Vec::new();
@@ -2851,6 +2858,9 @@ struct ExprParser<'t, 'a> {
     pos: usize,
     text: &'a str,
     signature: &'t Signature,
+    // Only diagnostics use these ranges. A boxed operand stays at the same
+    // address when its parent moves; no source position enters the plan.
+    memberships: &'t mut Vec<(*const Expr, Range<usize>)>,
     /// Production-nesting depth — the recursion guard. Bounded at
     /// the expression budget so a parenthesis tower or a unary chain
     /// refuses by name instead of overflowing the parser's stack;
@@ -3041,6 +3051,7 @@ impl<'a> ExprParser<'_, 'a> {
             pos: self.pos,
             text: self.text,
             signature: &signature,
+            memberships: self.memberships,
             depth: self.depth,
         };
         let result = parse(&mut scoped);
@@ -3050,9 +3061,10 @@ impl<'a> ExprParser<'_, 'a> {
     }
 
     fn relation(&mut self) -> Result<Expr, Diagnostic> {
+        let start = self.pos;
         let mut left = if let Some(n) = self.take_integer_before(|t| comparison(t).is_some()) {
             let op = comparison(self.peek()).ok_or_else(|| self.fail("expected a comparison"))?;
-            self.compare_peer(PeerOperand::Integer(n), op)?
+            self.compare_peer(start, PeerOperand::Integer(n), op)?
         } else {
             self.addition()?
         };
@@ -3064,11 +3076,16 @@ impl<'a> ExprParser<'_, 'a> {
             let Some(op) = comparison(self.peek()) else {
                 return Ok(left);
             };
-            left = self.compare_peer(PeerOperand::Parsed(left), op)?;
+            left = self.compare_peer(start, PeerOperand::Parsed(left), op)?;
         }
     }
 
-    fn compare_peer(&mut self, left: PeerOperand, op: BinaryOp) -> Result<Expr, Diagnostic> {
+    fn compare_peer(
+        &mut self,
+        start: usize,
+        left: PeerOperand,
+        op: BinaryOp,
+    ) -> Result<Expr, Diagnostic> {
         self.pos += 1;
         let right = if let Some(n) = self.take_integer_before(|t| {
             ends_operand(t)
@@ -3080,7 +3097,19 @@ impl<'a> ExprParser<'_, 'a> {
             PeerOperand::Parsed(self.addition()?)
         };
         let (left, right) = self.peer_operands(left, right, PeerContext::Comparison(op))?;
-        Ok(binary(op, left, right))
+        let expr = binary(op, left, right);
+        if let Expr::Binary {
+            op: BinaryOp::In,
+            left,
+            ..
+        } = &expr
+        {
+            self.memberships.push((
+                core::ptr::from_ref(left.as_ref()),
+                self.tokens[start].range.start..self.tokens[self.pos - 1].range.end,
+            ));
+        }
+        Ok(expr)
     }
 
     fn peer_operands(
@@ -3453,6 +3482,7 @@ impl<'a> ExprParser<'_, 'a> {
             pos: 0,
             text: self.text,
             signature: self.signature,
+            memberships: &mut Vec::new(),
             depth: self.depth,
         }
         .unary()
@@ -4055,17 +4085,23 @@ fn member_access_refusal(
 #[derive(Clone, Copy)]
 enum CheckPass<'a> {
     Source(&'a str),
+    Located(&'a MembershipSource<'a>),
     Inference,
     /// Only the immediately enclosing conversion can supply a carrier.
     Package(Option<&'a DataType>),
 }
 
+struct MembershipSource<'a> {
+    text: &'a str,
+    ranges: &'a [(*const Expr, Range<usize>)],
+}
+
 impl<'a> CheckPass<'a> {
     fn source(self) -> Option<&'a str> {
-        if let Self::Source(text) = self {
-            Some(text)
-        } else {
-            None
+        match self {
+            Self::Source(text) => Some(text),
+            Self::Located(source) => Some(source.text),
+            _ => None,
         }
     }
 
@@ -4170,13 +4206,23 @@ fn check_node(
                 let message = format!("`{op}` does not accept {lhs} and {rhs}");
                 let a = without_optional_null(&lhs);
                 let b = without_optional_null(&rhs);
-                fail(if let Some(common) = a.common_numeric_type(b) {
+                let mut diagnostic = fail(if let Some(common) = a.common_numeric_type(b) {
                     format!("{message}: `{op}` is not defined on {common}")
                 } else if a.is_numeric() && b.is_numeric() {
                     format!("{message}: no common type; use `as?` and handle null")
                 } else {
                     message
-                })
+                });
+                if *op == BinaryOp::In
+                    && let CheckPass::Located(source) = pass
+                    && let Some((_, range)) = source
+                        .ranges
+                        .iter()
+                        .find(|(operand, _)| core::ptr::eq(*operand, left.as_ref()))
+                {
+                    diagnostic.range = range.clone();
+                }
+                diagnostic
             })
         }
         Expr::Ternary {
@@ -9066,6 +9112,26 @@ mod tests {
                     && e[0].message.contains(right),
                 "{source}: {e:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_refused_membership_points_only_to_its_operands_and_operator() {
+        let signature = Signature::new().with("names", DataType::array(DataType::String));
+        for (source, refused) in [
+            (
+                r#""été" in names && (1 + 2 in names || false)"#,
+                "1 + 2 in names",
+            ),
+            (
+                r#"true && ("x" in [1, 2]) && "x" in names"#,
+                r#""x" in [1, 2]"#,
+            ),
+        ] {
+            let errors = compile(source, &signature).unwrap_err();
+            assert_eq!(errors.len(), 1);
+            assert!(errors[0].message.contains("`in` does not accept"));
+            assert_eq!(&source[errors[0].range.clone()], refused);
         }
     }
 

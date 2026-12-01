@@ -74,23 +74,21 @@ pub fn render(diagnostic: &Diagnostic, sources: &Sources) -> String {
             );
             continue;
         };
-        let range = span.range();
-        let (line_number, column, line_text) = locate(text, range.start);
+        let (line_number, line_text, range) = source_line(text, span.range());
+        let prefix = &line_text[..range.start];
+        let column = prefix.chars().count() + 1;
         let _ = writeln!(out, "  --> {name}:{line_number}:{column}");
         let gutter = line_number.to_string().len();
         let _ = writeln!(out, "{:gutter$} |", "");
         let _ = writeln!(out, "{line_number} | {line_text}");
-        let width = range
-            .len()
-            .clamp(1, line_text.len().saturating_sub(column - 1).max(1));
-        let _ = writeln!(
-            out,
-            "{:gutter$} | {:pad$}{}",
-            "",
-            "",
-            "^".repeat(width),
-            pad = column - 1
-        );
+        let _ = write!(out, "{:gutter$} | ", "");
+        mark_columns(&mut out, prefix, ' ');
+        let start = out.len();
+        mark_columns(&mut out, &line_text[range], '^');
+        if !out[start..].contains('^') {
+            out.push('^'); // An empty span, including EOF, still has a location.
+        }
+        out.push('\n');
     }
     // Constructor fields can fail before there are two complete types to name.
     // Preserve the registry fields for tools; the source message names the field.
@@ -118,16 +116,24 @@ pub fn render_all(diagnostics: &[Diagnostic], sources: &Sources) -> String {
         .join("\n")
 }
 
-/// 1-based line and column of a byte offset, with the line's text.
-fn locate(text: &str, offset: usize) -> (usize, usize, &str) {
-    let offset = offset.min(text.len());
-    let line_start = text[..offset].rfind('\n').map_or(0, |at| at + 1);
-    let line_number = text[..line_start].matches('\n').count() + 1;
-    let line_end = text[line_start..]
-        .find('\n')
-        .map_or(text.len(), |at| line_start + at);
-    let column = offset - line_start + 1;
-    (line_number, column, &text[line_start..line_end])
+/// Preserve tabs: the marker and the source then share the terminal's tab stops.
+fn mark_columns(out: &mut String, text: &str, marker: char) {
+    for (i, run) in text.split('\t').enumerate() {
+        if i != 0 {
+            out.push('\t');
+        }
+        out.extend(std::iter::repeat_n(marker, run.chars().count()));
+    }
+}
+
+/// Return the first source line and a sliceable byte range relative to it.
+fn source_line(text: &str, range: std::ops::Range<usize>) -> (usize, &str, std::ops::Range<usize>) {
+    let start = text.floor_char_boundary(range.start);
+    let line_start = text[..start].rfind('\n').map_or(0, |at| at + 1);
+    let number = text[..line_start].matches('\n').count() + 1;
+    let line = text[line_start..].split('\n').next().unwrap_or("");
+    let end = line.ceil_char_boundary(range.end.saturating_sub(line_start));
+    (number, line, start - line_start..end)
 }
 
 #[cfg(test)]
@@ -164,6 +170,41 @@ mod tests {
             "the offending line: {rendered}"
         );
         assert!(rendered.contains("^^"), "the underline: {rendered}");
+    }
+
+    #[test]
+    fn a_shared_diagnostic_counts_characters_in_its_prefix_and_underlined_range() {
+        use crate::diagnostics::{Code, Phase, Span};
+        let text = "before\n\tété: déjà!\n";
+        let start = text.find("déjà").unwrap();
+        let span = Span::new(SourceId::new(0), start..start + "déjà".len());
+        let diagnostic =
+            Diagnostic::new(Code::new("E-EXPR"), Phase::Check, "refused").with_span(span);
+        let mut sources = Sources::new();
+        sources.add("accent.rkg", text);
+        let printed = render(&diagnostic, &sources);
+        assert!(printed.contains("accent.rkg:2:7\n"), "{printed}");
+        assert!(
+            printed.contains("2 | \tété: déjà!\n  | \t     ^^^^\n"),
+            "{printed}"
+        );
+        assert_eq!(diagnostic.spans(), &[span]);
+    }
+
+    #[test]
+    fn membership_underline_starts_under_the_refused_expression_after_an_accent() {
+        let line = r#"    on in { out = "été" in data && (1 + 2 in data || false) }"#;
+        let source = format!(
+            "graph g : App {{ input in: array<string>; output out: bool\n  operator o {{ input in: array<string>; output out: bool\n{line}\n  }}\n  in -> o -> out\n}}"
+        );
+        let bag = compile(&[&source], &ContractCatalog::try_m0().unwrap()).unwrap_err();
+        let mut sources = Sources::new();
+        sources.add("probe.rkg", source);
+        let printed = render_all(bag.diagnostics(), &sources);
+        assert!(printed.contains("error[E-EXPR]: `in`"), "{printed}");
+        assert!(printed.contains("--> probe.rkg:3:37\n"), "{printed}");
+        let expected = format!("3 | {line}\n  | {}^^^^^^^^^^^^^\n", " ".repeat(36));
+        assert!(printed.contains(&expected), "{printed}");
     }
 
     #[test]
