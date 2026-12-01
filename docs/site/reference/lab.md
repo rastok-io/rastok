@@ -239,7 +239,10 @@ is distinct from the diagnostic recording produced by `run --record`:
 
 A timestamp, duration or null can already travel as a whole payload in the
 Lab. For example, `expect app.wait == duration("5s")` compares the duration,
-not its printed spelling. A typed HttpClient mock supplies the decoded
+not its printed spelling. A mock receives the value the graph sent. On a
+Process JSONL output or an untyped HttpClient JSON response, its output
+crosses the same JSON boundary as the Driver's: an object arrives as a map.
+Use `data as? Receipt` to read that object as a declared struct. A typed HttpClient mock supplies the decoded
 value. To model an invalid response body, write, for example,
 `exit = DecodeFailed { message = "response field out.due expects timestamp" }`.
 A handler can read `data.message` after testing `data is DecodeFailed`.

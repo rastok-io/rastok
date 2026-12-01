@@ -113,7 +113,16 @@ impl Checker<'_, '_> {
         node: &Node,
         consts: &BTreeMap<String, crate::value::Value>,
     ) -> Option<Handler> {
-        self.handler_with_activation(decl, node_signature, node, consts, None)
+        let input = match &decl.trigger {
+            SynTrigger::Port(name) if !self.in_lab => {
+                Some((node::OwnerPath::from(&node.path), name.text.clone()))
+            }
+            _ => None,
+        };
+        let previous = std::mem::replace(&mut self.active_input, input);
+        let handler = self.handler_with_activation(decl, node_signature, node, consts, None);
+        self.active_input = previous;
+        handler
     }
 
     pub(super) fn handler_with_activation(

@@ -32,6 +32,10 @@ Connector Contracts remain **@1**.
 
 ### What the Lab and checker show
 
+Schemaless JSON replies from Lab mocks arrive as JSON values, like replies
+from a Driver. Read an object with `as? T`. `run` can feed the `string`
+branch of an App input union without decoding JSON on stdin.
+
 For a cleartext HTTP URL, HttpClient uses HTTP/1.1 by default. Request
 HTTP/2 alone to select its cleartext preface.
 

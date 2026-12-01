@@ -1359,6 +1359,22 @@ fn share_mocks(mocks: BTreeMap<node::Path, Mock>) -> SharedMocks {
     )
 }
 
+fn project_mock_json(data: &Data) -> Result<Data, String> {
+    let materialized;
+    let value = if let Some(value) = data.materialized_value() {
+        value
+    } else {
+        materialized = runtime::DataSlot::new(data)
+            .materialize()
+            .map_err(|e| e.to_string())?;
+        &materialized
+    };
+    let json = rastok_core::json::write_value(value).map_err(|e| e.message)?;
+    rastok_core::json::parse_value(&json)
+        .map(|(value, _)| Data::materialized(value))
+        .map_err(|e| e.message)
+}
+
 /// The scripted Driver: answers journaled intents from mock branches — first
 /// match in text order — and reports every uncovered call loudly. Its protocol
 /// preparation is the same pure binding used by the real family Driver; only
@@ -1417,16 +1433,11 @@ impl MockOutboundDriver<'_> {
             String::from("meta"),
             expr::EvalValue::from(runtime::meta_value(request.meta())),
         );
-        let ty = self
-            .plan
-            .nodes
-            .iter()
-            .position(|node| node.path == *connector)
-            .and_then(|index| {
-                self.plan
-                    .resolved_ports()
-                    .node(crate::node::NodeIndex::new(index as u32))
-            })
+        let plan = self.plan;
+        let index = plan.nodes.iter().position(|node| node.path == *connector)?;
+        let ty = plan
+            .resolved_ports()
+            .node(crate::node::NodeIndex::new(index as u32))
             .and_then(|ports| {
                 ports
                     .iter()
@@ -1492,7 +1503,25 @@ impl MockOutboundDriver<'_> {
             match selected {
                 Ok(selected) => {
                     env.extend(selected.locals);
-                    return self.reply(selected.statements, request, env, &slot);
+                    let mut outputs = self.reply(selected.statements, request, env, &slot)?;
+                    for frame in &mut outputs {
+                        if crate::connector::stdlib::schemaless_json_output(
+                            &plan.nodes[index],
+                            frame.port.name(),
+                        ) {
+                            match project_mock_json(&frame.data) {
+                                Ok(data) => frame.data = data,
+                                Err(message) => {
+                                    self.fault(format!(
+                                        "mock `{connector}.{}` cannot deliver JSON: {message}",
+                                        frame.port
+                                    ));
+                                    return None;
+                                }
+                            }
+                        }
+                    }
+                    return Some(outputs);
                 }
                 Err(error) => {
                     self.fault(format!("the mock Dispatch faulted: {error}"));

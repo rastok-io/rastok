@@ -59,9 +59,12 @@ graph app : App {
   operator stamp {
     input in: variant
     output out: Seen
-    on in match {
-      data is Line => out = { tick = data.tick; at = now() }
-      _ => out = { tick = -1; at = now() }
+    on in {
+      val line = data as? Line
+      match {
+        line is Line => out = { tick = line.tick; at = now() }
+        _ => out = { tick = -1; at = now() }
+      }
     }
   }
   start -> clock

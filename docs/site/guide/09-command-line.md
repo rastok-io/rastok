@@ -85,20 +85,18 @@ rastok run <file.rkg>... [--file-root <dir>] [--deployment <profile.json>] [--js
 printf 'hello\n' | rastok run examples/echo.rkg --record echo.rkr
 ```
 
-Executes the App with physical Drivers. Each line of standard input is submitted
-as a string; App outputs go to standard output. Stdin does not decode JSON.
-Processes, file writes and network effects are real;
-Lab scenarios are not executed.
+Each stdin line enters `app.in` as a string, selecting the exact `string` branch
+of a union. Stdin does not decode JSON. An incompatible port and its type
+are reported before stdin is read. Drivers perform real I/O; the Lab does not run.
 
 A string prints bare. Any other value prints as one line of JSON, the
 same projection the Lab uses in its reports. Protected fields remain redacted.
 Raw payloads without a materialized value retain their byte-to-text rendering.
 With several declared output ports, every line keeps its `port: value` prefix.
 
-`run` prints no startup announcement. After stdin ends, it waits for open
-Calls and Sessions, not deadlines alone (lifetime, Loop delay). A listening
-`HttpServer` instead remains active after EOF: Ctrl-C stops it without a
-message. The bound address is not announced; read `listen` in the source.
+After EOF, `run` waits for open Calls and Sessions, not deadlines alone.
+An `HttpServer` keeps listening; read `listen` in the source.
+Ctrl-C stops it without a message.
 
 - `--file-root` enables the physical File Driver within an explicit root.
 - `--deployment` reads typed boot settings, secret coordinates, attestations

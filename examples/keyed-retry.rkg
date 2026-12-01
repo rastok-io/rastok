@@ -50,9 +50,12 @@ graph agent_retry : App {
   operator answer {
     input in: variant
     output out: Answer
-    on in match {
-      data is Answer => out = data as Answer
-      _ => nothing
+    on in {
+      val decoded = data as? Answer
+      match {
+        decoded is Answer => out = decoded
+        _ => nothing
+      }
     }
   }
 
@@ -90,7 +93,7 @@ lab ui_tour {
 
     advance duration("1s")
     expect app.done where data.tenant == "alice"
-    expect answer.in where data is Answer && data.tenant == "alice"
+    expect answer.in == { "tenant": "alice", "prompt": "Explain causal replay" }
     expect 0 model.in where data is Request && data.tenant == "bob"
     expect audit.observe.in == nothing
     expect 0 app.done where data.tenant == "bob"

@@ -989,10 +989,14 @@ fn r081_stdin_refuses_an_input_port_that_cannot_receive_a_string() {
     assert_status(&output, 1);
     assert!(stdout(&output).is_empty(), "{output:?}");
     assert!(
-        stderr(&output)
-            .contains("only a `string` App input can be fed from standard input in this build"),
+        stderr(&output).contains(
+            "standard input supplies a string; `app.in` has type struct and cannot receive it"
+        ),
         "{output:?}"
     );
+    let empty = run_with_input("R-081-typed-input.rkg", "");
+    assert_status(&empty, 1);
+    assert_eq!(stderr(&output), stderr(&empty));
 }
 
 #[test]

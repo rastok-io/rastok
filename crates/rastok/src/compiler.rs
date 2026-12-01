@@ -338,6 +338,7 @@ pub fn compile_with_assets(
         }
     };
     json_requests::check(&plan, &mut bag);
+    json_requests::check_struct_tests(&plan, &hir, sources, &mut bag);
     check_setting_input_casts(&plan, &hir, &mut bag);
     check_app_read_origins(&plan, &hir, &source_definitions, sources, &mut bag);
     if bag.has_errors() {

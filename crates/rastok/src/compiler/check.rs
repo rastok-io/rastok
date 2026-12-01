@@ -551,6 +551,7 @@ fn check_with_keys(
         named_schemas,
         required_app_reads: checker.required_app_reads,
         input_casts: checker.input_casts,
+        input_struct_tests: checker.input_struct_tests,
     })
 }
 
@@ -576,6 +577,8 @@ struct Checker<'bag, 'registry> {
     required_app_reads: BTreeSet<(String, Span)>,
     setting_owner: Option<node::Path>,
     input_casts: Vec<(node::Path, DataType, Span)>,
+    active_input: Option<(node::OwnerPath, String)>,
+    input_struct_tests: Vec<(node::OwnerPath, String, DataType, Span)>,
     /// The sealed production schema — graph writes only.
     app_schema: BTreeMap<String, DataType>,
     /// Whether the checker is inside the Lab surface: lab writes
@@ -713,6 +716,8 @@ impl<'bag, 'registry> Checker<'bag, 'registry> {
             required_app_reads: BTreeSet::new(),
             setting_owner: None,
             input_casts: Vec::new(),
+            active_input: None,
+            input_struct_tests: Vec::new(),
             app_schema: BTreeMap::new(),
             in_lab: false,
             asset_root: asset_root.map(std::path::Path::to_path_buf),
@@ -1862,7 +1867,18 @@ impl Checker<'_, '_> {
                             let signature = expr::Signature::new()
                                 .with("data", observed_type.clone())
                                 .with("meta", DataType::Variant);
-                            let Some(tree) = self.expr(expr, &signature) else {
+                            let observation = match &target {
+                                ExpectTarget::Boundary(p) => {
+                                    (node::OwnerPath::root(), p.to_string())
+                                }
+                                ExpectTarget::Node { path, port } => {
+                                    (node::OwnerPath::from(path), port.to_string())
+                                }
+                            };
+                            let previous = self.active_input.replace(observation);
+                            let predicate = self.expr(expr, &signature);
+                            self.active_input = previous;
+                            let Some(tree) = predicate else {
                                 continue;
                             };
                             if !matches!(tree.ty, DataType::Bool | DataType::Variant) {
@@ -7456,6 +7472,18 @@ impl Checker<'_, '_> {
     /// A DYNAMIC meta access (`meta["…"]`) refuses on the spot: the
     /// grid only holds if the checker sees every key.
     fn collect_meta_reads(&mut self, expr: &expr::Expr, span: Span, signature: &expr::Signature) {
+        if let Some((owner, port)) = &self.active_input
+            && let expr::Expr::Is {
+                expr: operand,
+                target,
+            } = expr
+            && matches!(operand.as_ref(), expr::Expr::Path(path) if path.as_slice() == ["data"])
+            && let expr::NarrowTarget::Type(target) = target.as_ref()
+            && matches!(target.ty(), DataType::Struct(_))
+        {
+            self.input_struct_tests
+                .push((owner.clone(), port.clone(), target.ty().clone(), span));
+        }
         let metadata_path = |segments: &[String]| {
             (1..=segments.len()).rev().find_map(|length| {
                 signature

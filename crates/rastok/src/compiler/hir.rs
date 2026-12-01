@@ -43,6 +43,9 @@ pub struct Hir {
     /// Explicit input casts in Connector settings awaiting resolved producer types.
     /// They are source obligations, not new plan facts.
     pub(super) input_casts: Vec<(node::Path, DataType, crate::diagnostics::Span)>,
+    /// Struct tests on handler inputs; only the composed graph knows all producers.
+    pub(super) input_struct_tests:
+        Vec<(node::OwnerPath, String, DataType, crate::diagnostics::Span)>,
 }
 
 pub use crate::node::PortDirection;
