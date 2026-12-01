@@ -9,6 +9,35 @@ use rastok::compiler::compile;
 use rastok::connector::contract::ContractCatalog;
 
 #[test]
+fn a_conditional_collection_literal_can_supply_an_optional_port() {
+    for (ty, literal) in [
+        ("array<long>", "[1]"),
+        ("map<string,long>", r#"{"abc": 1}"#),
+    ] {
+        let source = format!(
+            r#"graph sample : App {{ input in: bool; output out: {ty}?
+          operator select {{ input in: bool; output out: {ty}?; on in {{ out = data ? {literal} : null }} }}
+          in -> select -> out }}
+          lab checks {{ scenario two {{ app.in = true
+          expect app.out == {literal}
+          app.in = false
+          expect app.out == null }} }}"#
+        );
+        let compiled = compile(&[&source], &ContractCatalog::try_m0().unwrap()).unwrap();
+        let (plan, hash) =
+            rastok::plan::decode(&rastok::plan::encode(&compiled.plan, &compiled.hash)).unwrap();
+        let runs = rastok::lab::run_program(
+            &plan,
+            hash,
+            rastok::plan::GraphVersion(1),
+            &compiled.labs[0],
+            None,
+        );
+        assert!(runs[0].report.passed(), "{:?}", runs[0].report);
+    }
+}
+
+#[test]
 fn a_dynamic_member_narrowing_suggests_a_checked_optional_conversion() {
     for (src, dst) in [
         ("string", "string(3)?"),

@@ -145,6 +145,10 @@ to the reserved external Content-Type, not to a string conversion.
 Inside a positive struct type test, reading a declared field retains its
 type when the field is used to build a new struct.
 
+An optional collection destination supplies its member types to the
+list or map literal in a conditional with a null alternative. The
+selected branch enters the optional type.
+
 ### 1.2 Transaction time
 
 `now()` returns the civil timestamp `origin + logical instant`. It is a

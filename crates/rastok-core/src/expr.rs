@@ -1417,6 +1417,14 @@ fn resolve_declared_members(
             let narrowed = signature.narrowed_by(cond);
             let string_arm = matches!(then.as_ref(), Expr::Literal(Value::String(_)))
                 || matches!(otherwise.as_ref(), Expr::Literal(Value::String(_)));
+            let optional_collection = matches!(
+                (then.as_ref(), otherwise.as_ref()),
+                (Expr::List(_) | Expr::MapLit(_), Expr::Literal(Value::Null))
+                    | (Expr::Literal(Value::Null), Expr::List(_) | Expr::MapLit(_))
+            ) && matches!(
+                without_optional_null(expected),
+                DataType::Array(_) | DataType::Map(_) | DataType::Bytes(_)
+            ) && matches!(expected, DataType::StructuralUnion(_));
             resolve_declared_members(then, expected, &narrowed, text)?;
             resolve_declared_members(otherwise, expected, signature, text)?;
             let numeric = without_optional_null(expected);
@@ -1428,6 +1436,13 @@ fn resolve_declared_members(
                     numeric,
                     text,
                 )?;
+            } else if optional_collection {
+                let a = check(then, &narrowed, Some(text))?;
+                let b = check(otherwise, signature, Some(text))?;
+                if a.is_assignable_to(expected) && b.is_assignable_to(expected) {
+                    assign_member(then, &a, expected);
+                    assign_member(otherwise, &b, expected);
+                }
             } else if string_arm
                 && matches!(expected, DataType::StructuralUnion(_))
                 && bounded_string_branch(expected).is_some()

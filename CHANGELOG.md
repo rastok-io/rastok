@@ -32,6 +32,9 @@ Connector Contracts remain **@1**.
 
 ### What the Lab and checker show
 
+A conditional can return a list or map literal on one branch and null on
+the other when its destination is the corresponding optional collection.
+
 When a dynamic value might not fit a bounded string or a byte member,
 the refusal suggests `as?` and handling null, also inside an optional or array.
 

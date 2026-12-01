@@ -159,6 +159,9 @@ A dynamic string may be too long for `string(3)?`. Use
 `data as? string(3)` and handle null. For a narrower array element,
 check the element before constructing the array.
 
+With an `array<long>?` destination, `data.c ? [1] : null` yields the
+declared list or null. The same rule applies to a map literal.
+
 Between numeric types, `as?` returns null if the value would change. A
 binary float is worth the number shown by its shortest rendering:
 `0.1 as? decimal` gives the exact number 0.1, while `7.5 as? int` gives
