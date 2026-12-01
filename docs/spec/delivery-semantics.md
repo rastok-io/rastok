@@ -323,7 +323,11 @@ At restart, `open` EGRESS records without closure = the set of unknowns :
 At check, `W-MATCH-CATCHALL` points to a `_` that receives an unnamed
 lost-answer case from a finite outbound Call. It checks the terminal's
 route match or the first handler reached by a simple route. Name the
-cases to record the choice. Choosing the same destination is valid: no
+cases to record the choice. The check follows nested matches inside that
+handler. A case is covered only if it reaches a branch that names it before
+a wildcard classifies it. A further condition on state or metadata may be
+false. A wildcard that writes neither output nor state discards the event
+and is not reported, at any depth. Choosing the same destination is valid: no
 replay, readback or new attempt follows from the warning.
 
 **15 September contact correction.** The previous table proposed blind recall
