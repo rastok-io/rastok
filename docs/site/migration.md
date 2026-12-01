@@ -50,7 +50,8 @@ that should expire after two hours of silence, use
 `lifetime = { kind = idle; max = duration("2h") }` instead. Without a key,
 omitting the lifetime still gives a persistent singleton. See
 [Instances, state and time](guide/06-instances-state-and-time.md) for closure
-budgets when an owner has open Calls.
+budgets: every finite owner containing an outbound Connector has to declare
+both budgets, including the App. This is not specific to Process.
 
 ## Handle a value that may be missing
 
