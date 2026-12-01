@@ -87,11 +87,11 @@ the same run in the debugger.
 <!-- quickstart:start -->
 Rastok is currently in alpha. The release job builds binaries for
 **macOS Apple silicon** and **Linux x86-64**. Windows is not supported.
-The commands below target `v0.2.0-alpha`. Once its [release page](https://github.com/rastok-io/rastok/releases/tag/v0.2.0-alpha)
-lists the archives, use the command for your system to download, verify and
-install the binary. From an unreleased 0.2 checkout, build locally with
-`cargo build --locked -p rastok --features hosted-ui,hosted-websocket`
-and run `target/debug/rastok --version`.
+The commands below install
+`v0.2.0-alpha` from its
+[release page](https://github.com/rastok-io/rastok/releases/tag/v0.2.0-alpha).
+Copy the command for your system below into a terminal.
+It downloads, verifies and installs Rastok.
 
 ### macOS Apple silicon
 
@@ -134,7 +134,7 @@ software. Open a new terminal and install the version used by Rastok:
 rustup toolchain install 1.97.1
 ```
 
-**Install from the registry after publication.** Cargo downloads the sources and dependencies,
+**Install the published release.** Cargo downloads the sources and dependencies,
 compiles them on your machine and installs the executable:
 
 ```sh
@@ -190,8 +190,7 @@ rastok simulate examples/echo.rkg
 ```
 
 The simulation prints three `PASS` lines and `3 scenario(s), 0 failed`.
-If you already have the matching checkout, including an unreleased one,
-use its examples directly without cloning a tag.
+If you already have a checkout at that tag, use it without cloning again.
 <!-- quickstart:end -->
 
 The [Getting Started page](docs/site/getting-started.md) owns this block. Continue with
