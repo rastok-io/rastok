@@ -7,7 +7,8 @@ order: 4
 Start with the `.rkg` source and keep your 0.1 binary, recordings and reference
 traces. Change the spellings first. Then run `rastok check`: some diagnostics
 ask you to make a decision, such as when a keyed instance should stop or what
-to do when a list is empty.
+to do when a list is empty. The [authoring rules](reference/authoring-rules.md)
+pair these refusals with working 0.2 code.
 
 ## Rename the spellings, not the data
 

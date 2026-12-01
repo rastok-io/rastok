@@ -2,8 +2,9 @@
 
 use super::root;
 use std::fs;
+use std::io::Write;
 use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct Scratch(PathBuf);
@@ -35,6 +36,251 @@ impl Scratch {
 impl Drop for Scratch {
     fn drop(&mut self) {
         fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+fn page(path: &str) -> String {
+    fs::read_to_string(root().join(path)).unwrap()
+}
+
+fn quoted(doc: &str, result: &[u8]) {
+    let text = std::str::from_utf8(result).unwrap();
+    assert!(
+        doc.contains(&format!("```text\n{text}```")),
+        "missing transcript:\n{text}"
+    );
+}
+
+#[test]
+fn the_starter_and_migration_transcripts_come_from_the_cli() {
+    let s = Scratch::new();
+    let created = s.run(&["new", "hello"]);
+    assert!(
+        created.status.success() && created.stderr.is_empty(),
+        "{created:?}"
+    );
+    let source = fs::read_to_string(s.0.join("hello.rkg")).unwrap();
+    let readme = page("README.md");
+    for (doc, language) in [
+        (&readme, "rastok"),
+        (&page("docs/site/getting-started.md"), "rkg"),
+    ] {
+        assert!(doc.contains(&format!("```{language}\n{source}```")));
+    }
+    let mut session = String::new();
+    for action in ["check", "simulate"] {
+        let result = s.run(&[action, "hello.rkg"]);
+        assert!(
+            result.status.success() && result.stderr.is_empty(),
+            "{result:?}"
+        );
+        session.push_str(&format!(
+            "$ rastok {action} hello.rkg\n{}",
+            std::str::from_utf8(&result.stdout).unwrap()
+        ));
+    }
+    assert!(readme.contains(&session), "{session}");
+    let migration = page("docs/site/migration.md");
+    let labels = migration
+        .split_once("```rkg\ngraph labels")
+        .unwrap()
+        .1
+        .split_once("\n```")
+        .unwrap()
+        .0;
+    fs::write(s.0.join("labels.rkg"), format!("graph labels{labels}\n")).unwrap();
+    let result = s.run(&["simulate", "labels.rkg"]);
+    assert!(
+        result.status.success() && result.stderr.is_empty(),
+        "{result:?}"
+    );
+    quoted(&migration, &result.stdout);
+}
+
+#[test]
+fn the_delay_spelling_belongs_to_retry_and_loop_not_lifetime() {
+    let s = Scratch::new();
+    let retry = page("examples/keyed-retry.rkg");
+    let chapter = page("docs/site/guide/07-loops-and-retries.md");
+    let fixed = "kind = fixed; after = duration(\"1s\")";
+    assert!(retry.contains(&format!("Retry.delay = {{ {fixed} }}")));
+    assert!(chapter.contains(&format!("Retry.delay = {{ {fixed} }}")));
+    assert!(chapter.contains(&format!("Loop.delay = {{ {fixed} }}")));
+    let loop_source = page("examples/countdown.rkg").replace(
+        "Loop.measure = Loop.state.data",
+        &format!("Loop.measure = Loop.state.data\n    Loop.delay = {{ {fixed} }}"),
+    );
+    for graph in [retry.clone(), loop_source] {
+        fs::write(s.0.join("delay.rkg"), graph).unwrap();
+        let result = s.run(&["check", "delay.rkg"]);
+        assert!(
+            result.status.success() && result.stderr.is_empty(),
+            "{result:?}"
+        );
+    }
+    let wrong = retry.replace("kind = idle; max = duration(\"10s\")", fixed);
+    assert_ne!(retry, wrong);
+    fs::write(s.0.join("delay.rkg"), wrong).unwrap();
+    assert!(!s.run(&["check", "delay.rkg"]).status.success());
+}
+
+#[test]
+fn the_whitepaper_operators_handle_missing_map_keys() {
+    let book = page("WHITEPAPER.md");
+    let s = Scratch::new();
+    for (name, boundary, wiring, scenario) in [
+        (
+            "pricing",
+            "input in: struct { tenant: string, new_tier: string }; output out: struct { tenant: string, new_tier: string }",
+            "in -> pricing.upgrade; pricing.out -> out",
+            r#"app.in = { tenant = "local", new_tier = "pro" }
+            expect app.out where meta.app.price == 99
+            app.in = { tenant = "local", new_tier = "unknown" }
+            expect app.out where meta.app.price == 0"#,
+        ),
+        (
+            "settings",
+            "input admin: map<string,int>; input read: bool; output changed: struct { rate_limit: int }; output current: struct { rate_limit: int }",
+            "admin -> settings.admin; read -> settings.read; settings.changed -> changed; settings.current -> current",
+            r#"app.admin = {:}
+            expect app.changed == { rate_limit = 100 }
+            app.admin = {"rate_limit": 42}
+            expect app.changed == { rate_limit = 42 }
+            app.read = true
+            expect app.current == { rate_limit = 42 }"#,
+        ),
+    ] {
+        let start = format!("operator {name} {{");
+        let body = book
+            .split_once(&start)
+            .unwrap()
+            .1
+            .split_once("\n```")
+            .unwrap()
+            .0;
+        let source = format!(
+            "graph demo : App {{ {boundary}\n{start}{body}\n{wiring} }}\nlab book {{ scenario optional {{ {scenario} }} }}"
+        );
+        fs::write(s.0.join("book.rkg"), source).unwrap();
+        let result = s.run(&["simulate", "book.rkg"]);
+        assert!(
+            result.status.success() && result.stderr.is_empty(),
+            "{name}: {result:?}"
+        );
+        assert_eq!(
+            result.stdout,
+            b"PASS book.optional\n1 scenario(s), 0 failed\n"
+        );
+    }
+}
+
+#[test]
+fn the_remaining_gallery_commands_quote_their_output() {
+    let s = Scratch::new();
+    fs::create_dir(s.0.join("examples")).unwrap();
+    let countdown = page("examples/countdown.rkg")
+        .replace("Loop.measure = Loop.state.data", "Loop.measure = 3");
+    fs::write(s.0.join("examples/countdown.rkg"), countdown).unwrap();
+    let refused = s.run(&["check", "examples/countdown.rkg"]);
+    assert_eq!(refused.status.code(), Some(1));
+    quoted(&page("docs/site/examples/07-countdown.md"), &refused.stderr);
+    let webhook =
+        page("examples/webhook-to-partner.rkg").replace("Retry.attempts = 2", "Retry.attempts = 5");
+    fs::write(s.0.join("examples/webhook-to-partner.rkg"), webhook).unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_rastok"))
+        .current_dir(&s.0)
+        .args([
+            "simulate",
+            "examples/webhook-to-partner.rkg",
+            "--deployment",
+        ])
+        .arg(root().join("examples/webhook-to-partner.deployment.json"))
+        .env("RASTOK_SHOWCASE_PARTNER_TOKEN", "lab-only-not-a-credential")
+        .env("RASTOK_SHOWCASE_PARTNER_TOKEN_VERSION", "fixture-v1")
+        .output()
+        .unwrap();
+    assert_eq!(run.status.code(), Some(1));
+    assert!(run.stderr.is_empty(), "{run:?}");
+    quoted(
+        &page("docs/site/examples/04-webhook-to-partner.md"),
+        &run.stdout,
+    );
+    let chat = Command::new(env!("CARGO_BIN_EXE_rastok"))
+        .current_dir(root())
+        .args(["simulate", "examples/agent-chat.rkg"])
+        .output()
+        .unwrap();
+    // The Lab has no WebSocket Session mock. This does not start a service.
+    assert!(chat.status.success(), "{chat:?}");
+    quoted(
+        &page("docs/site/examples/06-agent-gateway.md"),
+        &chat.stdout,
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn recorded_examples_replay_the_documented_values_without_live_io() {
+    let s = Scratch::new();
+    for (graph, doc, input, file) in [
+        ("echo", "01-echo", "hello\n", "echo.rkr"),
+        (
+            "file-pipeline",
+            "02-file-pipeline",
+            "input.txt\n",
+            "copy.rkr",
+        ),
+    ] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_rastok"));
+        cmd.current_dir(&s.0)
+            .arg("run")
+            .arg(root().join(format!("examples/{graph}.rkg")))
+            .args(["--record", file]);
+        if graph == "file-pipeline" {
+            fs::write(s.0.join("input.txt"), b"alpha\nbeta\n").unwrap();
+            cmd.arg("--file-root").arg(&s.0);
+        }
+        let mut child = cmd
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        let live = child.wait_with_output().unwrap();
+        assert!(live.status.success(), "{live:?}");
+        if graph == "file-pipeline" {
+            assert_eq!(fs::read(s.0.join("copy.txt")).unwrap(), b"alpha\nbeta\n");
+            fs::write(s.0.join("input.txt"), b"changed after recording\n").unwrap();
+        }
+        let replay = s.run(&["replay", file]);
+        assert!(replay.status.success(), "{replay:?}");
+        assert_eq!(live.stdout, replay.stdout);
+        let doc = page(&format!("docs/site/examples/{doc}.md"));
+        // A recording seal belongs to this run. Compare the real run and replay
+        // first, then check both published transcripts with only that seal replaced.
+        let summary = std::str::from_utf8(&live.stderr).unwrap();
+        let seal = summary.trim_end().split_once(" · seal ").unwrap().1;
+        let printed = doc
+            .split_once(" · seal ")
+            .unwrap()
+            .1
+            .split_whitespace()
+            .next()
+            .unwrap();
+        for value in [seal, printed] {
+            assert_eq!(value.len(), 64);
+            assert!(value.bytes().all(|b| b.is_ascii_hexdigit()));
+        }
+        assert!(std::str::from_utf8(&replay.stderr).unwrap().contains(seal));
+        let doc = doc.replace(printed, seal);
+        quoted(&doc, &[live.stdout, live.stderr].concat());
+        quoted(&doc, &[replay.stderr, replay.stdout].concat());
     }
 }
 

@@ -42,19 +42,13 @@ moves several failures from execution to `rastok check`, makes the first
 hour easier, and lets the debugger keep up with large graphs.
 [Changelog](CHANGELOG.md#v011-alpha-18-november-2026).
 
-## Next: v0.2.0-alpha, the language refuses earlier
+## v0.2.0-alpha: the language refuses earlier
 
-More mistakes are caught by `rastok check` instead of at execution, and a
-few words are renamed while there are still few programs to migrate. The
-planned changes include:
-
-- `text` becomes `string`;
-- lifetimes get explicit names;
-- an instance with a key must say when it ends.
-
-A program written for 0.1 will need edits. No old spelling is kept as a
-synonym, and the changelog will list every change. The scope is still being
-settled, and the release has no date yet.
+A graph must prove an array index, map key or conversion is safe, or handle
+an absent result. Keyed instances declare when they close. String, numeric
+and lifetime names change without aliases. See the [migration guide](docs/site/migration.md)
+to port a 0.1.1 program and the [release notes](CHANGELOG.md#v020-alpha-unreleased)
+for the changes to checking, Connectors, the Lab and Rust hosts.
 
 ## Then, in an order that users can change
 

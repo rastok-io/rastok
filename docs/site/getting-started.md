@@ -209,7 +209,7 @@ working alternatives and links to the corresponding Reference sections.
 - **By the book.** The [user guide](guide/01-a-program.md) reads the
   language in order: a program, types and expressions, Connectors and
   outcomes, the Lab, running for real, instances, recurrence, data policy,
-  then the command line. Nine short chapters.
+  then the command line and what to do when a partner's answer is lost.
 - **By example.** Eight examples, each built from a question, with a graph to
   read, a scenario to run, something to break and the first golden
   difference to read.
@@ -232,6 +232,7 @@ working alternatives and links to the corresponding Reference sections.
 | [7. Loops and retries](guide/07-loops-and-retries.md) | Finite progression and safe repetition |
 | [8. Privacy, secrets and measurements](guide/08-privacy-secrets-and-measurements.md) | Data policy and original quantities |
 | [9. Command line](guide/09-command-line.md) | Commands, options and exit statuses |
+| [10. When the answer is lost](guide/10-when-the-answer-is-lost.md) | Distinguishing a lost reply from a refused operation |
 
 An Operator computes. A Connector is the only thing that touches the outside.
 [Echo](examples/01-echo.md) shows both in one program.

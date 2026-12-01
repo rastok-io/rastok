@@ -106,7 +106,8 @@ printf 'changed after recording\n' > "$demo_root/input.txt"
 rastok replay "$demo_root/copy.rkr"
 ```
 
-The run printed:
+This run printed the following values. Compare the seal from your run with
+the seal from its replay:
 
 ```text
 bytes_read: 11

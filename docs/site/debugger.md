@@ -19,7 +19,9 @@ rastok simulate hello.rkg --ui
 ```
 
 Use the `hello.rkg` created in [Getting Started](getting-started.md), or supply
-the path of your program. For an existing recording, use:
+the path of your program. The [webhook example](examples/04-webhook-to-partner.md#run)
+gives the complete command and deployment profile for the graph in the tour.
+For an existing recording, use:
 
 ```sh
 rastok replay echo.rkr --ui

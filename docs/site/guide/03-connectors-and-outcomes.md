@@ -96,9 +96,9 @@ stop the whole Node instance; an instance may serve further invocations.
 When joining a Call's body and `exit`, route every terminal that accompanies
 a body to that join. Otherwise a retained body can pair with another Call's
 terminal: `W-JOIN-UNPAIRED` warns about this. A streamed port cannot pair
-zero or more frames with one terminal. To isolate Calls, give the joining
-Operator `instance = { key = meta.sys.parent_id as string }`, declare its
-lifetime, and bound the join with `within` or `last`, with `expired` routed.
+zero or more frames with one terminal. To isolate Calls, use a correlation
+key shared by the body and terminal of just that Call. Declare the joining
+Operator's lifetime and bound the join with `within` or `last`, with `expired` routed.
 A join bound neither separates Calls nor closes their instances.
 See [joins and expiry](06-instances-state-and-time.md).
 

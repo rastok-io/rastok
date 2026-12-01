@@ -40,9 +40,30 @@ PASS sensors.virtual_day
 3 scenario(s), 0 failed
 ```
 
-Check also writes two `W-EMPTY-INSTANCE` warnings to stderr. A first
-reading can leave `hysteresis` unchanged, and `watchdog` keeps no state
-after consuming a pair. Both Operators intentionally keep the sensor
+The four lines above are stdout. The same command writes two warnings to stderr:
+
+```text
+warning[W-EMPTY-INSTANCE]: `hysteresis` can open an instance that retains nothing on `in`
+  --> examples/sensor-alarm.rkg:31:7
+   |
+31 |       _ => nothing
+   |       ^^^^^^^^^^^^
+  = owner: hysteresis
+  = trigger: in
+  = help: give the instance a delay, or add `stop` if that branch ends its work
+
+warning[W-EMPTY-INSTANCE]: `watchdog` can keep an instance that retains nothing after `on (probe, heartbeat)`
+  --> examples/sensor-alarm.rkg:41:49
+   |
+41 |     on (probe, heartbeat) within duration("5m") {
+   |                                                 ^
+  = owner: watchdog
+  = trigger: (probe, heartbeat)
+  = help: give the instance a delay, or add `stop` if that branch ends its work
+```
+
+A first reading can leave `hysteresis` unchanged, and `watchdog` keeps no
+state after consuming a pair. Both Operators intentionally keep the sensor
 instance for later messages; neither warning changes the trace.
 
 ## Read the program

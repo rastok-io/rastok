@@ -622,6 +622,86 @@ fn reference_and_spec_use_source_type_names() {
 }
 
 #[test]
+fn current_reader_docs_use_the_current_language() {
+    let mut paths = markdown_files(vec![root().join("docs/site")]);
+    paths.extend(
+        [
+            "README.md",
+            "ROADMAP.md",
+            "WHITEPAPER.md",
+            "docs/spec/README.md",
+        ]
+        .map(|name| root().join(name)),
+    );
+    for path in paths {
+        if path.ends_with("migration.md") {
+            continue;
+        }
+        let doc = std::fs::read_to_string(&path).unwrap();
+        let mut fence = None;
+        let mut dsl = String::new();
+        for line in doc.lines() {
+            if let Some(lang) = line.strip_prefix("```") {
+                if fence.take().is_none() {
+                    fence = Some(matches!(lang.trim(), "rkg" | "rastok"));
+                }
+            } else if fence == Some(true) {
+                dsl.push_str(line.split("//").next().unwrap());
+                dsl.push('\n');
+            } else if fence.is_none() {
+                for snippet in line.split('`').skip(1).step_by(2) {
+                    dsl.push_str(snippet);
+                    dsl.push('\n');
+                }
+            }
+        }
+        let compact = dsl.split_whitespace().collect::<String>();
+        // "text" is also an ordinary field name or wire payload. Inspect type
+        // positions, not prose, JSON Schema vocabulary or sample string data.
+        for word in ["text", "number", "media_type"] {
+            for (i, _) in dsl.match_indices(word) {
+                let before = &dsl[..i];
+                let after = &dsl[i + word.len()..];
+                let prev = before.trim_end();
+                let next = after.chars().next();
+                if next.is_some_and(|c| c.is_alphanumeric() || c == '_')
+                    || before.ends_with(|c: char| c.is_alphanumeric() || c == '_')
+                {
+                    continue;
+                }
+                let type_position = prev.ends_with(':')
+                    || prev.ends_with('<')
+                    || prev.ends_with(" as")
+                    || prev.ends_with(" is")
+                    || prev.ends_with("type")
+                    || after.starts_with('!')
+                    || (word == "media_type" && after.starts_with('('));
+                assert!(
+                    !type_position,
+                    "{path:?}: obsolete type or reader near {word}"
+                );
+            }
+        }
+        assert!(
+            !compact.contains("codec=text"),
+            "{path:?}: retired codec setting"
+        );
+        for tail in compact.split("lifetime={").skip(1) {
+            let value = tail.split('}').next().unwrap();
+            for old in [
+                "kind=fixed",
+                "kind=single_pass",
+                "kind=tumbling",
+                "after=",
+                "every=",
+            ] {
+                assert!(!value.contains(old), "{path:?}: obsolete lifetime {value}");
+            }
+        }
+    }
+}
+
+#[test]
 fn public_page_links_and_typography_are_valid() {
     let site = root().join("docs/site");
     let paths = markdown_files(

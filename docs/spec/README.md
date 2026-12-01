@@ -46,6 +46,10 @@ records the package-only update and unchanged semantic and causal witnesses.
 
 ## Reader path
 
+For runnable examples of the 0.2 rules, start with [Authoring rules](../site/reference/authoring-rules.md).
+Each refusal links to its normative section. The white paper also includes
+future designs; these are not commands or features of the alpha.
+
 `README.md` → `WHITEPAPER.md` (the conceptual model) → this file →
 [types.md](types.md) (logical payload types) →
 [schema-projections.md](schema-projections.md) (JSON Schema / Avro / Arrow /
