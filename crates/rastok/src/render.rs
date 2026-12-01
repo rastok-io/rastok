@@ -92,7 +92,17 @@ pub fn render(diagnostic: &Diagnostic, sources: &Sources) -> String {
             pad = column - 1
         );
     }
-    for (name, value) in diagnostic.fields() {
+    // Constructor fields can fail before there are two complete types to name.
+    // Preserve the registry fields for tools; the source message names the field.
+    let fields = diagnostic.fields();
+    let unnamed_structs = diagnostic.code().as_str() == "E-PORT-TYPE"
+        && ["expected", "found"]
+            .iter()
+            .all(|key| fields.iter().any(|(k, v)| k == key && v == "struct"));
+    for (name, value) in fields {
+        if unnamed_structs && matches!(*name, "expected" | "found") {
+            continue;
+        }
         let _ = writeln!(out, "  = {name}: {value}");
     }
     out

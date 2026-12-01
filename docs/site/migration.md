@@ -24,9 +24,9 @@ produce `E-RESOLVE-UNKNOWN`. The old network codec produces `E-CONTRACT-ATTR`.
 
 ## Choose when an instance closes
 
-Give every state cell a value at birth. For an initially absent string, write
-`var last: string? = null`. A declaration without an initializer is refused
-by `check` before a handler can read an unbound name.
+Give every `var` an initial value. Write `var last: string = ""` for an
+empty string, or `var last: string? = null` if it starts absent. If you omit
+the initializer, `check` points to the declaration and suggests a fix.
 
 | In 0.1, inside `lifetime` | In 0.2 | When the instance closes |
 |---|---|---|

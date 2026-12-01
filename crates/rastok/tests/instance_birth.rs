@@ -50,6 +50,35 @@ fn has_field(d: &Diagnostic, key: &str, value: &str) -> bool {
     d.fields().iter().any(|(k, v)| *k == key && v == value)
 }
 
+#[test]
+fn a_missing_var_initializer_suggests_a_declaration_that_compiles() {
+    for (ty, value) in [
+        ("string", "\"\""),
+        ("string?", "null"),
+        ("int", "0"),
+        ("array<string>", "[]"),
+        ("map<string, int>", "{:}"),
+        ("Group?", "null"),
+    ] {
+        let declaration = format!("var last: {ty}");
+        let source = format!(
+            "type Group = struct {{ name: string }}\n{}",
+            operator("", &format!("{declaration}\n on in {{ stop }}"))
+        );
+        let bag = compile(&source).expect_err("no initial value");
+        let d = &bag.diagnostics()[0];
+        assert_eq!(d.message(), "`var last` needs an initial value");
+        let fix = format!("{declaration} = {value}");
+        assert!(
+            d.fields()
+                .iter()
+                .any(|(_, text)| text.contains(&format!("`{fix}`"))),
+            "{d:?}"
+        );
+        compile(&source.replace(&declaration, &fix)).unwrap();
+    }
+}
+
 fn missing_lifetime(source: &str, owner: &str) {
     let errors = compile(source).expect_err("a keyed owner must state its lifetime");
     let matching: Vec<_> = errors

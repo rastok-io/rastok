@@ -83,7 +83,7 @@ pub(super) fn validate(plan: &ExecutionPlan) -> Result<(), PlanValidationError> 
         if !matches!(connector.attribute("timeout"), Some(AttrSetting::Value(Value::Duration(timeout))) if *timeout > 0)
         {
             return Err(error(
-                "every Retry attempt requires a positive plan-constant Call timeout",
+                "every Retry attempt requires a positive Call timeout known before execution",
             ));
         }
         let constants = match &spec.delay {

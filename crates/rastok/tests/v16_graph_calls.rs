@@ -224,7 +224,7 @@ fn a_graph_call_needs_a_bounded_application() {
         .replace("timeout = duration(\"1s\")", "");
     let error = compiler::compile(&[&source], &ContractCatalog::try_m0().unwrap()).unwrap_err();
     assert!(
-        format!("{error:?}").contains("positive plan-constant timeout"),
+        format!("{error:?}").contains("positive timeout known before execution"),
         "{error:?}"
     );
 }
