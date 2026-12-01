@@ -8,6 +8,10 @@ order: 3
 
 ## Declaration
 
+For an `http://` URL, the default is HTTP/1.1. To contact a server that
+requires cleartext HTTP/2, set `versions = ["http/2"]`. An HTTPS URL
+continues to use the declared order.
+
 This declaration comes from `crates/rastok/src/lab.rs`. Place the Connector in a Graph
 and wire its ports; the excerpt alone is not an App.
 

@@ -652,6 +652,13 @@ async fn execute_call(
         .versions
         .iter()
         .copied()
+        // Prior knowledge sends the HTTP/2 preface before a server can
+        // negotiate. Never probe with a request that might already be visible.
+        .filter(|version| {
+            scheme != "http"
+                || *version == HttpVersion::Http1
+                || (*version == HttpVersion::Http2 && work.binding.versions == [HttpVersion::Http2])
+        })
         .filter(|version| version_available(*version))
     {
         let attempt = match version {
@@ -2712,6 +2719,56 @@ graph app : App {
                 "one H2 connection multiplexes"
             );
             server.abort();
+        });
+    }
+
+    #[cfg(feature = "hosted-http12")]
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn cleartext_with_version_choices_starts_with_http1() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            let server = tokio::spawn(async move {
+                let (stream, _) = listener.accept().await.unwrap();
+                let _ = hyper::server::conn::http1::Builder::new()
+                    .serve_connection(
+                        hyper_util::rt::TokioIo::new(stream),
+                        hyper::service::service_fn(|_| async {
+                            Ok::<_, std::convert::Infallible>(http::Response::new(Full::new(
+                                Bytes::new(),
+                            )))
+                        }),
+                    )
+                    .await;
+            });
+            let (_cancel, mut work) =
+                work(format!("http://{address}/"), b"", HttpVersion::Http1, 1);
+            work.binding.versions =
+                vec![HttpVersion::Http3, HttpVersion::Http2, HttpVersion::Http1];
+            let result = execute_call(
+                &work,
+                MIN_HTTP1_BUFFER_BYTES,
+                EngineLimits::new(8, 2, 8, 64 * 1024).unwrap(),
+                &H2Pool::default(),
+            )
+            .await;
+            assert!(
+                matches!(
+                    result,
+                    CallResult::Response {
+                        version: HttpVersion::Http1,
+                        status: 200,
+                        ..
+                    }
+                ),
+                "{result:?}"
+            );
+            server.await.unwrap();
         });
     }
 

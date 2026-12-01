@@ -295,7 +295,9 @@ names the port instead. It never includes the rejected value, body, or a
 key supplied by the peer. Neither refusal delivers a partial value on `out`.
 
 The hosted H4 Driver attempts declared versions in order, skipping backends
-not compiled into the runtime. It may fall back only before request bytes can
+not compiled into the runtime. On an `http://` URL it uses HTTP/1.1 when
+listed; only `versions = ["http/2"]` requests cleartext HTTP/2. If neither
+is allowed, the request fails without opening a connection. It may fall back only before request bytes can
 have become visible. Once visible, failure is terminal for that call; redirects remain outside the Driver, and retries follow the validated static
 `Retry.on` policy when that Extension is present. Local work/byte saturation leaves the
 open call pending and starts no effect. HTTP/1.1 uses origin-form plus a
