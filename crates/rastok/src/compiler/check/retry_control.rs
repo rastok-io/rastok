@@ -167,7 +167,7 @@ impl Checker<'_, '_> {
                         match value.value {
                             crate::value::Value::Bool(value) if !fixed_guarantee || value => idempotent = value,
                             crate::value::Value::Bool(_) => self.retry_refusal(E_RETRY, attribute.span, "File fixes idempotent = true; a contradictory override is not admitted"),
-                            _ => self.retry_refusal(E_RETRY, attribute.span, "`idempotent` must be a plan-constant boolean"),
+                            _ => self.retry_refusal(E_RETRY, attribute.span, "`idempotent` must be a boolean known before execution"),
                         }
                     }
                 }

@@ -112,7 +112,10 @@ graph probe : App {{ input in: Receipt; output out: bool
                 .diagnostics()
                 .iter()
                 .any(|d| d.code() == Code::new("E-EXPR")
-                    && d.message().contains("use `as? Receipt`")),
+                    && d.message().contains("use `as? Receipt`")
+                    && d.fields().iter().any(|(k, v)| *k == "detail"
+                        && v.contains("peer.out")
+                        && v != d.message())),
             "{contract}: {error:?}"
         );
         compile(&source.replace("data is Receipt", "data is Object"));
@@ -120,7 +123,7 @@ graph probe : App {{ input in: Receipt; output out: bool
     }
 }
 
-fn assert_mock_cardinality(source: &str, terminal: &str, expected: usize, found: usize) {
+fn assert_mock_cardinality(source: &str, terminal: &str, expected: usize, found: usize) -> String {
     let error = compiler::compile(&[source], &ContractCatalog::try_m0().unwrap())
         .expect_err("the terminal's frame count must be checked before simulation");
     let diagnostic = error
@@ -141,6 +144,7 @@ fn assert_mock_cardinality(source: &str, terminal: &str, expected: usize, found:
     }
     assert_eq!(diagnostic.spans().len(), 1);
     assert!(source[diagnostic.spans()[0].range()].starts_with("exit = "));
+    diagnostic.message().to_owned()
 }
 
 #[test]
@@ -159,11 +163,15 @@ fn a_no_content_mock_ends_without_a_response_frame() {
         let exit = format!("exit = Completed {{ status = {status} }}");
         let body = http_mock(&format!("{{ {exit} }}"));
         assert!(reports(&compile(&body))[0].report.passed());
-        assert_mock_cardinality(
+        let message = assert_mock_cardinality(
             &http_mock(&format!("{{ out = \"body\"; {exit} }}")),
             "Completed",
             0,
             1,
+        );
+        assert_eq!(
+            message,
+            format!("a {status} response has no body; remove `out` from this branch")
         );
     }
 }

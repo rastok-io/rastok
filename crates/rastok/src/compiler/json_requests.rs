@@ -13,30 +13,31 @@ pub(super) fn check_struct_tests(
 ) {
     use super::lexer::{Lexer, TokenKind};
     for (owner, port, target, span) in &hir.input_struct_tests {
-        let mut producers = plan
-            .edges()
-            .iter()
-            .filter(|e| {
-                e.to.as_ref().is_some_and(|to| {
-                    &plan.nodes[to.node.index()].path == owner && to.port.name() == port
-                })
+        let producers = plan.edges().iter().filter(|e| {
+            e.to.as_ref().is_some_and(|to| {
+                &plan.nodes[to.node.index()].path == owner && to.port.name() == port
             })
-            .peekable();
+        });
         let codec_output = plan
             .nodes
             .iter()
             .any(|n| &n.path == owner && crate::connector::stdlib::schemaless_json_output(n, port));
-        if !codec_output
-            && (producers.peek().is_none()
-                || !producers.all(|e| {
-                    crate::connector::stdlib::schemaless_json_output(
-                        &plan.nodes[e.from.node.index()],
-                        e.from.port.name(),
-                    )
-                }))
-        {
-            continue;
-        }
+        let inputs = if codec_output {
+            vec![format!("`{owner}.{port}`")]
+        } else {
+            let sources: Option<std::collections::BTreeSet<_>> = producers
+                .map(|e| {
+                    let node = &plan.nodes[e.from.node.index()];
+                    let port = e.from.port.name();
+                    crate::connector::stdlib::schemaless_json_output(node, port)
+                        .then(|| format!("`{}.{port}`", node.path))
+                })
+                .collect();
+            let Some(sources) = sources.filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            sources.into_iter().collect()
+        };
         // Use the author's alias, not the first structurally identical type in the unit.
         let source = sources
             .get(span.source().index() as usize)
@@ -67,13 +68,13 @@ pub(super) fn check_struct_tests(
         } else {
             owner.to_string()
         };
-        let detail = format!(
+        let message = format!(
             "JSON objects from the codec reach `{owner}.{port}` as maps, not structs; use `as? {name}`"
         );
         bag.push(
-            Diagnostic::new(super::check::E_EXPR, Phase::Check, detail.clone())
+            Diagnostic::new(super::check::E_EXPR, Phase::Check, message)
                 .with_span(*span)
-                .with_field("detail", detail),
+                .with_field("detail", format!("JSON source: {}", inputs.join(", "))),
         );
     }
 }

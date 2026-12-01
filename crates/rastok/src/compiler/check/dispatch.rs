@@ -36,6 +36,21 @@ impl Checker<'_, '_> {
                 else {
                     return;
                 };
+                let http_completed = contract.as_str()
+                    == crate::connector::stdlib::HTTP_CLIENT_CONNECTOR_ID
+                    && case.text == "Completed";
+                let status = body.entries.iter().find_map(|entry| match entry {
+                    StructEntry::Field {
+                        key,
+                        value: SynValue::Expr(e),
+                    } if key.segments.len() == 1 && key.segments[0].text == "status" => {
+                        e.text.parse::<i64>().ok()
+                    }
+                    _ => None,
+                });
+                let no_content = status.filter(|s| {
+                    http_completed && crate::connector::stdlib::HttpClientExit::no_content(*s)
+                });
                 for (port, production) in call.frame_ports() {
                     let found = statements.iter().filter(|statement| matches!(statement,
                         SynStatement::Assign { target, value, .. }
@@ -44,23 +59,8 @@ impl Checker<'_, '_> {
                     )).count();
                     // A dynamic status is checked with the actual terminal at publication.
                     let accepts = |count| {
-                        if contract.as_str() == crate::connector::stdlib::HTTP_CLIENT_CONNECTOR_ID
-                            && case.text == "Completed"
-                        {
-                            let status = body.entries.iter().find_map(|entry| match entry {
-                                StructEntry::Field {
-                                    key,
-                                    value: SynValue::Expr(e),
-                                } if key.segments.len() == 1
-                                    && key.segments[0].text == "status" =>
-                                {
-                                    e.text.parse::<i64>().ok()
-                                }
-                                _ => None,
-                            });
-                            if status
-                                .is_some_and(crate::connector::stdlib::HttpClientExit::no_content)
-                            {
+                        if http_completed {
+                            if no_content.is_some() {
                                 return count == 0;
                             }
                             if status.is_none() {
@@ -73,33 +73,35 @@ impl Checker<'_, '_> {
                         continue;
                     }
                     let expected = usize::from(accepts(1));
-                    let detail = if expected == 1 {
+                    let message = if let Some(status) = no_content {
+                        format!("a {status} response has no body; remove `{port}` from this branch")
+                    } else if expected == 1 {
                         let count = if found == 0 {
                             "none".to_owned()
                         } else {
                             found.to_string()
                         };
                         format!(
-                            "requires exactly one `{port}` frame for `{contract}`; this branch emits {count}"
+                            "a mock answer ending in `{}` requires exactly one `{port}` frame for `{contract}`; this branch emits {count}",
+                            case.text
                         )
                     } else {
-                        format!("cannot emit `{port}` for `{contract}`; this branch emits {found}")
+                        format!(
+                            "a mock answer ending in `{}` cannot emit `{port}` for `{contract}`; this branch emits {found}",
+                            case.text
+                        )
                     };
                     self.bag.push(
-                        Diagnostic::new(
-                            E_CONTRACT_REQUIRED,
-                            Phase::Check,
-                            format!("a mock answer ending in `{}` {detail}", case.text),
-                        )
-                        .with_span(Span::new(
-                            target.span.source(),
-                            target.span.range().start..case.span.range().end,
-                        ))
-                        .with_field("connector", node.path.to_string())
-                        .with_field("terminal", case.text.clone())
-                        .with_field("port", *port)
-                        .with_field("expected", expected.to_string())
-                        .with_field("found", found.to_string()),
+                        Diagnostic::new(E_CONTRACT_REQUIRED, Phase::Check, message)
+                            .with_span(Span::new(
+                                target.span.source(),
+                                target.span.range().start..case.span.range().end,
+                            ))
+                            .with_field("connector", node.path.to_string())
+                            .with_field("terminal", case.text.clone())
+                            .with_field("port", *port)
+                            .with_field("expected", expected.to_string())
+                            .with_field("found", found.to_string()),
                     );
                 }
             }
@@ -780,10 +782,7 @@ impl Checker<'_, '_> {
                             Diagnostic::new(
                                 E_RESOLVE_UNKNOWN,
                                 Phase::Resolve,
-                                format!(
-                                    "`{}` names neither a port nor a state cell here",
-                                    name.text
-                                ),
+                                format!("`{}` names neither a port nor a `var` here", name.text),
                             )
                             .with_span(name.span)
                             .with_field("name", name.text.clone()),

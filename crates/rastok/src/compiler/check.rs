@@ -4827,17 +4827,39 @@ impl Checker<'_, '_> {
         let annotations = schema.annotations().clone();
         let init = match &decl.value {
             None => {
+                let name = &decl.name.text;
+                let value = match &ty {
+                    _ if DataType::Null.is_assignable_to(&ty) => Some("null"),
+                    DataType::String | DataType::BoundedString(_) => Some("\"\""),
+                    DataType::Bool => Some("false"),
+                    DataType::Integer(_) => Some("0"),
+                    DataType::Float(_) => Some("0.0"),
+                    DataType::Array(a) if a.length().is_none() => Some("[]"),
+                    DataType::Bytes(crate::datatype::BinaryType::Variable) => Some("[]"),
+                    DataType::Map(_) => Some("{:}"),
+                    DataType::Enum(e) => e.symbols().first().map(String::as_str),
+                    DataType::Temporal(TemporalType::Duration(_)) => Some("duration(\"0s\")"),
+                    _ => None,
+                };
+                let written = match decl.ty.alternatives.as_slice() {
+                    [BaseType::Named(alias)] => {
+                        format!("{}{}", alias.text, if decl.ty.optional { "?" } else { "" })
+                    }
+                    _ => super::type_diagnostics::describe(&ty, &[]),
+                };
+                let help = match value {
+                    Some(value) if !written.contains("...") => format!("for example, write `var {name}: {written} = {value}`"),
+                    Some(value) => format!("add `= {value}` after the declared type"),
+                    None => "set a starting value after `=`; if it starts absent, add `? = null` after the declared type".into(),
+                };
                 self.bag.push(
                     Diagnostic::new(
                         E_EXPR,
                         Phase::Check,
-                        format!(
-                            "state cell `{}` needs an initial value at birth",
-                            decl.name.text
-                        ),
+                        format!("`var {name}` needs an initial value"),
                     )
                     .with_span(decl.span)
-                    .with_field("detail", "write a plan-constant initializer after `=`"),
+                    .with_field("detail", help),
                 );
                 // Keep its declared type for subsequent diagnostics; this unit cannot lower.
                 None
@@ -6843,25 +6865,32 @@ impl Checker<'_, '_> {
             }
             _ => "",
         };
-        let message = if let (DataType::Struct(_), DataType::Struct(_)) = (found, expected) {
-            let names: Vec<_> = self
-                .resolved_types
-                .iter()
-                .map(|(n, t)| (n.as_str(), t))
-                .collect();
-            let difference = super::type_diagnostics::difference(found, expected, &names);
-            let required = super::type_diagnostics::describe(expected, &names);
-            let received = super::type_diagnostics::describe(found, &names);
-            format!("`{place}` requires {required}; this value is {received}{difference}")
-        } else {
-            format!("`{place}` requires {expected}; this value is {found}: {detail}{help}")
-        };
+        let (required, received, message) =
+            if let (DataType::Struct(_), DataType::Struct(_)) = (found, expected) {
+                let names: Vec<_> = self
+                    .resolved_types
+                    .iter()
+                    .map(|(n, t)| (n.as_str(), t))
+                    .collect();
+                let difference = super::type_diagnostics::difference(found, expected, &names);
+                let required = super::type_diagnostics::describe(expected, &names);
+                let received = super::type_diagnostics::describe(found, &names);
+                let message =
+                    format!("`{place}` requires {required}; this value is {received}{difference}");
+                (required, received, message)
+            } else {
+                (
+                    expected.to_string(),
+                    found.to_string(),
+                    format!("`{place}` requires {expected}; this value is {found}: {detail}{help}"),
+                )
+            };
         self.bag.push(
             Diagnostic::new(E_PORT_TYPE, Phase::Check, message)
                 .with_span(span)
                 .with_field("port", place.to_string())
-                .with_field("expected", expected.to_string())
-                .with_field("found", found.to_string()),
+                .with_field("expected", required)
+                .with_field("found", received),
         );
     }
 

@@ -37,7 +37,7 @@ pub(super) fn validate(
     {
         return Err(error(
             "timeout",
-            "an outbound Call in Loop needs a positive plan-constant timeout",
+            "an outbound Call in Loop needs a positive timeout known before execution",
         ));
     }
     if spec.fuel.is_none() || spec.proof.is_some() {

@@ -830,7 +830,7 @@ graph finite : App + Loop {
     refusal(&repeated, "exactly one verdict");
 
     let unbounded = bounded.replace("    timeout = duration(\"1s\")\n", "");
-    refusal(&unbounded, "positive plan-constant timeout");
+    refusal(&unbounded, "positive timeout known before execution");
 }
 
 #[test]

@@ -29,7 +29,9 @@ cover the refusal, nested boundaries and actual expiry observations.
    A published code is **never renamed and never reused**.
 2. **Stability contract** : stable forever = the code + its structured
    payload fields (what tests and tools key on). Never stable = the
-   message text (pedagogy improves freely). The current CLI renders
+   message text (pedagogy improves freely). For a closed-record mismatch,
+   the CLI prints the type names when known. If both type notes say only
+   `struct`, it omits them and keeps the field-specific refusal. The current CLI renders
    text only; when a machine-output mode lands, its stable shape is
    `{code, severity, spans, fields}` rather than the rendering text.
 3. **Registration** : any change that introduces a code MUST add its row

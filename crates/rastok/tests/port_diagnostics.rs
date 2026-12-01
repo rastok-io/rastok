@@ -31,6 +31,13 @@ lab L { scenario check { app.in = small } }"#;
             "E-PORT-TYPE",
         );
         assert!(d.message().contains(detail), "{}", d.message());
+        let printed = rastok::render::render(&d, &rastok::render::Sources::new());
+        assert!(
+            !printed
+                .lines()
+                .any(|line| matches!(line.trim(), "= expected: struct" | "= found: struct")),
+            "{printed}"
+        );
     }
 }
 

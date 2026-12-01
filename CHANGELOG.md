@@ -55,8 +55,8 @@ HTTP/2 alone to select its cleartext preface.
 HttpClient accepts HTTP 204 and 205 without decoding an empty body. The
 Driver and the Lab deliver `Completed` with the status and no `out` frame.
 
-State cells require an explicit initial value. An uninitialized `var` is
-refused at its declaration instead of faulting when a handler first reads it.
+Every `var` needs an initial value. If it is missing, the refusal points to
+the declaration and shows how to initialize it.
 
 A missing `closing` policy names and points to the finite owner, including
 the root App, when its subtree contains an outbound Connector.

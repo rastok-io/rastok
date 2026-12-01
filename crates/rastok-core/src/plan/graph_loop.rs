@@ -127,7 +127,7 @@ pub(super) fn validate(
             {
                 return Err(error(
                     format!("{}.timeout", node.path),
-                    "an outbound Call in Loop needs a positive plan-constant timeout",
+                    "an outbound Call in Loop needs a positive timeout known before execution",
                 ));
             }
         }
