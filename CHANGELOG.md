@@ -17,7 +17,7 @@ While the version carries the `-alpha` suffix:
 The package format, the recording format and each standard Contract
 carry their own number. Every changelog entry states them.
 
-## v0.2.0-alpha (unreleased)
+## v0.2.0-alpha (3 December 2026)
 
 Graphs that could pass `check` and then fail on a missing key, a short array or a bad conversion now have to handle that case.
 Keyed instances declare when they close, so a key cannot silently keep state forever.
@@ -91,6 +91,10 @@ Use this table to port a 0.1.1 graph, or follow the [worked migration](docs/site
 - Get HTTP/1.1 by default for a cleartext URL; select HTTP/2 alone to request its cleartext preface. A real HTTP 204 or 205 now delivers `Completed` on `exit` without a body on `out`, instead of failing to decode an empty body. Other invalid bodies, including malformed declared timestamps, produce `DecodeFailed` without an `out` frame.
 - See which field is missing or mistyped, which metadata integer is out of range, or which child lifetime a Loop cannot prove safe. Conflicting port types use the declared port name even with structurally identical aliases. For a dynamic value that may not fit a bounded string or byte, the error suggests `as?` and handling null, including inside an optional or array. An invalid membership test points to that test within a longer condition.
 - The expense-approval example closes a decided request, webhook delivery expires after five idle minutes and agent-http releases a session after two idle hours. Five webhook reference traces change; a rejected payload never starts delivery. The [identity inventory](docs/architecture/language-0.2-identity.md) lists affected hashes and causal traces, including Connector and codec changes.
+
+### Security
+
+- Updated rustls to 0.23.46 to address [GHSA-w44r-93j7-qv28](https://github.com/rustls/rustls/security/advisories/GHSA-w44r-93j7-qv28), [GHSA-c8m5-c952-6cm4](https://github.com/rustls/rustls/security/advisories/GHSA-c8m5-c952-6cm4), [GHSA-h2v8-394m-p7vv](https://github.com/rustls/rustls/security/advisories/GHSA-h2v8-394m-p7vv) and [GHSA-2mjx-qc3c-rqvc](https://github.com/rustls/rustls/security/advisories/GHSA-2mjx-qc3c-rqvc).
 
 ### CLI
 

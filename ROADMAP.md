@@ -47,7 +47,7 @@ hour easier, and lets the debugger keep up with large graphs.
 A graph must prove an array index, map key or conversion is safe, or handle
 an absent result. Keyed instances declare when they close. String, numeric
 and lifetime names change without aliases. See the [migration guide](docs/site/migration.md)
-to port a 0.1.1 program and the [release notes](CHANGELOG.md#v020-alpha-unreleased)
+to port a 0.1.1 program and the [release notes](CHANGELOG.md#v020-alpha-3-december-2026)
 for the changes to checking, Connectors, the Lab and Rust hosts.
 
 ## Then, in an order that users can change
