@@ -1,7 +1,7 @@
 ---
 title: Expressions and dispatch
 description: Operator precedence, built-in functions, narrowing, transaction dispatch and envelope writes accepted by the compiler.
-order: 2
+order: 3
 ---
 
 An expression reads its declared inputs and returns a value. Dispatch selects

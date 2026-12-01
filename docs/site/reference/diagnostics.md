@@ -1,7 +1,7 @@
 ---
 title: Diagnostics
 description: Compiler error codes, their trigger, the source change to make, and message excerpts from exercised refusals.
-order: 5
+order: 6
 ---
 
 A graph that leaves a possible outcome with nowhere to go does not compile.

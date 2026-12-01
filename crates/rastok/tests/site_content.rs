@@ -9,6 +9,9 @@
 use serde::Deserialize;
 use std::path::{Component, Path, PathBuf};
 
+#[path = "site/cli.rs"]
+mod published_cli;
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -401,10 +404,11 @@ fn reference_pages_have_the_simple_ordered_contract() {
                 .extension()
                 .is_some_and(|ext| ext == "md"))
             .count(),
-        7
+        8
     );
     let mut orders = std::collections::BTreeSet::new();
     for (index, filename) in [
+        "authoring-rules.md",
         "types.md",
         "expressions.md",
         "contracts.md",

@@ -1,7 +1,7 @@
 ---
 title: Execution and concurrency
 description: Distinguish instance ownership, concurrent external I/O and the execution model implemented by the current runtime.
-order: 7
+order: 8
 ---
 
 ## Current runtime
