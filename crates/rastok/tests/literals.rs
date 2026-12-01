@@ -9,6 +9,29 @@ use rastok::compiler::compile;
 use rastok::connector::contract::ContractCatalog;
 
 #[test]
+fn a_dynamic_member_narrowing_suggests_a_checked_optional_conversion() {
+    for (src, dst) in [
+        ("string", "string(3)?"),
+        ("int", "byte?"),
+        ("array<string>", "array<string(3)>"),
+        ("array<int>", "array<byte>"),
+    ] {
+        let s = format!(
+            "graph sample : App {{ input in: {src}; output out: {dst}; operator shorten {{ input in: {src}; output out: {dst}; on in {{ out = data }} }}; in -> shorten -> out }}"
+        );
+        let errors = compile(&[&s], &ContractCatalog::try_m0().unwrap()).unwrap_err();
+        assert!(
+            errors
+                .diagnostics()
+                .iter()
+                .any(|d| d.code().as_str() == "E-PORT-TYPE"
+                    && d.message().contains("use `as?` and handle null")),
+            "{src} -> {dst}: {errors:?}"
+        );
+    }
+}
+
+#[test]
 fn byte_arrays_remain_compact_and_have_no_json_wire_spelling() {
     use rastok::{datatype::DataType, value::Value};
     let compiled = compile(

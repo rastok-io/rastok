@@ -32,6 +32,9 @@ Connector Contracts remain **@1**.
 
 ### What the Lab and checker show
 
+When a dynamic value might not fit a bounded string or a byte member,
+the refusal suggests `as?` and handling null, also inside an optional or array.
+
 Refusals identify a missing or mistyped record field, a metadata integer
 outside its domain, or the child lifetime a Loop cannot prove safe. For an
 empty persistent instance, check suggests a delay before an explicit stop.

@@ -155,6 +155,10 @@ number or another narrower type. The receiver still has to be evaluable.
 A positive `data is Line` branch can construct an output record with
 `{ id = data.id }`: the field keeps the type that `Line` declares.
 
+A dynamic string may be too long for `string(3)?`. Use
+`data as? string(3)` and handle null. For a narrower array element,
+check the element before constructing the array.
+
 Between numeric types, `as?` returns null if the value would change. A
 binary float is worth the number shown by its shortest rendering:
 `0.1 as? decimal` gives the exact number 0.1, while `7.5 as? int` gives

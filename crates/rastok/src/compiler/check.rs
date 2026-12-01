@@ -6821,6 +6821,14 @@ impl Checker<'_, '_> {
             detail
         };
         let help = match (expected, found) {
+            _ if matches!(
+                detail,
+                "the value matches no branch of the destination union"
+                    | "the value is not assignable to the declared type"
+            ) && narrowing_member(found, expected) =>
+            {
+                "; use `as?` and handle null"
+            }
             (DataType::Array(expected), DataType::Array(found))
                 if found.element() == &DataType::Variant
                     && expected.element() != &DataType::Variant =>
@@ -8910,6 +8918,21 @@ fn key_path(key: &crate::compiler::syntax::LValue) -> String {
         .map(|segment| segment.text.as_str())
         .collect::<Vec<_>>()
         .join(".")
+}
+
+/// Do not suggest a cast between unrelated types. For a collection it is
+/// the dynamic member that the author can check before constructing it.
+fn narrowing_member(from: &DataType, to: &DataType) -> bool {
+    match (from, to) {
+        (_, DataType::StructuralUnion(u)) => u.branches().iter().any(|b| narrowing_member(from, b)),
+        (DataType::Array(a), DataType::Array(b)) => narrowing_member(a.element(), b.element()),
+        (DataType::Array(a), DataType::Bytes(_)) => narrowing_member(a.element(), &DataType::BYTE),
+        (
+            DataType::String | DataType::BoundedString(_) | DataType::Variant,
+            DataType::BoundedString(_),
+        ) => true,
+        _ => (from.is_numeric() || from == &DataType::Variant) && to.is_numeric(),
+    }
 }
 
 /// Canonical flat field-name set when a braced value can be read as one
