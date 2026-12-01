@@ -35,7 +35,9 @@ ternary expressions, lists, maps and the existing bounded functions.
 `x in items` tests whether an array contains an element equal to `x`.
 `k in entries` tests for a map key, not a map value. Both return a boolean;
 an empty collection returns false. A known incompatible operand is refused
-at check. Membership binds at the comparison level and introduces no name.
+at check. A literal uses the declared element or key type: `"été"` fits
+`string(3)` in either position. Membership binds at the comparison level
+and introduces no name.
 Strings have three boolean member functions: `contains`, `startsWith` and
 `endsWith`. The receiver and the argument must both be strings.
 Member selection does not require a binding. A computed receiver is

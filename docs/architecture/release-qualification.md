@@ -323,8 +323,13 @@ limit on either fixed workload does not merge.
 | 1-interne second review, string helpers and refusal messages | 974,432 (+16) | 85,020 (0) | 1,043,892 (+16) | 69,700 (0) |
 | 0.2.0-alpha final candidate (1 December 2026) | 974,424 (-8) | 85,020 (0) | 1,043,884 (-8) | 69,700 (0) |
 | 8, JSON codec parity and port checks | 973,624 (-800) | 85,020 (0) | 1,043,028 (-856) | 69,700 (0) |
+| 8 review, array and map-key membership | 974,552 (+928) | 85,020 (0) | 1,043,964 (+936) | 69,700 (0) |
 
-At gate 8 both images returned `SPIKE_OK`. Echo kept its CI hash and
+After the membership review, both images returned `SPIKE_OK`. Echo kept
+its CI hash and 67 records; Retry recovered 17 records with 4,612 B of
+code headroom, 516 B above the reserve. Neither heap peak changed.
+
+Before the review, both images returned `SPIKE_OK`. Echo kept its CI hash and
 74,952 B of code headroom. Retry kept 5,548 B, 1,452 B above the gate's
 4,096 B reserve. Neither heap peak changed.
 
