@@ -622,6 +622,49 @@ fn reference_and_spec_use_source_type_names() {
 }
 
 #[test]
+fn reader_docs_do_not_send_people_to_a_private_checkout() {
+    let root = root();
+    let mut paths = markdown_files(vec![root.join("docs/site")]);
+    paths.extend(
+        [
+            "README.md",
+            "WHITEPAPER.md",
+            "ROADMAP.md",
+            "docs/spec/README.md",
+            "bench/vibe/prompts/v6.md",
+        ]
+        .map(|name| root.join(name)),
+    );
+    for path in paths {
+        let page = std::fs::read_to_string(&path).unwrap();
+        for line in page.lines() {
+            assert!(
+                !line.contains("/Users/") && !line.contains("/home/"),
+                "{path:?}: {line}"
+            );
+            // Links to this project may use its public repository or its clone URL.
+            for rest in line.split("github.com/rastok-io/").skip(1) {
+                let repository = rest
+                    .split(|c: char| !c.is_ascii_alphanumeric() && !matches!(c, '.' | '-' | '_'))
+                    .next()
+                    .unwrap();
+                assert!(
+                    matches!(repository, "rastok" | "rastok.git"),
+                    "{path:?}: {line}"
+                );
+            }
+            for (end, _) in line.match_indices("` repository") {
+                let name = line[..end].rsplit('`').next().unwrap();
+                assert!(
+                    !name.starts_with("rastok-"),
+                    "{path:?}: link to the public source instead of naming a sibling checkout"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn current_reader_docs_use_the_current_language() {
     let mut paths = markdown_files(vec![root().join("docs/site")]);
     paths.extend(
