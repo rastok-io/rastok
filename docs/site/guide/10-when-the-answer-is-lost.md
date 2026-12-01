@@ -62,9 +62,11 @@ failure handler, `rastok check` reports `W-MATCH-CATCHALL` on the underscore.
 It does the same for the match in the first Operator that receives the
 terminal through a simple route. The diagnostic lists the lost-answer cases
 that no arm names. An arm that tests `data is TimeoutExpired` names that case;
-the other cases can share one arm. An explicit discard or a handler that does
-not inspect the case is not a wildcard. The check does not follow the value
-through another Operator.
+the other cases can share one arm. The check follows nested matches. For
+example, `data is TimeoutExpired && retrying` does not cover a timeout when
+`retrying` is false. A wildcard that writes neither an output nor state
+discards the event and is not reported. A handler with no wildcard is not
+reported either. The check does not follow the value through another Operator.
 
 ## Summary
 

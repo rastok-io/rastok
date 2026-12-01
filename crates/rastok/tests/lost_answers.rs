@@ -130,6 +130,52 @@ fn no_warning_for_an_explicit_discard_a_linear_handler_or_a_second_hop() {
 }
 
 #[test]
+fn only_productive_reachable_wildcards_classify_a_lost_answer() {
+    let all = LOST
+        .split('|')
+        .map(|n| format!("data is {n}"))
+        .collect::<Vec<_>>()
+        .join(" || ");
+    let prefix = BOOK.split("on in match {").next().expect("match");
+    let suffix = BOOK
+        .split("on in match {")
+        .nth(1)
+        .expect("match")
+        .split_once("\n    }")
+        .expect("end")
+        .1;
+    let failed = r#"out = Failed { ref = meta.app.ref as string }"#;
+    for (body, count) in [
+        (
+            format!(
+                r#"meta.app.ref == "x" => match {{ {all} => {failed}; _ => {failed} }}; _ => nothing"#
+            ),
+            0,
+        ),
+        (
+            format!(
+                r#"meta.app.ref == "x" => match {{ data is Completed => nothing; _ => {failed} }}; {all} => nothing; _ => nothing"#
+            ),
+            1,
+        ),
+        (
+            format!(r#"({all}) && meta.app.ref == "x" => nothing; _ => {failed}"#),
+            1,
+        ),
+        (format!("{all} => {failed}; _ => nothing"), 0),
+    ] {
+        let source = format!("{prefix}on in match {{ {body} }}{suffix}");
+        let compiled = checked(&source);
+        let warnings = catchalls(&compiled);
+        assert_eq!(warnings.len(), count, "{body}: {warnings:?}");
+        for warning in warnings {
+            assert_eq!(field(warning, "case"), LOST);
+            assert!(source[warning.spans()[0].range().start..].starts_with("_ => out = Failed"));
+        }
+    }
+}
+
+#[test]
 fn public_examples_name_the_lost_answers_they_forward() {
     let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     let catalog = ContractCatalog::try_m0().expect("standard contracts");

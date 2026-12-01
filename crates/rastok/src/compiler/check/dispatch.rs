@@ -463,7 +463,12 @@ impl Checker<'_, '_> {
         if !self.in_lab
             && matches!(node.semantics, NodeSemantics::Operator)
             && let node::HandlerActivation::Port(port) = &activation
-            && let Some(remainder) = catchall::Remainder::of(source_dispatch, &dispatch)
+            && let Some(remainder) = catchall::Remainder::of(
+                source_dispatch,
+                &dispatch,
+                &data_type,
+                where_guard.as_ref(),
+            )
         {
             self.handler_remainders.insert(
                 Endpoint {
