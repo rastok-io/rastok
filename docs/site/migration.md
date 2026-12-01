@@ -125,7 +125,9 @@ a number as `long`, `ulong` or `double`, in that order, and rejects it if
 none preserves its value. Declare an exact decimal at the boundary when
 that is what the protocol requires. See [Types and schemas](reference/types.md).
 
-**HttpClient.** For a typed JSON response, declare a `timestamp` field to
+**HttpClient.** For `http://`, the default works with an HTTP/1.1 server.
+Select only `"http/2"` when the server expects cleartext HTTP/2.
+For a typed JSON response, declare a `timestamp` field to
 read an RFC 3339 UTC string ending in `Z`. If a declared field cannot be
 read, the Call ends with `DecodeFailed` and delivers nothing on `out`.
 The message names the declared field and the expected type. If the body is

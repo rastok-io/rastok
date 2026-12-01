@@ -32,6 +32,9 @@ Connector Contracts remain **@1**.
 
 ### What the Lab and checker show
 
+For a cleartext HTTP URL, HttpClient uses HTTP/1.1 by default. Request
+HTTP/2 alone to select its cleartext preface.
+
 State cells require an explicit initial value. An uninitialized `var` is
 refused at its declaration instead of faulting when a handler first reads it.
 
