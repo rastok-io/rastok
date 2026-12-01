@@ -3,3 +3,7 @@ Copyright 2026 Yoann Pantic
 
 This product is licensed under the Apache License, Version 2.0.
 See the LICENSE file for the full text.
+
+The hosted CLI includes unicode-width for diagnostic underlines.
+Copyright 2012-2025 The Rust Project Developers.
+Available under MIT or Apache-2.0; distributed here under Apache-2.0.
