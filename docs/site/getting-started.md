@@ -179,15 +179,15 @@ quickstart is qualified. No elapsed-time claim is made yet.
 
 ## Editor support
 
-Use the grammar from the same checkout as your examples. With Node.js and
-`zip` installed, run this from the repository root to build the package
-locally and install it in VS Code:
+The 0.2.0-alpha release includes an installable syntax-highlighting package.
+Install it in VS Code with:
 
 ```sh
-code --install-extension "$(node tools/package-editor.mjs dist/editor)"
+curl -fLO https://github.com/rastok-io/rastok/releases/download/v0.2.0-alpha/rastok-dsl-0.2.0.vsix
+code --install-extension rastok-dsl-0.2.0.vsix
 ```
 
-For VSCodium, use `codium` in place of `code`.
+For VSCodium, use `codium --install-extension rastok-dsl-0.2.0.vsix`.
 The [editor instructions](https://github.com/rastok-io/rastok/blob/main/editors/vscode/rastok-dsl/README.md)
 explain how to package a local checkout; they also cover the JetBrains bundle.
 For Vim or Neovim, load the native runtime from the same checkout as the
