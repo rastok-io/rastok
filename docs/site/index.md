@@ -249,12 +249,17 @@ flowchart LR
 
 ## What is available today
 
-Checked for `v0.1.1-alpha`, 18 November 2026. Rastok is experimental. The
-deployment journal is in memory; durable storage is later work. Diagnostic
-replay restores recorded facts, not the world. Eight runnable examples cover
-echo through agents, including the resident gateway and typed HTTP model adapter.
-The full opening qualification remains in progress. No reading-time claim is made before independent
-installation trials.
+Checked for `v0.2.0-alpha`, 1 December 2026. Rastok is experimental.
+`rastok check` requires a lifetime for each keyed node and checks reads
+of array elements and map keys that might be absent. The gallery has eight
+runnable examples, including the resident gateway and typed HTTP model adapter.
+
+The deployment journal is in memory. Diagnostic replay restores recorded
+facts without repeating external effects; it does not restart a stopped
+deployment. Planned work includes a durable local journal for recovery and
+a way to turn a real incident into a replayable Lab scenario. The full
+opening qualification remains in progress. No reading-time claim is made
+before independent installation trials.
 
 ## Vocabulary
 

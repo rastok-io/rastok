@@ -315,14 +315,15 @@ records the deployment, recording and golden-trace qualification limits.
 
 ## Status and known limits
 
-> **Status on 18 November 2026, v0.1.1-alpha.** Today: the language, the
-> compiler, the runtime, the standard connectors and the Lab, virtual time
-> and injected faults included; the journal, kept in memory for now,
-> recorded runs and their replay, golden traces; eight runnable examples,
-> from echo to agents. Next: 0.2.0-alpha, where the language refuses more
-> mistakes before execution and renames a few words; then durable recovery
-> after a stop. Neither has a date; the [roadmap](ROADMAP.md) gives the
-> order. Gains from AI generation remain to be measured.
+> **Status on 1 December 2026, v0.2.0-alpha.** Keyed nodes must declare a
+> lifetime. A program that reads an array element or map key must show that
+> it exists or handle its absence. The Lab runs scenarios with mocks,
+> virtual time and injected faults. You can compare golden traces and replay
+> recorded runs. The gallery has eight runnable examples, from echo to agents.
+> The deployment journal is still in memory. Next on the [roadmap](ROADMAP.md):
+> a durable local journal for recovery after a stop, and a way to turn a real
+> incident into a replayable Lab scenario. Gains from AI generation remain
+> to be measured.
 
 Rastok is at an early experimental stage. Its specification and
 implementation architecture are under active review, and the runtime
