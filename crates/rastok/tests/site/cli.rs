@@ -49,6 +49,37 @@ fn expression(input: &str, output: &str, value: &str, expected: &str, fragment: 
     )
 }
 
+#[test]
+fn current_benchmark_card_demonstrates_a_working_lab() {
+    let readme = fs::read_to_string(root().join("bench/vibe/README.md")).unwrap();
+    let card = readme
+        .split_once("[language card v6](")
+        .unwrap()
+        .1
+        .split_once(')')
+        .unwrap()
+        .0;
+    let source = fs::read_to_string(root().join("bench/vibe").join(card)).unwrap();
+    let program = source
+        .split_once("```rkg\n")
+        .unwrap()
+        .1
+        .split_once("\n```")
+        .unwrap()
+        .0;
+    let scratch = Scratch::new();
+    fs::write(scratch.0.join("relay.rkg"), program).unwrap();
+    let output = scratch.run(&["simulate", "relay.rkg"]);
+    assert!(
+        output.status.success() && output.stderr.is_empty(),
+        "{output:?}"
+    );
+    assert_eq!(
+        output.stdout,
+        b"PASS smoke.roundtrip\n1 scenario(s), 0 failed\n"
+    );
+}
+
 const HTTP: &str = r#"connector peer : HttpClient { url = "https://peer.example.test/"; codec = string; timeout = duration("1s"); behavior = deterministic }"#;
 
 fn authoring_program(rule: &str, code: &str) -> String {

@@ -15,10 +15,10 @@ guided generation, or an expert-only authoring surface.
   never edited after a wave has used it; a language evolution gets a
   new version, and re-running old tasks on a new card measures
   stability.
-- `prompts/v5.md` is the current authoring card: direct Lab scenarios,
-  optional simulation groups, exact-count expectations and typed value equality.
-  Frozen v1–v4 cards remain unchanged for prior-wave attribution. Current
-  referees use the new Lab syntax; select v5 for a new wave.
+- Use [language card v6](prompts/v6.md) for a new wave on 0.2. It covers
+  optional reads, checked conversions, instance lifetimes and Connector
+  outcomes, with a complete graph and Lab. Cards v1 through v5 are frozen:
+  use the original card to reproduce a previous wave.
 - `tasks/T*/` — one directory per task:
   - `task.md` — the statement the model receives (with the pinned
     interface names the referee depends on);
