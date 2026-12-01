@@ -270,6 +270,10 @@ replies) a braced value is classified ONCE by its top-level roots
   fields named `data` or `meta` take the explicit escape
   `data = { … }`.
 
+In the envelope form, the whole `data` value is checked against the port's
+payload type. This includes a struct port: `{ data = data; meta.app.tag = "copy" }`
+copies the input payload and sets the tag on the emitted envelope.
+
 `{}` is the empty record ; the exact re-emission of the current envelope
 is `.` (`out = .`).
 
