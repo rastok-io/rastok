@@ -26,15 +26,15 @@ measured historical-editor test.
 
 ## VS Code
 
-Install the VSIX from the release assets. The 0.1.1-alpha release includes
-`rastok-dsl-0.1.1.vsix`:
+Install the VSIX from the release assets. The 0.2.0-alpha release includes
+`rastok-dsl-0.2.0.vsix`:
 
 ```sh
-curl -fLO https://github.com/rastok-io/rastok/releases/download/v0.1.1-alpha/rastok-dsl-0.1.1.vsix
-code --install-extension rastok-dsl-0.1.1.vsix
+curl -fLO https://github.com/rastok-io/rastok/releases/download/v0.2.0-alpha/rastok-dsl-0.2.0.vsix
+code --install-extension rastok-dsl-0.2.0.vsix
 ```
 
-For VSCodium, use `codium --install-extension rastok-dsl-0.1.1.vsix` instead.
+For VSCodium, use `codium --install-extension rastok-dsl-0.2.0.vsix` instead.
 Confirm installation with `code --list-extensions` or
 `codium --list-extensions`: the identifier is `rastok.rastok-dsl`.
 No Marketplace publication is required.
@@ -44,7 +44,7 @@ Node and the system `zip` tool. The output path must not already exist:
 
 ```sh
 node tools/package-editor.mjs /tmp/rastok-editor
-code --install-extension /tmp/rastok-editor/rastok-dsl-0.1.1.vsix
+code --install-extension /tmp/rastok-editor/rastok-dsl-0.2.0.vsix
 ```
 
 From the repository root, open a development window with the extension loaded:
