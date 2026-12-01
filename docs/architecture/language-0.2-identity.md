@@ -556,6 +556,13 @@ Its one scenario still passes; the SHA-256 of its trace changes from
 The package and recording already distinguish a decimal from a double;
 neither encoding needs a new format number for the reader change.
 
+### Collection membership
+
+The new `collection-membership.rkg` fixture has semantic hash
+`6c32229956a3c3d228494ff8db1959bb8f1d84b6d2e294bb7bf2f69b9d022440`.
+Its two handlers use the new binary operator code. The previous reader
+refused `in`, so this program has no previous hash.
+
 ### Schemaless JSON replies
 
 The Lab projects these mock replies to the JSON wire representation. A program

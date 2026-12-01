@@ -966,7 +966,8 @@ fn substitute_constants(
                             | expr::BinaryOp::Lt
                             | expr::BinaryOp::Le
                             | expr::BinaryOp::Gt
-                            | expr::BinaryOp::Ge,
+                            | expr::BinaryOp::Ge
+                            | expr::BinaryOp::In,
                         ..
                     }
                     | expr::Expr::Call {
@@ -2000,6 +2001,7 @@ impl Writer<'_> {
                     expr::BinaryOp::Ge => 11,
                     expr::BinaryOp::And => 12,
                     expr::BinaryOp::Or => 13,
+                    expr::BinaryOp::In => 16,
                 });
                 self.expr(left);
                 self.expr(right);

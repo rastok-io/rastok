@@ -150,6 +150,7 @@ fn explain_comparisons(
         BinaryOp::Le => "<=",
         BinaryOp::Gt => ">",
         BinaryOp::Ge => ">=",
+        BinaryOp::In => "in",
         _ => return,
     };
     let Expr::Path(path) = left.as_ref() else {
