@@ -265,6 +265,8 @@ records the affected programs and why their hashes or traces change.
 
 ### CLI and Rust hosts
 
+`rastok -V` and `rastok version` print the same version line as `rastok --version`.
+
 `rastok connectors --json` now reports `string`, `string_list` and `string_map` in `domain.kind` instead of `text`, `text_list` and `text_map`, respectively.
 
 Rust hosts must update these public `rastok-core` names and recompile.

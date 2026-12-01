@@ -28,7 +28,7 @@ use std::process::ExitCode;
 
 mod connector_catalogue;
 
-const USAGE: &str = "usage: rastok new <name>\n       rastok connectors [--json]\n       rastok check <file.rkg>...\n       rastok run <file.rkg>... [--file-root <dir>] [--deployment <profile.json>] [--json-logs] [--record <file.rkr>]\n       rastok replay <file.rkr> [--ui [--ui-port <port>]]\n       rastok simulate <file.rkg>... [--deployment <profile.json>] [--compare <dir> | --save <dir>] [--ui [--ui-port <port>]]\n       rastok --resolve-open-api <project-dir> [--check]\n       rastok --help | -h | help\n       rastok --version";
+const USAGE: &str = "usage: rastok new <name>\n       rastok connectors [--json]\n       rastok check <file.rkg>...\n       rastok run <file.rkg>... [--file-root <dir>] [--deployment <profile.json>] [--json-logs] [--record <file.rkr>]\n       rastok replay <file.rkr> [--ui [--ui-port <port>]]\n       rastok simulate <file.rkg>... [--deployment <profile.json>] [--compare <dir> | --save <dir>] [--ui [--ui-port <port>]]\n       rastok --resolve-open-api <project-dir> [--check]\n       rastok --help | -h | help\n       rastok --version | -V | version";
 
 fn command_help(command: &str) -> Option<&'static str> {
     Some(match command {
@@ -149,7 +149,7 @@ fn main() -> ExitCode {
             println!("\nRun `rastok <command> --help` for the options of one command.");
             return ExitCode::SUCCESS;
         }
-        Some((command, [])) if command == "--version" => {
+        Some((command, [])) if matches!(command.as_str(), "--version" | "-V" | "version") => {
             println!("rastok {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
         }

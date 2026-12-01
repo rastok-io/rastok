@@ -331,7 +331,7 @@ fn cli_information_help_uses_stdout_and_succeeds_for_every_alias() {
         ] {
             assert!(stdout.contains(&format!("rastok {command} ")), "{stdout}");
         }
-        assert!(stdout.contains("--help") && stdout.contains("--version"));
+        assert!(stdout.contains("--help") && stdout.contains("rastok --version | -V | version"));
         assert!(stdout.contains("--record <file.rkr>"), "{stdout}");
         assert!(stdout.contains("rastok replay <file.rkr>"), "{stdout}");
         if let Some(expected) = &help {
@@ -465,13 +465,15 @@ fn command_help_for_openapi_resolution() {
 
 #[test]
 fn cli_information_version_uses_the_package_version_on_stdout() {
-    let output = rastok().arg("--version").output().expect("the binary runs");
-    assert_eq!(output.status.code(), Some(0), "{output:?}");
-    assert!(output.stderr.is_empty(), "{output:?}");
-    assert_eq!(
-        String::from_utf8(output.stdout).expect("UTF-8 version"),
-        format!("rastok {}\n", env!("CARGO_PKG_VERSION"))
-    );
+    for argument in ["--version", "-V", "version"] {
+        let output = rastok().arg(argument).output().expect("the binary runs");
+        assert_eq!(output.status.code(), Some(0), "{argument}: {output:?}");
+        assert!(output.stderr.is_empty(), "{output:?}");
+        assert_eq!(
+            output.stdout,
+            format!("rastok {}\n", env!("CARGO_PKG_VERSION")).as_bytes()
+        );
+    }
 }
 
 #[test]
@@ -483,6 +485,8 @@ fn cli_information_does_not_hide_missing_commands_or_extra_arguments() {
         vec!["-h", "unexpected"],
         vec!["help", "unexpected"],
         vec!["--version", "unexpected"],
+        vec!["-V", "unexpected"],
+        vec!["version", "unexpected"],
     ] {
         let output = rastok().args(&arguments).output().expect("the binary runs");
         assert_eq!(output.status.code(), Some(2), "{arguments:?}: {output:?}");

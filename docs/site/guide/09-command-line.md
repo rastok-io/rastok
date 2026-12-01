@@ -11,11 +11,11 @@ Run examples from the checkout root.
 
 ```text
 rastok --help | -h | help
-rastok --version
+rastok --version | -V | version
 ```
 
 Help prints to stdout and exits successfully.
-`--version` prints the package version. Global help and version reject extra
+`rastok --version`, `rastok -V` and `rastok version` print the same package version. Global help and version reject extra
 arguments. `rastok <command> --help` prints that command's usage and options on
 stdout and exits successfully; `-h` is the same.
 Run `rastok <command> --help` for the options of one command.
