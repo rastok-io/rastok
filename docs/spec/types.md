@@ -593,6 +593,11 @@ plan, physical-codec, Retry and prefix-replay evidence is tracked in the
 
 ## 5. Values, expressions and narrowing
 
+For `as? T` with a closed struct target, a struct and a JSON object are
+checked field by field. Each numeric field must fit by the lossless
+conversion rules. A missing, extra or incompatible field yields null.
+This is a conversion, not a change to the `is T` predicate.
+
 There is one materialized `Value` domain conforming to `DataType`.
 Expressions operate directly on those values; an evaluator may carry an
 internal lazy payload witness, but that witness is not a serializable

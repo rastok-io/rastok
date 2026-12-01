@@ -1462,17 +1462,26 @@ impl DataType {
             return numeric::convert(value, source, self);
         }
         let value = match (self, value) {
-            (Self::Struct(record), Value::Map(entries)) => {
-                if entries.len() != record.fields().len() {
+            (Self::Struct(record), input @ (Value::Map(_) | Value::Struct(_))) => {
+                let mut fields: Vec<_> = match input {
+                    Value::Map(entries) => entries.into_iter().collect(),
+                    Value::Struct(fields) => fields,
+                    _ => return None,
+                };
+                if fields.len() != record.fields().len() {
                     return None;
                 }
-                // Both collections are already in canonical field-name order.
-                let mut fields = Vec::with_capacity(entries.len());
-                for (field, (key, value)) in record.fields().iter().zip(entries) {
-                    if field.name() != key {
-                        return None;
+                for (i, field) in record.fields().iter().enumerate() {
+                    if fields[i].0 != field.name() {
+                        let offset = fields[i + 1..]
+                            .iter()
+                            .position(|(k, _)| k == field.name())?;
+                        fields.swap(i, i + 1 + offset);
                     }
-                    fields.push((key, field.ty().read_materialized(value)?));
+                    let v = &mut fields[i].1;
+                    *v = field
+                        .ty()
+                        .read_materialized(core::mem::replace(v, Value::Null))?;
                 }
                 return Some(Value::Struct(fields));
             }

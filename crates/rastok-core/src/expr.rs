@@ -5509,7 +5509,10 @@ fn narrow_value(
         source.convert_value(value, ty.ty())
     } else if fallible
         && ((ty.ty().is_numeric() && !matches!(value, Value::StructuralUnion { .. }))
-            || matches!((ty.ty(), &value), (DataType::Struct(_), Value::Map(_))))
+            || matches!(
+                (ty.ty(), &value),
+                (DataType::Struct(_), Value::Map(_) | Value::Struct(_))
+            ))
     {
         ty.ty().read_materialized(value)
     } else {

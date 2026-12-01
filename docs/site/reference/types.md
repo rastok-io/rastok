@@ -106,6 +106,10 @@ logical instant.
 
 ## Composite types
 
+`as? Record` checks the fields of either a struct or a JSON object against
+the declared record. For example, an unsigned seven can fill a `long` field;
+an unsigned value outside the `long` range makes the whole cast return null.
+
 | Form | Meaning | Constraints |
 |---|---|---|
 | `struct { name: string, count: int }` | Named fields | Closed, unique fields; declaration order is not type identity |
