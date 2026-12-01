@@ -32,6 +32,10 @@ Connector Contracts remain **@1**.
 
 ### What the Lab and checker show
 
+Refusals identify a missing or mistyped record field, a metadata integer
+outside its domain, or the child lifetime a Loop cannot prove safe. For an
+empty persistent instance, check suggests a delay before an explicit stop.
+
 Schemaless JSON replies from Lab mocks arrive as JSON values, like replies
 from a Driver. Read an object with `as? T`. `run` can feed the `string`
 branch of an App input union without decoding JSON on stdin.

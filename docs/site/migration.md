@@ -143,7 +143,7 @@ read `data.message`. Supply a message when constructing the case: in a
 mock, `exit = DecodeFailed {}` now gives this diagnostic:
 
 ```text
-error[E-PORT-TYPE]: `exit::DecodeFailed` requires struct; this value is variant: the constructor fields must exactly match the closed payload
+error[E-PORT-TYPE]: `DecodeFailed` requires field `message: string`
 ```
 
 The [HttpClient contract](reference/connectors/http-client.md) stays at

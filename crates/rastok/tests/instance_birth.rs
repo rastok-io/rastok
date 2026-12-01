@@ -135,7 +135,7 @@ fn scenario(source: &str, expected: Option<(&str, &str)>) {
         assert!(has_field(
             w,
             "help",
-            "add `stop` to that branch, or give the instance a delay"
+            "give the instance a delay, or add `stop` if that branch ends its work"
         ));
         assert_eq!(w.phase(), Phase::Check);
     }

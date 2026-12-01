@@ -7,6 +7,49 @@ use crate::node;
 use crate::plan::{Dispatch, DispatchStep, EmitValue, LoopCommand};
 
 pub(super) fn explain(owner: &str, path: &str, hir: &hir::Hir, unit: &Unit) -> Option<Diagnostic> {
+    if let Some(child) = path.strip_suffix(".lifetime") {
+        let declaration = super::declared_owner(unit, &hir.app.name, child)?;
+        let attribute = match declaration {
+            super::SourceOwner::Graph(graph) => graph.body.iter().find_map(|i| match i {
+                syntax::GraphItem::Attribute(a)
+                    if a.target
+                        .segments
+                        .iter()
+                        .map(|n| n.text.as_str())
+                        .eq(["lifetime"]) =>
+                {
+                    Some(a)
+                }
+                _ => None,
+            }),
+            super::SourceOwner::Node(_, body) => body.iter().find_map(|i| match i {
+                syntax::OperatorItem::Attribute(a)
+                    if a.target
+                        .segments
+                        .iter()
+                        .map(|n| n.text.as_str())
+                        .eq(["lifetime"]) =>
+                {
+                    Some(a)
+                }
+                _ => None,
+            }),
+        }?;
+        let detail = format!(
+            "the lifetime of `{child}` can close the child before this Loop application completes"
+        );
+        return Some(
+            Diagnostic::new(
+                super::check::E_LOOP_CONTROL,
+                Phase::Check,
+                format!("Loop `{owner}`: {detail}"),
+            )
+            .with_span(attribute.span)
+            .with_field("owner", owner)
+            .with_field("path", path)
+            .with_field("detail", detail),
+        );
+    }
     let (entry, ordinal) = path.rsplit_once(".leaf[")?;
     let ordinal: usize = ordinal.strip_suffix(']')?.parse().ok()?;
     let (graph, node) = find_node(&hir.app, owner)?;

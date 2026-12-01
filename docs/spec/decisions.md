@@ -305,8 +305,8 @@ candidates are consumed the instance may hold nothing.
 One report is emitted per trigger, at the first such leaf in source order.
 
 **A warning, not a refusal.** An undecided guard is assumed both ways, so the
-report can be a false alarm. The help reads: “add `stop` to that branch,
-or give the instance a delay”. What the source cannot show stays with the Lab:
+report can be a false alarm. The help suggests a delay first, or `stop`
+if that branch ends its work. What the source cannot show stays with the Lab:
 state that returns to its initial value by computation, and keyed Graphs and
 Connectors, which have no handlers.
 

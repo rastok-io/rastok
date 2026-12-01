@@ -179,13 +179,13 @@ pub(super) fn validate(
             }
         }
     }
-    if plan.nodes.iter().any(|child| {
+    if let Some(child) = plan.nodes.iter().find(|child| {
         child.path != owner.path
             && child.path.segments().starts_with(owner.path.segments())
             && child.instance.lifetime != instance::Lifetime::Persistent
     }) {
         return Err(error(
-            "closing".into(),
+            format!("{}.lifetime", child.path),
             "Graph Loop descendant-local stopping requires obligation qualification",
         ));
     }

@@ -103,7 +103,7 @@ pub(super) fn check(node: &hir::Node, decl: &syntax::OperatorDecl, bag: &mut Bag
                     .with_field("trigger", trigger)
                     .with_field(
                         "help",
-                        "add `stop` to that branch, or give the instance a delay",
+                        "give the instance a delay, or add `stop` if that branch ends its work",
                     ),
             );
         }

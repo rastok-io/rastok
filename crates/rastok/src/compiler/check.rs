@@ -6835,16 +6835,25 @@ impl Checker<'_, '_> {
             }
             _ => "",
         };
+        let message = if let (DataType::Struct(_), DataType::Struct(_)) = (found, expected) {
+            let names: Vec<_> = self
+                .resolved_types
+                .iter()
+                .map(|(n, t)| (n.as_str(), t))
+                .collect();
+            let difference = super::type_diagnostics::difference(found, expected, &names);
+            let required = super::type_diagnostics::describe(expected, &names);
+            let received = super::type_diagnostics::describe(found, &names);
+            format!("`{place}` requires {required}; this value is {received}{difference}")
+        } else {
+            format!("`{place}` requires {expected}; this value is {found}: {detail}{help}")
+        };
         self.bag.push(
-            Diagnostic::new(
-                E_PORT_TYPE,
-                Phase::Check,
-                format!("`{place}` requires {expected}; this value is {found}: {detail}{help}"),
-            )
-            .with_span(span)
-            .with_field("port", place.to_string())
-            .with_field("expected", expected.to_string())
-            .with_field("found", found.to_string()),
+            Diagnostic::new(E_PORT_TYPE, Phase::Check, message)
+                .with_span(span)
+                .with_field("port", place.to_string())
+                .with_field("expected", expected.to_string())
+                .with_field("found", found.to_string()),
         );
     }
 
@@ -7197,32 +7206,39 @@ impl Checker<'_, '_> {
                 return None;
             }
         }
-        let expected_names: std::collections::BTreeSet<_> =
-            expected.fields().iter().map(TypeField::name).collect();
-        let source_names: std::collections::BTreeSet<_> =
-            source.keys().map(String::as_str).collect();
-        if expected_names != source_names {
-            self.port_type_refusal(
+        let name = place.rsplit("::").next().unwrap_or(place);
+        let mismatch = if let Some(missing) = expected
+            .fields()
+            .iter()
+            .find(|f| !source.contains_key(f.name()))
+        {
+            Some((
                 span,
-                place,
-                &DataType::Struct(expected.clone()),
-                &DataType::Variant,
-                "the constructor fields must exactly match the closed payload",
+                format!(
+                    "`{name}` requires field `{}: {}`",
+                    missing.name(),
+                    missing.ty()
+                ),
+            ))
+        } else {
+            source
+                .iter()
+                .find(|(k, _)| !expected.fields().iter().any(|f| f.name() == k.as_str()))
+                .map(|(k, (_, at))| (*at, format!("`{name}` has no field `{k}`")))
+        };
+        if let Some((at, message)) = mismatch {
+            self.bag.push(
+                Diagnostic::new(E_PORT_TYPE, Phase::Check, message)
+                    .with_span(at)
+                    .with_field("port", place.to_owned())
+                    .with_field("expected", "struct")
+                    .with_field("found", "struct"),
             );
             return None;
         }
         let mut fields = Vec::with_capacity(expected.fields().len());
         for field in expected.fields() {
-            let Some((value, field_span)) = source.remove(field.name()) else {
-                self.port_type_refusal(
-                    span,
-                    place,
-                    &DataType::Struct(expected.clone()),
-                    &DataType::Variant,
-                    "the constructor fields must exactly match the closed payload",
-                );
-                return None;
-            };
+            let (value, field_span) = source.remove(field.name())?;
             let tree = self.typed_value_tree(
                 value,
                 signature,
@@ -8869,6 +8885,8 @@ fn meta_type_refusal(ty: &DataType) -> Option<&'static str> {
         None
     } else if ty == &DataType::UINT {
         Some("the uint domain stays in expressions — a metadata leaf takes `int`")
+    } else if ty == &DataType::LONG {
+        Some("`long` is a scalar, but a metadata integer must fit `int`; carry the long in `data`")
     } else if let DataType::Array(array) = ty {
         if leaf_scalar(array.element()) {
             None

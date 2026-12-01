@@ -724,7 +724,8 @@ fn simulate_join_with_birth_warning(
         assert!(warning.lines().any(|line| line == field), "{warning}");
     }
     assert!(
-        warning.lines().any(|line| line == "  = help: add `stop` to that branch, or give the instance a delay"),
+        warning.lines().any(|line| line
+            == "  = help: give the instance a delay, or add `stop` if that branch ends its work"),
         "{warning}"
     );
     let simulated = cli(&["simulate", file]);
