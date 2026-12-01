@@ -1754,12 +1754,11 @@ fn resolve_contextual_literals(
                 .flatten();
             resolve_contextual_literals(right, signature, list_context.as_ref(), text)?;
             let container = check(right, signature, Some(text)).ok();
-            resolve_contextual_literals(
-                left,
-                signature,
-                container.as_ref().and_then(membership_member),
-                text,
-            )?;
+            let member = container.as_ref().and_then(membership_member);
+            resolve_contextual_literals(left, signature, member, text)?;
+            if let Some(member) = member {
+                resolve_declared_members(left, member, signature, text)?;
+            }
         }
         Expr::Binary {
             op, left, right, ..

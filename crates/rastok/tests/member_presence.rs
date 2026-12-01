@@ -22,6 +22,41 @@ fn collection_membership_survives_package_validation() {
 }
 
 #[test]
+fn membership_checks_literals_against_the_declared_element_or_key() {
+    let src = r#"type Set = struct { keys: map<string(3), long>, items: array<string(3)> }
+graph app : App { input in: Set; output out: bool
+  operator inspect { input in: Set; output out: bool
+    on in { out = "été" in data.keys && "été" in data.items }
+  }
+  in -> inspect -> out
+}
+lab L { scenario present { app.in = { keys = {"été": 1}; items = ["été"] }
+    expect app.out == true } }"#;
+    let catalog = ContractCatalog::try_m0().unwrap();
+    let compilation = compile(&[src], &catalog).unwrap();
+    let (decoded, _) = plan::decode(&plan::encode(&compilation.plan, &compilation.hash)).unwrap();
+    assert!(
+        rastok::lab::run(&decoded, plan::GraphVersion(1), &compilation.labs[0])[0]
+            .report
+            .passed()
+    );
+    for port in ["keys", "items"] {
+        let longer = src.replace(
+            &format!("\"été\" in data.{port}"),
+            &format!("\"longer\" in data.{port}"),
+        );
+        let errors = compile(&[&longer], &catalog).unwrap_err();
+        assert!(
+            errors
+                .diagnostics()
+                .iter()
+                .any(|d| d.message().contains("exceeds 3 characters")),
+            "{errors:?}"
+        );
+    }
+}
+
+#[test]
 fn an_optional_struct_cast_reads_nested_members_by_value_for_maps_and_structs() {
     let source = r#"type Result = struct { inner: struct { n: long } }
 graph app : App { input in: variant; output out: bool
