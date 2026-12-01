@@ -1,5 +1,5 @@
-// The Lab supplies decoded HTTP requests; no socket or paid service is used.
-// All addresses, emails, credentials and charges in the fixture are fictional.
+// A webhook acknowledges requests, skips repeat deliveries and retries a partner call.
+// The Lab supplies fictional requests and partner replies without opening a socket.
 type Webhook = struct {
   event_id: string
   email: string @personal(identifier = true)

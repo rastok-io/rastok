@@ -1,5 +1,5 @@
-// Bob completes once; only Alice times out, waits and retries the same request.
-// Instances isolate tenants. Retry owns attempt ordinals; DATA does not.
+// Two tenants send requests: Bob finishes while Alice waits to retry.
+// The Lab checks that Alice's retry never starts a second request for Bob.
 
 type Request = struct {
   tenant: string

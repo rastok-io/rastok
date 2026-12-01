@@ -1,5 +1,5 @@
-// One non-streaming OpenAI Responses request per job. The Lab never calls a model.
-// No Retry: an inference can be charged again; no idempotence is invented here.
+// Each job makes one HTTP request and reports the usage in the model's reply.
+// The Lab scripts replies; the graph never retries a potentially billable request.
 val model_name = "gpt-6-astra"
 val simulated_message = json! {"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello from the simulated model.","annotations":[]}]}
 

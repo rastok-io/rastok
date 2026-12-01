@@ -1,6 +1,6 @@
-// The M0 evidence app: a text line enters, a real `cat` echoes it,
-// the echo leaves. One operator, one connector, and the lab that
-// proves the graph without the world.
+// A nonempty line goes to cat and comes back on the App output.
+// The Lab tests the echo, an empty line and a child that never answers.
+
 
 graph echo : App {
   connector shell : Process {

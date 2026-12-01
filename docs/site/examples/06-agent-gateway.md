@@ -143,6 +143,44 @@ out: {"answer":"hello from cat","tenant":"local"}
 
 Each line uses the same local session. Press Ctrl-C to stop it.
 
+To run the scripted conversations instead, use the same traces directory as the gateway:
+
+```sh
+rastok simulate examples/agent-dialogue.rkg --compare examples/traces/agent-gateway
+```
+
+```text
+PASS scripted_model.alice_and_bob
+PASS scripted_model.fresh_child
+2 scenario(s), 0 failed
+```
+
+To break just this primer, change `text = "Plant tomatoes."` in the mock to
+`text = "Plant carrots."`. Leave the expectations and reference traces alone:
+
+```sh
+rastok simulate examples/agent-dialogue.rkg --compare examples/traces/agent-gateway
+```
+
+```text
+FAIL scripted_model.alice_and_bob
+     expect app.out where data.tenant == "alice" && data.answer == "Plant tomatoes."  (agent-dialogue.rkg:95)
+     observed app.out: {"answer":"Plant carrots.","tenant":"alice"}
+     where data.tenant == "alice" && data.answer == "Plant tomatoes." is false for 1 of 1 deliveries; count 0, expected 1
+     golden divergence: record 10: envelope(8) . data(5)[1] (ccbor value)[1][0][1][1]; expected "Plant tomatoes."; got "Plant carrots."; cause: INGRESS "conversation.model" · port "out" · sequence 0
+FAIL scripted_model.fresh_child
+     golden divergence: record 10: envelope(8) . data(5)[1] (ccbor value)[1][0][1][1]; expected "Plant tomatoes."; got "Plant carrots."; cause: INGRESS "conversation.model" · port "out" · sequence 0
+2 scenario(s), 2 failed
+```
+
+The first scenario expected the original answer. The second checks that an answer
+arrives, but its reference trace also checks which answer it was. Restore the example
+before continuing; this discards your edit to this file:
+
+```sh
+git checkout -- examples/agent-dialogue.rkg
+```
+
 ## Add the small browser client
 
 The next step is [Rastok Codex Gateway](../../../examples/agent-chat.rkg), with a
