@@ -135,6 +135,21 @@ fn mock_cardinality_is_per_leaf_and_nothing_is_not_a_frame() {
 }
 
 #[test]
+fn a_no_content_mock_ends_without_a_response_frame() {
+    for status in [204, 205] {
+        let exit = format!("exit = Completed {{ status = {status} }}");
+        let body = http_mock(&format!("{{ {exit} }}"));
+        assert!(reports(&compile(&body))[0].report.passed());
+        assert_mock_cardinality(
+            &http_mock(&format!("{{ out = \"body\"; {exit} }}")),
+            "Completed",
+            0,
+            1,
+        );
+    }
+}
+
+#[test]
 fn file_read_mock_requires_its_completed_bytes() {
     let app = r#"graph demo : App {
       connector file : File { mode = read; path = "input.txt" }

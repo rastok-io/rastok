@@ -35,6 +35,9 @@ Connector Contracts remain **@1**.
 For a cleartext HTTP URL, HttpClient uses HTTP/1.1 by default. Request
 HTTP/2 alone to select its cleartext preface.
 
+HttpClient accepts HTTP 204 and 205 without decoding an empty body. The
+Driver and the Lab deliver `Completed` with the status and no `out` frame.
+
 State cells require an explicit initial value. An uninitialized `var` is
 refused at its declaration instead of faulting when a handler first reads it.
 

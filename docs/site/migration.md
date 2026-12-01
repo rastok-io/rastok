@@ -127,6 +127,8 @@ that is what the protocol requires. See [Types and schemas](reference/types.md).
 
 **HttpClient.** For `http://`, the default works with an HTTP/1.1 server.
 Select only `"http/2"` when the server expects cleartext HTTP/2.
+For a response with status 204 or 205, handle `Completed` on `exit`.
+Do not wait for a body on `out` or supply one in the corresponding mock.
 For a typed JSON response, declare a `timestamp` field to
 read an RFC 3339 UTC string ending in `Z`. If a declared field cannot be
 read, the Call ends with `DecodeFailed` and delivers nothing on `out`.

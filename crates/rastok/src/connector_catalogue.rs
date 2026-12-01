@@ -214,6 +214,9 @@ fn mode_view(definition: &ConnectorContract, mode: Option<&ContractMode>) -> Res
             let production = match production {
                 FrameProduction::Never => json!({"count": "never"}),
                 FrameProduction::ZeroOrMore => json!({"count": "zero_or_more"}),
+                FrameProduction::ExactlyOneOn(cases) if id == rastok::connector::stdlib::HTTP_CLIENT_CONNECTOR_ID => json!({
+                    "count": "one_on", "terminal_cases": cases, "except_status": [204, 205]
+                }),
                 FrameProduction::ExactlyOneOn(cases) => json!({"count": "one_on", "terminal_cases": cases}),
             };
             json!({"port": port, "production": production})
