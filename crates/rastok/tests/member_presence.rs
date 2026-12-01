@@ -3,6 +3,27 @@
 
 use rastok::{compiler::compile, connector::contract::ContractCatalog, expr, plan};
 
+#[test]
+fn an_optional_struct_cast_reads_nested_members_by_value_for_maps_and_structs() {
+    let source = r#"type Result = struct { inner: struct { n: long } }
+graph app : App { input in: variant; output out: bool
+ operator read { input in: variant; output out: bool
+   on in { out = (data as? Result) is Result } }
+ in -> read -> out
+}
+lab app { scenario read {
+ app.in = { inner = { n = 1u } }
+ expect app.out == true
+ app.in = json! {"inner":{"n":1}}
+ expect app.out == true
+ app.in = { inner = { n = 18446744073709551615u } }
+ expect app.out == false
+} }"#;
+    let p = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap();
+    let r = rastok::lab::run(&p.plan, plan::GraphVersion(1), &p.labs[0]);
+    assert!(r[0].report.passed(), "{:?}", r[0].report.failures);
+}
+
 const SOURCE: &str = r#"
 graph presence : App {
   input in: map<string, variant>
