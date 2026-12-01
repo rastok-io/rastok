@@ -221,6 +221,10 @@ applications outside the spatial DAG.
 
 ## Envelope fields and bindings
 
+On a struct port, `out = { data = data; meta.app.tag = "copy" }` copies
+the input payload and sets metadata. A field named `data` inside a
+payload struct is written under the outer `data` root.
+
 | Surface | Read | Write |
 |---|---|---|
 | `data` | Payload of the current single input | Construct a new output payload or checked patch |

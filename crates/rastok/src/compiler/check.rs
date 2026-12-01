@@ -1898,20 +1898,9 @@ impl Checker<'_, '_> {
         span: Span,
         port_name: &str,
     ) -> Option<EmitValue> {
-        let envelope_form = matches!(value, SynValue::Braced(body)
-        if body.entries.iter().any(|entry| match entry {
-            StructEntry::Field { key, .. } =>
-                key.segments.first().is_some_and(|root| matches!(root.text.as_str(), "data" | "meta")),
-            StructEntry::Block { name, .. } => matches!(name.text.as_str(), "data" | "meta"),
-        }));
         let expected = (*observed_type != DataType::Variant).then_some(observed_type);
         let signature = expr::Signature::new();
-        let value = match value {
-            SynValue::Braced(body) if envelope_form => {
-                self.braced(body, &signature, span, expected)?
-            }
-            _ => self.emit_value(value, &signature, expected, span, port_name)?,
-        };
+        let value = self.emit_value(value, &signature, expected, span, port_name)?;
         if matches!(value, EmitValue::Identity) {
             self.deferred("an identity expectation (there is no input)", span);
             return None;
@@ -7707,6 +7696,19 @@ impl Checker<'_, '_> {
             SynValue::Error(_) => None,
             SynValue::Identity(_) => Some(EmitValue::Identity),
             SynValue::Braced(body)
+                if body.entries.iter().any(|entry| match entry {
+                    StructEntry::Field { key, .. } => key
+                        .segments
+                        .first()
+                        .is_some_and(|root| matches!(root.text.as_str(), "data" | "meta")),
+                    StructEntry::Block { name, .. } => {
+                        matches!(name.text.as_str(), "data" | "meta")
+                    }
+                }) =>
+            {
+                self.braced(body, signature, at, expected)
+            }
+            SynValue::Braced(body)
                 if matches!(
                     expected,
                     Some(DataType::Struct(_) | DataType::StructuralUnion(_))
@@ -7937,10 +7939,8 @@ impl Checker<'_, '_> {
                             bare.iter().map(ToString::to_string).collect(),
                         ),
                     };
-                    // An expectation supplies the observed port's type. Reuse
-                    // contextual value construction for its data fields, so
-                    // tagged cases and structural unions compare typed values.
-                    // Ordinary envelope construction keeps its existing rules.
+                    // The value under an explicit data root is a payload, not a
+                    // second envelope. Its own fields may be named data or meta.
                     if let crate::envelope::WriteTarget::Data(path) = &target
                         && let Some(data_type) = data_type
                         && let Some(expected) = path.iter().try_fold(data_type, |ty, name| match ty
@@ -7954,6 +7954,25 @@ impl Checker<'_, '_> {
                         })
                         && *expected != DataType::Variant
                     {
+                        if matches!(value, SynValue::Braced(_))
+                            && matches!(
+                                expected,
+                                DataType::Struct(_) | DataType::StructuralUnion(_)
+                            )
+                        {
+                            let tree = self.typed_value_tree(
+                                value,
+                                signature,
+                                Some(expected),
+                                key.span,
+                                &key_path(key),
+                            )?;
+                            writes.push(FieldWrite {
+                                target,
+                                value: tree,
+                            });
+                            continue;
+                        }
                         match self.emit_value(
                             value,
                             signature,

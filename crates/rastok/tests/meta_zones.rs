@@ -380,3 +380,31 @@ fn content_type_follows_the_payload_not_the_merge() {
         "the explicit write wins after a strike"
     );
 }
+#[test]
+fn a_struct_payload_can_be_carried_in_an_explicit_envelope() {
+    let source = r#"type Row = struct { code: string }
+graph app : App { input in: Row; output out: Row
+  operator stamp { input in: Row; output out: Row
+    on in { out = { data = data; meta.app.tag = "copy" } } }
+  in -> stamp -> out
+}
+lab checks { scenario both { app.in = { code = "ok" }
+  expect app.out where data.code == "ok" && meta.app.tag == "copy"
+} }"#;
+    let program = compile(&[source], &ContractCatalog::try_m0().unwrap()).unwrap();
+    let runs = rastok::lab::run(
+        &program.plan,
+        rastok::plan::GraphVersion(1),
+        &program.labs[0],
+    );
+    assert!(runs[0].report.passed(), "{:?}", runs[0].report.failures);
+
+    let wrong = source.replace("data = data; meta.app.tag", "data = 7; meta.app.tag");
+    let error = compile(&[&wrong], &ContractCatalog::try_m0().unwrap()).unwrap_err();
+    assert!(
+        error
+            .diagnostics()
+            .iter()
+            .any(|d| d.code().as_str() == "E-PORT-TYPE")
+    );
+}
