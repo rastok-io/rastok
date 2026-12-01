@@ -1,7 +1,7 @@
 ---
 title: Standard library
 description: Find the types, Connector Contracts, annotations and value frontends supplied with Rastok.
-order: 6
+order: 7
 ---
 
 The standard library supplies definitions that an application can use without

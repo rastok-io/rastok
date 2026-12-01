@@ -1,7 +1,7 @@
 ---
 title: Types and schemas
 description: Logical types, literal forms and the loss-checked JSON Schema, Avro, Arrow and OpenAPI projections shipped in the alpha.
-order: 1
+order: 2
 ---
 
 Types describe values independently of their byte representation. A schema

@@ -1,7 +1,7 @@
 ---
 title: The Lab
 description: Executable Lab declarations, mock responses, scenario actions, observation windows and golden-trace commands.
-order: 4
+order: 5
 ---
 
 The real world (App) supplies external observations through Drivers. The

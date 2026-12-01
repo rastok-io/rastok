@@ -114,10 +114,10 @@ pinned checkout, including heading fragments.
 
 ### Reference pages
 
-The `reference/` section follows Examples. Its seven index-level pages use only
-`title`, `description` and `order`: `types.md` (1), `expressions.md` (2),
-`contracts.md` (3), `lab.md` (4), `diagnostics.md` (5), `stdlib.md` (6) and
-`execution.md` (7).
+The `reference/` section follows Examples. Its eight index-level pages use only
+`title`, `description` and `order`: `authoring-rules.md` (1), `types.md` (2),
+`expressions.md` (3), `contracts.md` (4), `lab.md` (5), `diagnostics.md` (6),
+`stdlib.md` (7) and `execution.md` (8).
 The standard library page lists the implicitly available types and links to
 the existing Contract, annotation and value-frontend references. After the contract
 index, a nested Connectors group contains six pages under

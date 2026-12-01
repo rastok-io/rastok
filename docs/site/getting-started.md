@@ -203,8 +203,8 @@ Some people read the book first; others open an example and break it; others
 hand the first step to a coding assistant and read what it wrote. All three
 paths lead to the same place.
 
-Keep [Reference](reference/types.md) open for types, expressions, Contracts,
-Lab syntax and diagnostic codes while following any of them.
+Keep [Authoring rules](reference/authoring-rules.md) open for common refusals,
+working alternatives and links to the corresponding Reference sections.
 
 - **By the book.** The [user guide](guide/01-a-program.md) reads the
   language in order: a program, types and expressions, Connectors and

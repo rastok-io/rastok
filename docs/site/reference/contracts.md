@@ -1,7 +1,7 @@
 ---
 title: Standard contracts
 description: Contract identities, modes, ports, terminal cases, settings and Lab support from the executable Connector catalogue.
-order: 3
+order: 4
 ---
 
 This inventory follows `rastok connectors --json` in its emitted order.
