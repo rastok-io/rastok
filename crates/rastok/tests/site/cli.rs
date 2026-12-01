@@ -350,11 +350,16 @@ fn authoring_program(rule: &str, code: &str) -> String {
             r#"type Receipt = struct {{ id: string }}
           graph demo : App {{ input in: Receipt; output out: bool
             {}
-            operator inspect {{ input in: variant; output out: bool; on in {{ out = {code} }} }}
+            operator inspect {{ input in: variant; output out: bool; on in {{ {code} }} }}
             in -> peer; peer.out -> inspect -> out; peer.exit -> nothing }}
-          lab rules {{ mock peer {{ on in {{ out = {{ id = "r1" }}; exit = Completed {{ status = 200 }} }} }}
+          lab rules {{ mock peer {{
+              on in where data is Receipt && data.id == "r1" {{ out = {{ id = "r1" }}; exit = Completed {{ status = 200 }} }}
+              on in {{ out = {{ other = "no id" }}; exit = Completed {{ status = 200 }} }}
+            }}
             scenario decoded {{ app.in = {{ id = "r1" }}
-              expect app.out == true }} }}"#,
+              expect app.out == true
+              app.in = {{ id = "missing" }}
+              expect app.out == false }} }}"#,
             HTTP.replace("codec = string", "codec = json")
         ),
         "Choose when a key expires" => format!(
