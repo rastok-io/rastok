@@ -154,6 +154,39 @@ fn binary_exact(c: i128, s: i32, x: f64) -> bool {
     decimal == binary
 }
 
+/// Runtime conversions accept only an exact value or the destination's own
+/// shortest decimal. Unlike a compiler diagnostic they never need to report
+/// the nearest *rejected* float. A binary64 parse locates the candidate; if
+/// rounding twice crossed a binary32 midpoint, only its neighbor towards
+/// the wide value can be the answer. Both undergo the same lossless test.
+fn fitting_float(
+    text: &str,
+    target: FloatType,
+    mut fits: impl FnMut(f64) -> bool,
+) -> Option<Value> {
+    let wide: f64 = text.parse().ok()?;
+    let candidate = match target {
+        FloatType::Binary64 => wide,
+        FloatType::Binary32 => f64::from(wide as f32),
+        FloatType::Binary16 => half(wide),
+    };
+    if fits(candidate) {
+        return Some(Value::Double(candidate));
+    }
+    if target == FloatType::Binary32 && candidate != wide {
+        let narrow = candidate as f32;
+        let next = f64::from(if wide < candidate {
+            narrow.next_down()
+        } else {
+            narrow.next_up()
+        });
+        if fits(next) {
+            return Some(Value::Double(next));
+        }
+    }
+    None
+}
+
 pub(crate) fn convert(value: Value, source: &DataType, target: &DataType) -> Option<Value> {
     if let (Value::Double(n), DataType::Float(from)) = (&value, source) {
         if let DataType::Float(to) = target {
@@ -165,9 +198,10 @@ pub(crate) fn convert(value: Value, source: &DataType, target: &DataType) -> Opt
                 return Some(value);
             }
             let text = float_spelling(*n, *from);
-            let out = float_candidate(&text, *to)?;
             let start = exact_text(&text)?;
-            return equivalent(&start, &rendered_exact(out, *to)?).then_some(Value::Double(out));
+            return fitting_float(&text, *to, |out| {
+                rendered_exact(out, *to).is_some_and(|v| equivalent(&start, &v))
+            });
         }
         if target == &DataType::Variant {
             return convert(value, source, &DataType::DOUBLE);
@@ -191,12 +225,10 @@ pub(crate) fn convert(value: Value, source: &DataType, target: &DataType) -> Opt
             }
         }
         DataType::Decimal(ty) => narrow_decimal(*ty, value),
-        DataType::Float(width) => {
-            let out = float_candidate(&format!("{c}e{}", -s), *width)?;
-            (binary_exact(c, s, out)
-                || rendered_exact(out, *width).is_some_and(|other| equivalent(&value, &other)))
-            .then_some(Value::Double(out))
-        }
+        DataType::Float(width) => fitting_float(&format!("{c}e{}", -s), *width, |out| {
+            binary_exact(c, s, out)
+                || rendered_exact(out, *width).is_some_and(|other| equivalent(&value, &other))
+        }),
         _ => None,
     }
 }
@@ -212,6 +244,47 @@ pub(crate) fn equivalent(a: &Value, b: &Value) -> bool {
 mod tests {
     use super::*;
     use crate::datatype::DecimalType;
+
+    #[test]
+    fn runtime_binary32_conversions_agree_with_direct_decimal_rounding() {
+        let oracle = |text: &str| {
+            let source = exact_text(text).unwrap();
+            let (c, s) = parts(&source).unwrap();
+            let direct = f64::from(text.parse::<f32>().unwrap());
+            let fits = binary_exact(c, s, direct)
+                || rendered_exact(direct, FloatType::Binary32)
+                    .is_some_and(|shown| equivalent(&source, &shown));
+            assert_eq!(
+                convert(source, &DataType::Number, &DataType::FLOAT),
+                fits.then_some(Value::Double(direct)),
+                "{text}"
+            );
+        };
+        for s in [
+            "1.00000005960464477539062499",
+            "1.00000005960464477539062501",
+            "-1.00000005960464477539062501",
+            "16777216",
+            "16777217",
+            "0.1",
+            "4.099999904632568359375",
+            "1e-45",
+            "3.4028235e38",
+            "1e39",
+        ] {
+            oracle(s);
+        }
+        let mut bits = 0x37acf21du32;
+        for _ in 0..4096 {
+            bits ^= bits << 13;
+            bits ^= bits >> 17;
+            bits ^= bits << 5;
+            let n = f32::from_bits(bits);
+            if n.is_finite() {
+                oracle(&format!("{n:e}"));
+            }
+        }
+    }
 
     #[test]
     fn shared_float_digits_preserve_display() {

@@ -262,7 +262,7 @@ fn dynamic_number(exact: &Value, written: &str) -> Option<Value> {
             return Some(integer);
         }
     }
-    let n = numeric::float_candidate(written, FloatType::Binary64)?;
+    let n: f64 = written.parse().ok()?;
     let rendered = numeric::rendered_exact(n, FloatType::Binary64)?;
     numeric::equivalent(exact, &rendered).then_some(Value::Double(n))
 }
@@ -290,7 +290,9 @@ fn schemaless_field(value: Value) -> Option<Value> {
 
 fn dynamic_number_refusal(written: &str) -> String {
     use crate::datatype::{FloatType, numeric};
-    let rounded = numeric::float_candidate(written, FloatType::Binary64)
+    let rounded = written
+        .parse::<f64>()
+        .ok()
         .filter(|n| n.is_finite())
         .map(|n| numeric::display_float(n, FloatType::Binary64))
         .unwrap_or_else(|| String::from("no finite value"));
