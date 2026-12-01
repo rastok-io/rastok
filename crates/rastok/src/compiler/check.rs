@@ -4813,7 +4813,22 @@ impl Checker<'_, '_> {
         let ty = schema.ty().clone();
         let annotations = schema.annotations().clone();
         let init = match &decl.value {
-            None => None,
+            None => {
+                self.bag.push(
+                    Diagnostic::new(
+                        E_EXPR,
+                        Phase::Check,
+                        format!(
+                            "state cell `{}` needs an initial value at birth",
+                            decl.name.text
+                        ),
+                    )
+                    .with_span(decl.span)
+                    .with_field("detail", "write a plan-constant initializer after `=`"),
+                );
+                // Keep its declared type for subsequent diagnostics; this unit cannot lower.
+                None
+            }
             // The parser already spoke for its recovery form.
             Some(SynValue::Error(_)) => return None,
             Some(value) => {

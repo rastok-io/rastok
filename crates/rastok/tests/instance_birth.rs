@@ -29,6 +29,23 @@ fn warnings(source: &str) -> Vec<Diagnostic> {
         .collect()
 }
 
+#[test]
+fn every_state_cell_has_a_value_at_birth() {
+    let source = operator("", "var last: int\n on in { last = data }");
+    let errors = compile(&source).expect_err("a cell needs an explicit initial value");
+    let d = errors
+        .diagnostics()
+        .iter()
+        .find(|d| d.code().as_str() == "E-EXPR")
+        .expect("an initializer diagnostic");
+    assert!(
+        d.message().contains("initial value") && d.message().contains("last"),
+        "{d:?}"
+    );
+    assert!(source[d.spans()[0].range()].starts_with("var last"));
+    compile(&source.replace("var last: int", "var last: int? = null")).unwrap();
+}
+
 fn has_field(d: &Diagnostic, key: &str, value: &str) -> bool {
     d.fields().iter().any(|(k, v)| *k == key && v == value)
 }
@@ -206,13 +223,13 @@ fn known_guards_use_only_birth_state_literals_and_unit_constants() {
 }
 
 #[test]
-fn message_time_unknown_state_and_instance_values_are_not_birth_constants() {
+fn message_time_and_instance_values_are_not_birth_constants() {
     for (decl, guard) in [
         ("", "data > 0"),
         ("", "meta.sys.id == \"\""),
         ("", "now() == timestamp(\"2020-01-01T00:00:00Z\")"),
         ("val ready = true", "ready"),
-        ("var ready: bool", "ready"),
+        ("var ready: bool = false", "ready || data > 0"),
         ("", "true || data > 0"),
         ("", "true || now() == timestamp(\"2020-01-01T00:00:00Z\")"),
     ] {

@@ -1621,7 +1621,7 @@ port_decl         ::= ( "input" | "output" ) IDENT ( ":" type_ref )?  // source 
                     //    c -> a.tick
 
 val_decl          ::= "val" IDENT ( ":" type_ref )? "=" value        // immutable, scope by position
-var_decl          ::= "var" IDENT ":" type_ref ( "=" value )?        // mutable state owned by this Operator; never inherited by child Nodes
+var_decl          ::= "var" IDENT ":" type_ref "=" value             // mutable state starts with an explicit plan constant
 
 handler_decl      ::= "on" trigger where_clause? join_bound* handler_dispatch
 trigger           ::= "start"
