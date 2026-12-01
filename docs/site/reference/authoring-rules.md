@@ -13,7 +13,7 @@ code to diagnose, not a template. A warning still allows the graph to run.
 | [Narrow a uint to int](https://github.com/rastok-io/rastok/blob/v0.2.0-alpha/docs/spec/types.md#numeric-widening-and-the-common-type) | `data as int` | `(data as? int).orValue(0)` | `E-EXPR` |
 | [Read an array](https://github.com/rastok-io/rastok/blob/v0.2.0-alpha/docs/spec/expressions.md#15-absence) | `data[0]` | `data[?0].orValue("none")` | `E-EXPR` |
 | [Read a map field](https://github.com/rastok-io/rastok/blob/v0.2.0-alpha/docs/spec/expressions.md#15-absence) | `data.name` | `data.?name.orValue("none")` | `E-EXPR` |
-| [Read a schemaless JSON object](https://github.com/rastok-io/rastok/blob/v0.2.0-alpha/docs/spec/expressions.md#5-narrowing) | `data is Receipt` | `(data as? Receipt) is Receipt` | `E-EXPR` |
+| [Read a schemaless JSON object](https://github.com/rastok-io/rastok/blob/v0.2.0-alpha/docs/spec/expressions.md#5-narrowing) | `out = data is Receipt` | `val receipt = data as? Receipt; out = receipt != null` | `E-EXPR` |
 | [Initialize state](https://github.com/rastok-io/rastok/blob/v0.2.0-alpha/docs/spec/instances.md#4-mutable-state-has-one-executor-owner) | `var last: string` | `var last: string = ""` | `E-EXPR` |
 | [Test array membership](https://github.com/rastok-io/rastok/blob/v0.2.0-alpha/docs/spec/expressions.md#11-compatibility-oracle-and-divergence-ledger) | `data.exists(x, x == "red")` | `"red" in data` | `E-EXPR` |
 | [Test a map key](https://github.com/rastok-io/rastok/blob/v0.2.0-alpha/docs/spec/expressions.md#11-compatibility-oracle-and-divergence-ledger) | `1 in data` | `"id" in data` | `E-EXPR` |
@@ -31,8 +31,9 @@ code to diagnose, not a template. A warning still allows the graph to run.
 received at a port, even index zero might be absent. Choose a fallback only
 if it means something for your application; otherwise handle null separately.
 
-A schemaless codec delivers an object as a map. Read it with `as?`; use
-`is` to test a typed union or its selected case. An HTTP timeout does not
+A schemaless JSON codec delivers an object as a map. If it does not fit
+`Receipt`, `receipt` is null. Use `is` for a typed union or its case.
+An HTTP timeout does not
 prove that the operation failed. If you record an outcome instead of
 dropping it, name each lost-answer case the warning lists before the
 wildcard, even if several cases go to the same destination.
