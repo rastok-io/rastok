@@ -29,16 +29,16 @@ give the intermediate hashes and the reason for each change.
 | `examples/webhook-to-partner.rkg` | `9a9eac02bc87dbaccce163954edee0b2d2788c76749ed710258e25a52ab48a88` | `4583fb2221dac2d4c535ef23eb79b2682fb02d8aafe91e8ace4e365738c854aa` | Five-minute idle delivery instances with closing budgets, named exit routes and the HTTP exit message. |
 
 Regenerating the 31 checked-in reference traces from the candidate reproduces
-all 593 journal records and all 31 seals, byte for byte. Compared with the
-0.1.1 release, 22 whole traces are unchanged. The other nine are two HTTP
-response traces (the new exit message), two keyed Retry traces (the parent
-plan identity), and five webhook traces (the idle lifecycle and Retry
-parent identity). The gate-by-gate comparisons below identify the records.
+all 605 journal records and all 31 seals, byte for byte. Compared with the
+0.1.1 release, 20 whole traces are unchanged. The other eleven are two HTTP
+response traces (the new exit message), two dialogue traces (the input union
+and JSON wire), two keyed Retry traces (JSON replies and parent identity),
+and five webhook traces (idle lifecycle and Retry parent identity).
 
-Changing the crate version from the integration build does not change a
-plan or a record. All 174 tracked sources and 79 language witnesses have
-the same check and simulation results as at `445a71d2`; all 223 generated
-trace files match. The two source-spelling witnesses retain the hashes
+Changing the crate version at gate 7 did not change a plan or a record.
+At that gate all 174 tracked sources and 79 language witnesses had the
+same results as at `445a71d2`; all 223 generated traces matched.
+The two source-spelling witnesses retain the hashes
 listed under [Source spellings](#26-november-2026-source-spellings).
 
 ## HttpClient codec refusal messages
