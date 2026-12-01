@@ -778,17 +778,19 @@ fn completion_for(
                     0,
                 ));
             };
-            let data = match decode_response_body(&request.codec, body, response_type, json_profile)
-            {
-                Ok(data) => data,
-                Err(message) => {
-                    return Some((
-                        Completion::http_client_exit(HttpClientExit::DecodeFailed { message }),
-                        0,
-                    ));
+            let data = if HttpClientExit::no_content(i64::from(status)) {
+                None
+            } else {
+                match decode_response_body(&request.codec, body, response_type, json_profile) {
+                    Ok(data) => Some(data),
+                    Err(message) => {
+                        return Some((
+                            Completion::http_client_exit(HttpClientExit::DecodeFailed { message }),
+                            0,
+                        ));
+                    }
                 }
             };
-            let mut ext = Namespace::new();
             let Ok(content_type) =
                 crate::connector::drivers::http_shared::received_content_type(&headers)
             else {
@@ -802,6 +804,13 @@ fn completion_for(
                     0,
                 ));
             };
+            let Some(data) = data else {
+                return Some((
+                    Completion::http_client_exit(HttpClientExit::response(status)),
+                    observed_bytes,
+                ));
+            };
+            let mut ext = Namespace::new();
             if let Some(content_type) = content_type {
                 ext.insert(
                     String::from("content_type"),
@@ -1929,6 +1938,32 @@ graph bounded_request : App {
                 assert!(
                     matches!(terminal.data.materialized_value(), Some(Value::TaggedUnion(value)) if value.case == expected),
                     "status {status}: {terminal:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn no_content_skips_the_decoder_for_typed_and_untyped_responses() {
+        let mut request = request(String::from("http://example.test"), b"");
+        request.codec = "json".into();
+        for status in [204, 205] {
+            for ty in [None, Some(&crate::datatype::DataType::INT)] {
+                let (completion, _) = completion_for(
+                    CallResult::Response {
+                        status,
+                        version: HttpVersion::Http1,
+                        headers: BTreeMap::new(),
+                        body: vec![],
+                    },
+                    &request,
+                    ty,
+                    rastok_core::json::DeserializationPolicy::Strict,
+                )
+                .unwrap();
+                assert_eq!(
+                    completion,
+                    Completion::http_client_exit(HttpClientExit::response(status))
                 );
             }
         }

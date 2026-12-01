@@ -79,6 +79,12 @@ pub enum HttpClientExit {
 }
 
 impl HttpClientExit {
+    /// These successful responses end the Call without a representation to decode.
+    #[must_use]
+    pub const fn no_content(status: i64) -> bool {
+        matches!(status, 204 | 205)
+    }
+
     /// Classifies an already admitted and decoded response. Decode failure
     /// must be selected before this function, even for a server-error status.
     #[must_use]

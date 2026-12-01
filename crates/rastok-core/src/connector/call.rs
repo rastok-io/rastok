@@ -139,6 +139,27 @@ impl CallSemantics {
             .find_map(|(name, production)| (*name == port).then_some(*production))
     }
 
+    /// Refines the case-level frame guarantee from the actual terminal value.
+    /// A bodyless HTTP success is still a Completed Call.
+    #[must_use]
+    pub fn terminal_production(
+        self,
+        production: FrameProduction,
+        value: &crate::value::Value,
+    ) -> FrameProduction {
+        if self.terminal_data == TerminalData::HttpStatus
+            && let crate::value::Value::TaggedUnion(exit) = value
+            && exit.case == "Completed"
+            && let [(key, crate::value::Value::Int(status))] = exit.payload.as_slice()
+            && key == "status"
+            && super::stdlib::HttpClientExit::no_content(*status)
+        {
+            FrameProduction::Never
+        } else {
+            production
+        }
+    }
+
     /// Complete frame inventory, including ports absent from a given batch.
     #[must_use]
     pub const fn frame_ports(self) -> &'static [(&'static str, FrameProduction)] {

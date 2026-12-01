@@ -43,7 +43,7 @@ Calls on one instance are serialized; [queue time counts toward `timeout`](../ex
 
 | Mode | Output cardinality |
 |---|---|
-| all | `out`: exactly one on `Completed` or `ServerError`; exactly one final `exit` per Call |
+| all | Status 204 or 205: `Completed` with no `out`. Other `Completed` and `ServerError`: one `out`. Every Call ends with one `exit`. |
 
 ## Exit union
 

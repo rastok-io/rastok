@@ -46,7 +46,10 @@ impl Execution<'_> {
                 .iter()
                 .filter(|emission| emission.port == port.port)
                 .count();
-            if !production.accepts_count(terminal_case, count) {
+            if !call
+                .terminal_production(production, value)
+                .accepts_count(terminal_case, count)
+            {
                 return Err(violation(&format!(
                     "Call terminal `{terminal_case}` contradicts the Contract's cardinality on `{}`: found {count} frame(s)",
                     port.port,

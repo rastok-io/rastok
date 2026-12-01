@@ -680,16 +680,16 @@ impl RetryView {
         let Some(terminal) = emissions.last() else {
             return Err(Error::Batch);
         };
+        let value = terminal
+            .envelope
+            .data()
+            .materialized_value()
+            .ok_or(Error::Batch)?;
         if terminal.port.name() != state.policy.call.terminal()
             || emissions[..emissions.len() - 1]
                 .iter()
                 .any(|emission| emission.port.name() == state.policy.call.terminal())
-            || terminal
-                .envelope
-                .data()
-                .materialized_value()
-                .and_then(|value| state.policy.call.terminal_case(value))
-                != state.terminal.as_deref()
+            || state.policy.call.terminal_case(value) != state.terminal.as_deref()
         {
             return Err(Error::Batch);
         }
@@ -706,13 +706,17 @@ impl RetryView {
             .frame_ports()
             .iter()
             .any(|(port, production)| {
-                !production.accepts_count(
-                    state.terminal.as_deref().unwrap_or(""),
-                    frames
-                        .iter()
-                        .filter(|frame| frame.port.name() == *port)
-                        .count(),
-                )
+                !state
+                    .policy
+                    .call
+                    .terminal_production(*production, value)
+                    .accepts_count(
+                        state.terminal.as_deref().unwrap_or(""),
+                        frames
+                            .iter()
+                            .filter(|frame| frame.port.name() == *port)
+                            .count(),
+                    )
             })
         {
             return Err(Error::Batch);

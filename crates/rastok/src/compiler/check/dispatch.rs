@@ -20,16 +20,16 @@ impl Checker<'_, '_> {
                 }
             }
             SynDispatch::Linear { statements, .. } => {
-                let Some((target, case)) =
+                let Some((target, case, body)) =
                     statements.iter().find_map(|statement| match statement {
                         SynStatement::Assign {
                             target,
-                            value: SynValue::Tagged { case, .. },
+                            value: SynValue::Tagged { case, body },
                             ..
                         } if target.segments.len() == 1
                             && target.segments[0].text == call.terminal() =>
                         {
-                            Some((target, case))
+                            Some((target, case, body))
                         }
                         _ => None,
                     })
@@ -42,10 +42,37 @@ impl Checker<'_, '_> {
                             if target.segments.len() == 1 && target.segments[0].text == *port
                             && !matches!(value, SynValue::Nothing(_))
                     )).count();
-                    if production.accepts_count(&case.text, found) {
+                    // A dynamic status is checked with the actual terminal at publication.
+                    let accepts = |count| {
+                        if contract.as_str() == crate::connector::stdlib::HTTP_CLIENT_CONNECTOR_ID
+                            && case.text == "Completed"
+                        {
+                            let status = body.entries.iter().find_map(|entry| match entry {
+                                StructEntry::Field {
+                                    key,
+                                    value: SynValue::Expr(e),
+                                } if key.segments.len() == 1
+                                    && key.segments[0].text == "status" =>
+                                {
+                                    e.text.parse::<i64>().ok()
+                                }
+                                _ => None,
+                            });
+                            if status
+                                .is_some_and(crate::connector::stdlib::HttpClientExit::no_content)
+                            {
+                                return count == 0;
+                            }
+                            if status.is_none() {
+                                return count <= 1;
+                            }
+                        }
+                        production.accepts_count(&case.text, count)
+                    };
+                    if accepts(found) {
                         continue;
                     }
-                    let expected = usize::from(production.accepts_count(&case.text, 1));
+                    let expected = usize::from(accepts(1));
                     let detail = if expected == 1 {
                         let count = if found == 0 {
                             "none".to_owned()
