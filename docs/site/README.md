@@ -1,30 +1,20 @@
 # Public documentation content contract
 
-Version: 2 November 2026. This directory belongs to the Rastok repository.
-The separate `rastok-site` repository consumes it at one explicit Git revision,
+The documentation site reads this directory at one explicit Git revision,
 together with `examples/`, the referenced goldens and the editor grammar.
 There is no site runtime, Node dependency, MDX or component import here.
 
-## Public destination handoff: 18 September 2026
+## Public destinations
 
 The confirmed documentation destination is `https://docs.rastok.com`; the
 homepage is `https://www.rastok.com`. The source and release destinations are
 recorded in the [release inventory](../architecture/release-qualification.md#public-destinations-and-opening-gate).
 No front-matter field changes with this handoff.
 
-For the authorized 5 November opening, prefer a minimal Starlight deployment
-serving General (Overview, Getting Started and the debugger tour), ten
-User Guide chapters, eight examples and Reference (seven index-level pages
-and six Connector pages). If that cannot be ready,
-serve a 301 from the documentation domain to the actual gallery page on
-`www.rastok.com`, replacing it with the documentation site in November. The
-fallback gallery path must be confirmed in `rastok-site`, not invented here.
-The bare `rastok.com` domain's 301 target is `https://www.rastok.com`.
-
-This is a deployment requirement for the separate site repository, not a
-completed DNS, redirect or deployment change. The documentation URL must
-resolve before crates are published; verification remains an opening gate.
-No deployment or publication is authorized by these local file changes.
+The site serves General, the User Guide, Examples and Reference. The bare
+`rastok.com` domain's redirect target is `https://www.rastok.com`. Check
+that the public documentation URL resolves before publishing a release.
+Editing these Markdown sources does not deploy the site.
 
 ## Page schema
 
@@ -71,10 +61,9 @@ paste a whole graph or trace into the Markdown body. `golden` identifies the
 representative scenario; `--compare` takes its directory and checks **all**
 scenario files named `<simulation>.<scenario>.rkc`.
 
-No additional field has been introduced. Any extension is documented here
-before use and reported to Yoann for coordination with the site consumer.
-The page set can grow while preparing the opening; all eight gallery pages
-must exist before the release candidate. Do not publish incomplete placeholders.
+Document a new field here and coordinate it with the site consumer before
+using it. All eight gallery pages must exist before the release candidate.
+Do not publish incomplete placeholders.
 
 ## Body contract
 
