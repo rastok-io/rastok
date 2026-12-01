@@ -131,6 +131,13 @@ fn the_httpclient_migration_quotes_the_refusal_for_the_old_mock() {
         panic!("expected just the constructor refusal: {errors:?}");
     };
     assert_eq!(diagnostic.code().as_str(), "E-PORT-TYPE");
+    assert!(
+        diagnostic
+            .message()
+            .contains("`DecodeFailed` requires field `message: string`"),
+        "{}",
+        diagnostic.message()
+    );
     let line = format!("error[{}]: {}", diagnostic.code(), diagnostic.message());
     assert!(page.lines().any(|quoted| quoted == line), "{line}");
     let new_case = r#"DecodeFailed { message = "…" }"#;

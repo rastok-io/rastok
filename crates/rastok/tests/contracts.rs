@@ -480,7 +480,7 @@ lab g {{
     refusal_with(
         "graph g : App { operator o { output out: FileExit\n on in { out = Completed { status = 200 } } }\n in -> o -> out }",
         "E-PORT-TYPE",
-        "closed payload",
+        "`Completed` has no field `status`",
     );
 }
 
