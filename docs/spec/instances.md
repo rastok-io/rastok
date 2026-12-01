@@ -67,7 +67,8 @@ Their absence has one meaning each:
 - without a key, omitting `lifetime` means the singleton is persistent;
   an owner with a key must declare its lifetime;
 - no `closing` means no drain/cancel/settlement budget is invented. Every
-  finite owner whose subtree contains a `Process` must declare it; an owner
+  finite owner whose subtree contains an outbound Connector must declare it,
+  including the App itself; an owner
   without such calls may omit it and closes at natural quiescence. A persistent
   owner may declare it for explicit `stop`. Both durations are positive and
   required; there are no action fields or defaults.
@@ -409,8 +410,8 @@ drained, cancelled, settled, or retained according to their own protocol and
 the closing contract. Expiry itself never suppresses a Connector's terminal
 `exit` or a Saga compensation.
 
-Every `Process` in the subtree of a finite owner requires an explicit
-`closing` policy on that owner. Its per-call `timeout` remains independent and
+An outbound Connector in the subtree of a finite owner requires an explicit
+`closing` policy on that owner. A Process's per-call `timeout` remains independent and
 optional: it bounds an individual invocation during normal operation, while
 `closing` bounds how the whole instance retires all admitted work.
 

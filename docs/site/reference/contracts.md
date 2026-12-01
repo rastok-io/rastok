@@ -14,6 +14,9 @@ The [standard exit types](stdlib.md#types) are available
 by name without imports. The physical Driver selection does not change those
 type definitions.
 
+A finite owner of an outbound Connector declares the drain and settlement
+budgets in `closing`. This applies to the App as well as nested owners.
+
 A setting's latest phase is its evaluation ceiling: plan, boot, instance or
 invocation. A setting may depend on values available by that phase, but
 not on values that become available later. The compiler selects the earliest phase where its expression

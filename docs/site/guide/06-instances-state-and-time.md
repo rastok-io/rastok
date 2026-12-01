@@ -87,7 +87,8 @@ allows canceled Calls to settle. Both durations are positive. A confirmed
 terminal outcome stays its normal typed exit; an unconfirmed outcome at the
 settlement deadline becomes `OutcomeUnknown`.
 
-A finite owner containing Process requires this policy. Children close
+A finite owner needs this policy when it is an outbound Connector or owns
+one in its subtree. The rule includes the root App. Children close
 before their parent, and later arrivals wait for a successor generation.
 Closure is neither a rollback nor permission to drop the old generation's
 outcomes. The full sequence is in `docs/spec/instances.md` §7.1.

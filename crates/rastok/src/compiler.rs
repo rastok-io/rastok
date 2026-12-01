@@ -322,7 +322,14 @@ pub fn compile_with_assets(
                 }
                 _ => None,
             };
-            bag.push(explanation.unwrap_or_else(|| type_resolution_diagnostic(&error, &hir)));
+            let mut diagnostic =
+                explanation.unwrap_or_else(|| type_resolution_diagnostic(&error, &hir));
+            if let PlanValidationError::MissingClosingPolicy { owner, .. } = &error
+                && let Some(name) = declared_owner(&unit, &hir.app.name, owner)
+            {
+                diagnostic = diagnostic.with_span(name.span);
+            }
+            bag.push(diagnostic);
             return Err(bag);
         }
         Err(error) => {
@@ -778,6 +785,32 @@ fn resolved_expression_depth_diagnostic(depth: usize) -> Diagnostic {
     .with_field("depth", depth.to_string())
 }
 
+fn declared_owner<'a>(unit: &'a Unit, app: &str, path: &str) -> Option<&'a syntax::Name> {
+    fn descend<'a>(graph: &'a syntax::GraphDecl, path: &str) -> Option<&'a syntax::Name> {
+        if path.is_empty() {
+            return Some(&graph.name);
+        }
+        let (first, rest) = path.split_once('.').unwrap_or((path, ""));
+        graph.body.iter().find_map(|item| match item {
+            syntax::GraphItem::Graph(g) if g.name.text == first => descend(g, rest),
+            syntax::GraphItem::Operator(n) if rest.is_empty() && n.name.text == first => {
+                Some(&n.name)
+            }
+            syntax::GraphItem::Connector(n) if rest.is_empty() && n.name.text == first => {
+                Some(&n.name)
+            }
+            _ => None,
+        })
+    }
+    unit.files
+        .iter()
+        .flat_map(|(_, file)| &file.decls)
+        .find_map(|decl| match decl {
+            syntax::TopDecl::Graph(graph) if graph.name.text == app => descend(graph, path),
+            _ => None,
+        })
+}
+
 fn type_resolution_diagnostic(error: &PlanValidationError, hir: &Hir) -> Diagnostic {
     match error {
         PlanValidationError::UnwiredOutput { node, port } => Diagnostic::new(
@@ -882,7 +915,9 @@ fn type_resolution_diagnostic(error: &PlanValidationError, hir: &Hir) -> Diagnos
         )
         .with_field("name", owner)
         .with_field("detail", "missing resolved admission signature"),
-        PlanValidationError::MissingClosingPolicy { connector, owner } => Diagnostic::new(
+        PlanValidationError::MissingClosingPolicy { connector, owner } => {
+            let owner = if owner.is_empty() { &hir.app.name } else { owner };
+            Diagnostic::new(
             check::E_INSTANCE,
             Phase::Check,
             format!(
@@ -893,7 +928,7 @@ fn type_resolution_diagnostic(error: &PlanValidationError, hir: &Hir) -> Diagnos
         .with_field(
             "detail",
             format!("outbound Connector `{connector}` can remain open during closure"),
-        ),
+        )},
         PlanValidationError::AmbiguousJoinMetadataRead { owner, field } => Diagnostic::new(
             check::E_META_ZONE,
             Phase::Check,

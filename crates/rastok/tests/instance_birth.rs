@@ -86,6 +86,27 @@ fn every_keyed_owner_names_its_lifetime() {
 }
 
 #[test]
+fn a_closable_app_owning_an_http_call_is_named_at_its_declaration() {
+    let source = r#"graph orders : App {
+  input in: string; lifetime = { kind = age; max = duration("1h") }
+  connector client : HttpClient { url = "http://example.test"; codec = string
+    timeout = duration("1s"); behavior = deterministic }
+  in -> client; client.out -> nothing; client.exit -> nothing
+}"#;
+    let errors = compile(source).expect_err("no closing budgets");
+    let d = errors
+        .diagnostics()
+        .iter()
+        .find(|d| d.code().as_str() == "E-INSTANCE")
+        .unwrap();
+    assert!(
+        has_field(d, "name", "orders") && d.message().contains("client"),
+        "{d:?}"
+    );
+    assert!(source[d.spans()[0].range()].contains("orders"));
+}
+
+#[test]
 fn declaring_the_old_persistent_policy_keeps_its_hash() {
     assert_eq!(
         compile(JOIN).unwrap().hash.to_string(),

@@ -41,6 +41,9 @@ Driver and the Lab deliver `Completed` with the status and no `out` frame.
 State cells require an explicit initial value. An uninitialized `var` is
 refused at its declaration instead of faulting when a handler first reads it.
 
+A missing `closing` policy names and points to the finite owner, including
+the root App, when its subtree contains an outbound Connector.
+
 HttpClient's `DecodeFailed` terminal now carries `message: string`. A
 request that cannot be encoded names its input and codec; a response
 that cannot be read names the output or the rejected declared member
