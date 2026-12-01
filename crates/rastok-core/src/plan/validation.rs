@@ -1222,6 +1222,25 @@ fn verify_instance_key_types(
                         .filter_map(|port| port.ty.clone())
                         .collect()
                 }
+                node::Kind::Graph
+                    if {
+                        let mut incoming = plan.nodes[index]
+                            .ports
+                            .iter()
+                            .filter(|p| p.direction == node::PortDirection::Input)
+                            .peekable();
+                        incoming.peek().is_some() && incoming.all(|p| p.ty.is_some())
+                    } =>
+                {
+                    // The boundary admits the value before fan-out. A downstream
+                    // Connector accepting variant must not erase the Graph's schema.
+                    plan.nodes[index]
+                        .ports
+                        .iter()
+                        .filter(|p| p.direction == node::PortDirection::Input)
+                        .filter_map(|p| p.ty.clone())
+                        .collect()
+                }
                 // Nested Graph admission types are closed by the compiler from
                 // the scoped crossing routes before transport. The owner tree
                 // preserves the boundary even though the spatial DAG is flat.

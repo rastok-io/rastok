@@ -44,6 +44,9 @@ refused at its declaration instead of faulting when a handler first reads it.
 A missing `closing` policy names and points to the finite owner, including
 the root App, when its subtree contains an outbound Connector.
 
+A nested Graph checks its instance key against its declared inputs, not the
+input of a Connector to which it forwards the envelope.
+
 An envelope can set metadata and carry a declared struct in its `data`
 field. Its payload is checked against the port, as in other emissions.
 

@@ -25,7 +25,9 @@ belong to that selected parent instance: an unkeyed child is a singleton
 inside each parent, not a global singleton shared by both tenants. Each
 Node has an instance: an Operator owns its mailbox and state; a Connector
 owns its open exchanges. A Graph owns
-containment and lifecycle, not a shared application transaction.
+containment and lifecycle, not a shared application transaction. The declared
+input of a nested Graph types its key even if its first route goes straight
+to a Connector that accepts `variant`.
 
 These are logical owners, not a thread or process per key. The current
 hosted Worker executes transactions sequentially while external Calls can
