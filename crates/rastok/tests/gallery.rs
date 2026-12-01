@@ -8,6 +8,28 @@
 use std::path::Path;
 use std::process::Command;
 
+// Compare complete stdout, including source lines, redaction and the first
+// differing record. Warnings go to stderr, not into the scenario transcript.
+fn assert_page_quotes_stdout(root: &Path, graph: &str, stdout: &[u8]) {
+    let page = match graph {
+        "echo" => "01-echo",
+        "file-pipeline" => "02-file-pipeline",
+        "keyed-retry" => "03-two-tenants",
+        "webhook-to-partner" => "04-webhook-to-partner",
+        "sensor-alarm" => "05-sensor-alarm",
+        "agent-gateway" | "agent-dialogue" => "06-agent-gateway",
+        "countdown" => "07-countdown",
+        "agent-http" => "08-model-adapter",
+        _ => unreachable!("each demo has a reader-facing page"),
+    };
+    let body = std::fs::read_to_string(root.join(format!("docs/site/examples/{page}.md"))).unwrap();
+    let actual = std::str::from_utf8(stdout).unwrap();
+    assert!(
+        body.contains(&format!("```text\n{actual}```")),
+        "{page} must quote:\n{actual}"
+    );
+}
+
 #[test]
 fn opening_examples_match_versioned_scenario_goldens() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -45,6 +67,7 @@ fn opening_examples_match_versioned_scenario_goldens() {
         }
         let output = command.output().unwrap();
         assert!(output.status.success(), "{graph}: {output:?}");
+        assert_page_quotes_stdout(&root, graph, &output.stdout);
         assert!(
             String::from_utf8_lossy(&output.stdout)
                 .contains(&format!("{count} scenario(s), 0 failed")),
@@ -165,6 +188,7 @@ fn each_gallery_break_it_edit_exposes_a_record_difference_without_saving() {
         }
         let output = command.output().unwrap();
         assert_eq!(output.status.code(), Some(1), "{graph}: {output:?}");
+        assert_page_quotes_stdout(&root, graph, &output.stdout);
         let text = String::from_utf8_lossy(&output.stdout);
         for expected in [
             "golden divergence: record ",

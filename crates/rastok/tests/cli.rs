@@ -50,8 +50,14 @@ fn new_creates_one_executable_graph_with_a_lab_without_overwriting() {
     let source = std::fs::read_to_string(&path).unwrap();
     assert!(source.contains("graph hello_world : App"));
     assert!(source.contains("lab hello_world"));
+    let checked = rastok().arg("check").arg(&path).output().unwrap();
+    assert!(
+        checked.status.success() && checked.stderr.is_empty(),
+        "{checked:?}"
+    );
     let simulated = rastok().arg("simulate").arg(&path).output().unwrap();
     assert!(simulated.status.success(), "{simulated:?}");
+    assert!(simulated.stderr.is_empty(), "{simulated:?}");
     assert!(
         String::from_utf8_lossy(&simulated.stdout).contains("PASS hello_world.roundtrip_greeting")
     );

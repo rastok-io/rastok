@@ -1,6 +1,6 @@
-// Chapter 6: resident processes, not one job per turn.
-// `cat` is the real generic transport probe. The Lab supplies imagined model
-// replies; these are not Codex's wire protocol or proof of model memory.
+// Each tenant keeps its own resident process across turns. The real child, cat, echoes each line.
+// The Lab scripts distinct replies and checks that closing one session leaves the other open.
+
 type Turn = struct { tenant: string, prompt: string }
 type Message = struct { tenant: string, text: string }
 type Reply = struct { tenant: string, answer: string }

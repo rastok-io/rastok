@@ -14,7 +14,7 @@ limits:
 order: 3
 ---
 
-This program handles requests from two tenants independently, repeating Alice's timed-out request while Bob's completes.
+In `examples/keyed-retry.rkg`, Bob's request completes while Alice's waits for a retry. The reference traces for this example are filed under `two-tenants`.
 
 A file pipeline is easy to follow one request at a time. What happens when
 Alice's partner stalls while Bob's request is ready? This chapter adds
