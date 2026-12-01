@@ -32,6 +32,10 @@ An expression:
 The admitted CEL-compatible core includes literals, paths,
 member/index access, optional access and default, arithmetic, comparisons, short-circuit logic,
 ternary expressions, lists, maps and the existing bounded functions.
+`x in items` tests whether an array contains an element equal to `x`.
+`k in entries` tests for a map key, not a map value. Both return a boolean;
+an empty collection returns false. A known incompatible operand is refused
+at check. Membership binds at the comparison level and introduces no name.
 Strings have three boolean member functions: `contains`, `startsWith` and
 `endsWith`. The receiver and the argument must both be strings.
 Member selection does not require a binding. A computed receiver is
@@ -104,8 +108,8 @@ dynamic by spelling.
 The differential harness pins dev-only `cel-interpreter = 0.10.0` with
 default features disabled. It compares independent parse/evaluation results
 for literals, integer/unsigned/double arithmetic, string concatenation,
-comparisons, short-circuit boolean logic, ternaries, list/map indexing and
-`size`. Rastok's ordinary unit and conformance tests remain the authority;
+comparisons, short-circuit boolean logic, ternaries, indexing, array and
+map-key membership, and `size`. Rastok's ordinary unit and conformance tests remain the authority;
 the oracle detects accidental drift only in this named common subset.
 
 | Surface | Relationship to CEL | Rastok authority |
@@ -120,7 +124,8 @@ the oracle detects accidental drift only in this named common subset.
 | `has(object.member)` | explicit final-member presence on a typed object | D-2026-09-14-3; no implicit optional access |
 | `.?`, `[?…]`, `.orValue()` | CEL spellings and null conditions; ordinary nullable types, each step marked, unproven plain forms refused | D-2026-11-28-3 |
 | `as?` | Rastok extension | D-2026-11-28-3 |
-| other macros/comprehensions and `in` | not admitted in this build | named compile-time refusals |
+| `in` on arrays and map keys | same membership test | pinned oracle test and transported-plan tests |
+| iteration macros, including `exists` | not admitted in this build | named compile-time refusals |
 | `variant`, structs, enums and structural/tagged unions | Rastok payload semantics, not CEL types | [`types.md`](types.md) |
 | `%` on binary floats | Rastok extension | floating remainder evaluation and transported-plan tests |
 

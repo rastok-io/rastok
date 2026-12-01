@@ -1,0 +1,30 @@
+type Query = struct { needle: string, items: array<string>, labels: map<string, string> }
+graph membership : App {
+  input in: Query
+  output listed: bool
+  output keyed: bool
+  operator inspect {
+    input in: Query
+    output listed: bool
+    output keyed: bool
+    on in {
+      listed = data.needle in data.items
+      keyed = data.needle in data.labels
+    }
+  }
+  in -> inspect
+  inspect.listed -> listed
+  inspect.keyed -> keyed
+}
+lab membership {
+  scenario find_an_element {
+    app.in = { needle = "abc"; items = ["other", "abc"]; labels = { "x": "abc" } }
+    expect app.listed == true
+    expect app.keyed == false
+  }
+  scenario find_a_key {
+    app.in = { needle = "abc"; items = []; labels = { "abc": "other" } }
+    expect app.listed == false
+    expect app.keyed == true
+  }
+}

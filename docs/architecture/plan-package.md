@@ -463,7 +463,7 @@ expr       := [1, tagged_value]                   — literal
             | [15, expr, narrow_target]           — as?
 operator   := binop | [binop, left_type, right_type] // typed pair only for codes 1 to 7
 binop      := uint: 1 mul · 2 div · 3 rem · 4 add · 5 sub · 6 eq · 7 ne ·
-                    8 lt · 9 le · 10 gt · 11 ge · 12 and · 13 or
+                    8 lt · 9 le · 10 gt · 11 ge · 12 and · 13 or · 16 in
 function   := 1   // duration
             | 2   // timestamp
             | 3   // size

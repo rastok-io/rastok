@@ -4,6 +4,24 @@
 use rastok::{compiler::compile, connector::contract::ContractCatalog, expr, plan};
 
 #[test]
+fn collection_membership_survives_package_validation() {
+    let p = compile(
+        &[include_str!(
+            "fixtures/language_0_2/collection-membership.rkg"
+        )],
+        &ContractCatalog::try_m0().unwrap(),
+    )
+    .unwrap();
+    let (decoded, hash) = plan::decode(&plan::encode(&p.plan, &p.hash)).unwrap();
+    assert_eq!(hash, p.hash);
+    let runs = rastok::lab::run(&decoded, plan::GraphVersion(1), &p.labs[0]);
+    assert_eq!(runs.len(), 2);
+    for run in runs {
+        assert!(run.report.passed(), "{:?}", run.report.failures);
+    }
+}
+
+#[test]
 fn an_optional_struct_cast_reads_nested_members_by_value_for_maps_and_structs() {
     let source = r#"type Result = struct { inner: struct { n: long } }
 graph app : App { input in: variant; output out: bool

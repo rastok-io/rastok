@@ -20,10 +20,14 @@ associate left to right; the conditional's false branch associates right.
 | Unary | `!value`, `-value` | Boolean negation; numeric or duration negation |
 | Multiplication | `*`, `/`, `%` | Numeric operations in the operands' common integer or floating type |
 | Addition | `+`, `-` | Numeric operations in the common type, string concatenation, supported timestamp/duration arithmetic |
-| Relation and type test | `==`, `!=`, `<`, `<=`, `>`, `>=`, `is T` | Equality, ordering and type/case test share this parser level |
+| Comparison | `==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `is T` | Equality, ordering, membership and type/case tests |
 | Conjunction | `a && b` | Short-circuits when `a` is false |
 | Disjunction | `a \|\| b` | Short-circuits when `a` is true |
 | Conditional | `test ? yes : no` | Evaluates only the selected branch |
+
+`"red" in ["red", "blue"]` is true: an array tests its elements.
+`"red" in {"color": "red"}` is false: a map tests its keys, so
+`"color" in {"color": "red"}` is true. Neither form introduces an iteration variable.
 
 An unsupported operand combination reports the written operator and types,
 for example `` `+` does not accept array<string> and array<string> ``. List
@@ -281,7 +285,7 @@ position.
 |---|---|
 | Regular expression matching (`s.matches(pattern)`) | Not part of the three string predicates in D-2026-11-28-1 |
 | Per-item fan-out (`foreach` is reserved); `for item in` is not accepted | `docs/spec/grammar.md`, reserved-keyword section |
-| Expression macros `exists`, `exists_one`, `all`, `map`, `filter` and the `in` operator | `docs/spec/grammar.md`, expression production; current subset in `docs/spec/expressions.md` §1.1 |
+| Expression macros `exists`, `exists_one`, `all`, `map` and `filter` | `docs/spec/grammar.md`, expression production; current subset in `docs/spec/expressions.md` §1.1 |
 | jq, SQL and additional registered guest-language implementations | `docs/spec/expressions.md` §§2–3 |
 | `map<string, array<scalar>>` metadata leaves | `docs/spec/envelope.md` §0 |
 | Unit/App boot values using `env` or `secret` outside the declared settings | `docs/spec/expressions.md` §1 |

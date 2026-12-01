@@ -1088,6 +1088,8 @@ pub enum BinaryOp {
     Gt,
     /// `>=`
     Ge,
+    /// `in`: array elements or map keys.
+    In,
     /// `&&`, short-circuit.
     And,
     /// `||`, short-circuit.
@@ -1108,6 +1110,7 @@ impl fmt::Display for BinaryOp {
             Self::Le => "<=",
             Self::Gt => ">",
             Self::Ge => ">=",
+            Self::In => "in",
             Self::And => "&&",
             Self::Or => "||",
         })
@@ -1741,6 +1744,24 @@ fn resolve_contextual_literals(
             }
         }
         Expr::Binary {
+            op: BinaryOp::In,
+            left,
+            right,
+            ..
+        } => {
+            let list_context = matches!(right.as_ref(), Expr::List(_))
+                .then(|| check(left, signature, Some(text)).ok().map(DataType::array))
+                .flatten();
+            resolve_contextual_literals(right, signature, list_context.as_ref(), text)?;
+            let container = check(right, signature, Some(text)).ok();
+            resolve_contextual_literals(
+                left,
+                signature,
+                container.as_ref().and_then(membership_member),
+                text,
+            )?;
+        }
+        Expr::Binary {
             op, left, right, ..
         } => {
             let comparison = matches!(op, BinaryOp::Eq | BinaryOp::Ne);
@@ -1863,7 +1884,14 @@ fn resolve_narrowed_reads(expr: &mut Expr, signature: &Signature) {
                 let a = without_optional_null(&lhs);
                 let b = without_optional_null(&rhs);
                 let mut actual = (lhs.clone(), rhs.clone());
-                if let Some(common) = a.common_numeric_type(b) {
+                if *op == BinaryOp::In {
+                    if let Some(member) = membership_member(&rhs)
+                        && lhs.is_assignable_to(member)
+                        && lhs.changes_carrier_to(member)
+                    {
+                        widen_operand(left, &lhs, member);
+                    }
+                } else if let Some(common) = a.common_numeric_type(b) {
                     for (operand, from, actual) in
                         [(left, &lhs, &mut actual.0), (right, &rhs, &mut actual.1)]
                     {
@@ -2191,6 +2219,7 @@ enum Tok<'a> {
     Percent,
     EqEq,
     NotEq,
+    In,
     Lt,
     Le,
     Gt,
@@ -2568,13 +2597,7 @@ fn lex(text: &str) -> Result<Vec<Spanned<'_>>, Vec<Diagnostic>> {
                     "true" => Tok::True,
                     "false" => Tok::False,
                     "null" => Tok::Null,
-                    "in" => {
-                        return Err(vec![Diagnostic {
-                            kind: DiagnosticKind::General,
-                            message: String::from("`in` is outside this build's subset"),
-                            range: start..pos,
-                        }]);
-                    }
+                    "in" => Tok::In,
                     word => Tok::Ident(word),
                 }
             }
@@ -2812,6 +2835,7 @@ fn comparison(token: Option<&Tok<'_>>) -> Option<BinaryOp> {
         Tok::Le => BinaryOp::Le,
         Tok::Gt => BinaryOp::Gt,
         Tok::Ge => BinaryOp::Ge,
+        Tok::In => BinaryOp::In,
         _ => return None,
     })
 }
@@ -3072,6 +3096,7 @@ impl<'a> ExprParser<'_, 'a> {
                 PeerContext::Comparison(BinaryOp::Eq | BinaryOp::Ne) => {
                     ty.as_ref().map(without_optional_null)
                 }
+                PeerContext::Comparison(BinaryOp::In) => ty.as_ref().and_then(membership_member),
                 _ => ty.as_ref(),
             };
             let declared = self.tokens[range.end - 1].declared_numeric;
@@ -3445,7 +3470,8 @@ impl<'a> ExprParser<'_, 'a> {
                     | BinaryOp::Lt
                     | BinaryOp::Le
                     | BinaryOp::Gt
-                    | BinaryOp::Ge,
+                    | BinaryOp::Ge
+                    | BinaryOp::In,
                 ..
             }
         ) {
@@ -5170,8 +5196,23 @@ fn needs_operand_types(op: BinaryOp, lhs: &DataType, rhs: &DataType) -> bool {
     }
 }
 
+fn membership_member(container: &DataType) -> Option<&DataType> {
+    match container {
+        DataType::Array(array) => Some(array.element()),
+        DataType::Bytes(_) => Some(&DataType::BYTE),
+        DataType::Map(map) => Some(map.key()),
+        _ => None,
+    }
+}
+
 fn binary_type(op: BinaryOp, lhs: &DataType, rhs: &DataType) -> Option<DataType> {
     use BinaryOp::{Add, And, Div, Eq, Ge, Gt, Le, Lt, Mul, Ne, Or, Rem, Sub};
+    if op == BinaryOp::In {
+        return (rhs == &DataType::Variant
+            || membership_member(rhs)
+                .is_some_and(|member| lhs == &DataType::Variant || lhs.is_assignable_to(member)))
+        .then_some(DataType::Bool);
+    }
     if matches!(lhs, DataType::Variant) || matches!(rhs, DataType::Variant) {
         return match op {
             Eq | Ne | Lt | Le | Gt | Ge | And | Or => Some(DataType::Bool),
@@ -5179,6 +5220,7 @@ fn binary_type(op: BinaryOp, lhs: &DataType, rhs: &DataType) -> Option<DataType>
         };
     }
     match op {
+        BinaryOp::In => unreachable!("handled above"),
         And | Or => (lhs == &DataType::Bool && rhs == &DataType::Bool).then_some(DataType::Bool),
         Eq | Ne => equality_compatible(lhs, rhs).then_some(DataType::Bool),
         Lt | Le | Gt | Ge => {
@@ -5700,6 +5742,34 @@ fn eval_binary(
         return Ok(EvalValue::Bool(if op == Eq { same } else { !same }));
     }
     let lhs = concrete_deep(eval_expr(left, bindings)?, bindings)?;
+    if op == BinaryOp::In {
+        // A key lookup does not read the values, even if one is still lazy.
+        let container = concrete(eval_expr(right, bindings)?, bindings)?;
+        let found = match container {
+            EvalValue::List(items) => {
+                for item in items {
+                    if structural_values_equal(&lhs, &concrete_deep(item, bindings)?, true) {
+                        return Ok(EvalValue::Bool(true));
+                    }
+                }
+                false
+            }
+            EvalValue::Bytes(bytes) => bytes
+                .iter()
+                .any(|b| structural_values_equal(&lhs, &EvalValue::Uint(u64::from(*b)), true)),
+            EvalValue::Map(entries) => {
+                matches!(lhs, EvalValue::String(ref key) if entries.contains_key(key))
+            }
+            EvalValue::KeyedMap(entries) => entries.iter().any(|(key, _)| values_equal(&lhs, key)),
+            other => {
+                return Err(fault(format!(
+                    "`in` needs an array or map, not {}",
+                    other.kind_name()
+                )));
+            }
+        };
+        return Ok(EvalValue::Bool(found));
+    }
     let rhs = concrete_deep(eval_expr(right, bindings)?, bindings)?;
     match op {
         Eq => Ok(EvalValue::Bool(structural_values_equal(&lhs, &rhs, true))),
@@ -5714,7 +5784,7 @@ fn eval_binary(
             }))
         }
         Add | Sub | Mul | Div | Rem => arithmetic(op, lhs, rhs),
-        And | Or => unreachable!("handled above"),
+        And | Or | BinaryOp::In => unreachable!("handled above"),
     }
 }
 
@@ -7924,6 +7994,10 @@ mod tests {
             "1.5 + 0.25",
             "\"a\" + \"b\"",
             "1 < 2 && 2 <= 2",
+            "1 in [1, 2]",
+            "3 in [1, 2]",
+            r#""key" in {"key": "value"}"#,
+            r#""value" in {"key": "value"}"#,
             "true ? 1 : 2",
             "[1, 2, 3][1]",
             "{\"a\": 1, \"b\": 2}[\"b\"]",
@@ -8933,12 +9007,76 @@ mod tests {
     }
 
     #[test]
+    fn array_membership_tests_elements_and_binds_like_a_comparison() {
+        for (source, expected) in [
+            ("2 in [1, 2, 2] && true", true),
+            ("1 + 2 in [2, 3]", true),
+            ("2 in [1] ? false : true", true),
+            ("2 in []", false),
+            ("[2] in [[1], [2]]", true),
+        ] {
+            assert_eq!(eval_const(source), EvalValue::Bool(expected), "{source}");
+        }
+    }
+
+    #[test]
+    fn map_membership_tests_keys_not_values() {
+        for (source, expected) in [
+            (r#""x" in {"x": false}"#, true),
+            (r#""value" in {"key": "value"}"#, false),
+            (r#""x" in {:}"#, false),
+        ] {
+            assert_eq!(eval_const(source), EvalValue::Bool(expected), "{source}");
+        }
+    }
+
+    #[test]
+    fn membership_reads_compact_bytes_and_non_string_keys() {
+        let sig = Signature::new()
+            .with("item", DataType::Variant)
+            .with("set", DataType::Variant);
+        let tree = compile_ok("item in set", &sig);
+        for (set, yes) in [
+            (EvalValue::Bytes(vec![3, 7]), true),
+            (
+                EvalValue::KeyedMap(vec![(EvalValue::Int(7), EvalValue::Null)]),
+                true,
+            ),
+            (
+                EvalValue::KeyedMap(vec![(EvalValue::Int(3), EvalValue::Int(7))]),
+                false,
+            ),
+        ] {
+            let bindings =
+                BTreeMap::from([("item".into(), EvalValue::Int(7)), ("set".into(), set)]);
+            assert_eq!(eval(&tree, &bindings).unwrap(), EvalValue::Bool(yes));
+        }
+    }
+
+    #[test]
+    fn membership_refuses_incompatible_operands_before_execution() {
+        for (source, left, right) in [
+            (r#""x" in [1, 2]"#, "string", "array<int>"),
+            (r#"1 in {"x": 1}"#, "int", "map<string,int>"),
+            (r#""x" in "xx""#, "string", "string"),
+        ] {
+            let e = compile(source, &Signature::new()).unwrap_err();
+            assert!(
+                e[0].message.contains("`in`")
+                    && e[0].message.contains(left)
+                    && e[0].message.contains(right),
+                "{source}: {e:?}"
+            );
+        }
+    }
+
+    #[test]
     fn the_guard_rails_refuse_explicitly() {
         let cases: &[(&str, &str)] = &[
             ("data.?text", "needs a nullable struct"),
             ("items.map(i, i * 2)", "outside this build's subset"),
             ("has(data)", "dotted member selector"),
-            ("1 in [1]", "outside this build's subset"),
+            ("items.exists(i, i > 0)", "outside this build's subset"),
         ];
         let signature = Signature::new()
             .with("data", customer_type())

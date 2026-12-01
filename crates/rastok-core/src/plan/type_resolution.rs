@@ -1275,6 +1275,7 @@ pub(super) fn resolved_expression_type(expr: &expr::Expr, input: &DataType) -> O
             | expr::BinaryOp::Gt
             | expr::BinaryOp::Ge
             | expr::BinaryOp::And
+            | expr::BinaryOp::In
             | expr::BinaryOp::Or => Some(DataType::Bool),
             _ => {
                 let left = resolved_expression_type(left, input)?;
@@ -1394,6 +1395,7 @@ fn intrinsic_expression_type(expr: &expr::Expr) -> Option<DataType> {
             | expr::BinaryOp::Gt
             | expr::BinaryOp::Ge
             | expr::BinaryOp::And
+            | expr::BinaryOp::In
             | expr::BinaryOp::Or => Some(DataType::Bool),
             _ => {
                 let left = intrinsic_expression_type(left)?;

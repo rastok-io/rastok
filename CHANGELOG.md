@@ -32,6 +32,9 @@ Connector Contracts remain **@1**.
 
 ### What the Lab and checker show
 
+`in` tests array elements or map keys. The iteration macro `exists` is
+not shipped.
+
 A conditional can return a list or map literal on one branch and null on
 the other when its destination is the corresponding optional collection.
 

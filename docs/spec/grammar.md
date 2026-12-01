@@ -1827,11 +1827,11 @@ expr_continuation ::= expr                                             // the re
 expr              ::= /* a Rastok expression (homegrown parser+checker+eval).
                        CEL-compatible subset : literals, member/index access, operators, ternary,
                        string member functions (contains, startsWith, endsWith),
-                       exists/all/map/filter/has/size macros,
+                       membership (element in array or key in map) at comparison precedence,
+                       has/size; iteration macros (exists/all/map/filter) are not shipped,
                        duration()/timestamp()/string(),
                        optional access and default (`.?` / `[?…]` / `.orValue()`), declared join aggregates.
-                       Macro iteration over a MAP is in SORTED-KEY order (an
-                       evaluator guarantee — golden-trace stability).
+                       The specified order for a future map iteration is sorted-key order.
                        `is <type-or-case>` tests/narrows; `as <type_ref>` needs a proof,
                        and `as? <type_ref>` returns an optional result. `.?`, `[?` and
                        `as?` are adjacent spellings, not the ternary question mark.
