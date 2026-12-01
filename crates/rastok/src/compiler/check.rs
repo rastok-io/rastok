@@ -402,6 +402,7 @@ fn check_with_keys(
     let mut checker = Checker::new(
         bag,
         registry,
+        app,
         keys,
         needs_key,
         app_types.clone(),
@@ -557,6 +558,7 @@ struct Checker<'bag, 'registry> {
     app_types: std::sync::Arc<BTreeMap<String, DataType>>,
     bag: &'bag mut Bag,
     registry: &'registry contract::ContractCatalog,
+    app_decl: &'registry GraphDecl,
     key_types: &'registry BTreeMap<node::OwnerPath, DataType>,
     needs_key: &'bag mut bool,
     checking_key: bool,
@@ -675,6 +677,7 @@ impl<'bag, 'registry> Checker<'bag, 'registry> {
     fn new(
         bag: &'bag mut Bag,
         registry: &'registry contract::ContractCatalog,
+        app_decl: &'registry GraphDecl,
         key_types: &'registry BTreeMap<node::OwnerPath, DataType>,
         needs_key: &'bag mut bool,
         app_types: std::sync::Arc<BTreeMap<String, DataType>>,
@@ -699,6 +702,7 @@ impl<'bag, 'registry> Checker<'bag, 'registry> {
             bag,
             app_types,
             registry,
+            app_decl,
             key_types,
             needs_key,
             checking_key: false,

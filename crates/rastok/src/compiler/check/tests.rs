@@ -25,6 +25,15 @@ fn a_connector_setting_uses_the_expected_integer_type_without_widening_a_computa
     // check used by resolve_pending_connector_attributes, without inventing one.
     let registry = contract::ContractCatalog::try_m0().unwrap();
     let keys = BTreeMap::new();
+    let tree = parse(
+        SourceId::new(0),
+        "graph app : App {}",
+        &registry,
+        &mut Bag::new(),
+    );
+    let [TopDecl::Graph(app)] = tree.decls.as_slice() else {
+        panic!("one test App")
+    };
     let signature = expr::Signature::new().with("data", DataType::INT);
     let check = |source: &str| {
         let span = Span::new(SourceId::new(0), 0..source.len());
@@ -37,6 +46,7 @@ fn a_connector_setting_uses_the_expected_integer_type_without_widening_a_computa
         let mut checker = Checker::new(
             &mut bag,
             &registry,
+            app,
             &keys,
             &mut needs_key,
             Default::default(),

@@ -898,11 +898,22 @@ impl Checker<'_, '_> {
             if let (Some(source_ty), Some(target_ty)) = (&selected_ty, target_ty)
                 && !source_ty.is_assignable_to(&target_ty)
             {
-                let names: Vec<_> = self
+                let mut names: Vec<_> = self
                     .resolved_types
                     .iter()
                     .map(|(name, ty)| (name.as_str(), ty))
                     .collect();
+                if let RouteDestination::Port(target) = destination {
+                    let path = match &target.owner {
+                        EndpointOwner::Graph(path) => path.to_string(),
+                        EndpointOwner::Node(path) => path.to_string(),
+                    };
+                    if let Some(name) = crate::compiler::SourceOwner::at(self.app_decl, &path)
+                        .and_then(|owner| owner.port_alias(target.port.name()))
+                    {
+                        names.sort_by_key(|(n, _)| *n != name);
+                    }
+                }
                 let difference =
                     crate::compiler::type_diagnostics::difference(source_ty, &target_ty, &names);
                 let source_ty = crate::compiler::type_diagnostics::describe(source_ty, &names);

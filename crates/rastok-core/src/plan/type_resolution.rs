@@ -894,6 +894,16 @@ fn expression_type(
             && let Some(resolved) = resolved_expression_type(&tree.root, input)
             && (resolved != DataType::Variant || tree.ty == DataType::Variant)
         {
+            // A bare input walk does not carry dispatch facts into record fields.
+            // Keep a more specific checked record here; dispatch validation
+            // independently re-derives every field under the actual guard.
+            if input == &DataType::Variant
+                && matches!(tree.root, expr::Expr::Struct(_))
+                && tree.ty != resolved
+                && tree.ty.is_assignable_to(&resolved)
+            {
+                return Ok(Some(tree.ty.clone()));
+            }
             return Ok(Some(resolved));
         }
         if tree.ty != DataType::Variant {

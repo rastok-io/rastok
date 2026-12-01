@@ -142,6 +142,9 @@ adapter, with no production API or package-format consequence.
 `string(max)` constrains character count, not syntax. MIME validation belongs
 to the reserved external Content-Type, not to a string conversion.
 
+Inside a positive struct type test, reading a declared field retains its
+type when the field is used to build a new struct.
+
 ### 1.2 Transaction time
 
 `now()` returns the civil timestamp `origin + logical instant`. It is a

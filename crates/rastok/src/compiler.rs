@@ -323,11 +323,11 @@ pub fn compile_with_assets(
                 _ => None,
             };
             let mut diagnostic =
-                explanation.unwrap_or_else(|| type_resolution_diagnostic(&error, &hir));
+                explanation.unwrap_or_else(|| type_resolution_diagnostic(&error, &hir, &unit));
             if let PlanValidationError::MissingClosingPolicy { owner, .. } = &error
                 && let Some(name) = declared_owner(&unit, &hir.app.name, owner)
             {
-                diagnostic = diagnostic.with_span(name.span);
+                diagnostic = diagnostic.with_span(name.name().span);
             }
             bag.push(diagnostic);
             return Err(bag);
@@ -785,33 +785,69 @@ fn resolved_expression_depth_diagnostic(depth: usize) -> Diagnostic {
     .with_field("depth", depth.to_string())
 }
 
-fn declared_owner<'a>(unit: &'a Unit, app: &str, path: &str) -> Option<&'a syntax::Name> {
-    fn descend<'a>(graph: &'a syntax::GraphDecl, path: &str) -> Option<&'a syntax::Name> {
+enum SourceOwner<'a> {
+    Graph(&'a syntax::GraphDecl),
+    Node(&'a syntax::Name, &'a [syntax::OperatorItem]),
+}
+
+impl<'a> SourceOwner<'a> {
+    fn name(&self) -> &'a syntax::Name {
+        match self {
+            Self::Graph(g) => &g.name,
+            Self::Node(name, _) => name,
+        }
+    }
+
+    fn port(&self, name: &str) -> Option<&'a syntax::PortDecl> {
+        match self {
+            Self::Graph(g) => g.body.iter().find_map(|i| match i {
+                syntax::GraphItem::Port(p) if p.name.text == name => Some(p),
+                _ => None,
+            }),
+            Self::Node(_, body) => body.iter().find_map(|i| match i {
+                syntax::OperatorItem::Port(p) if p.name.text == name => Some(p),
+                _ => None,
+            }),
+        }
+    }
+
+    fn port_alias(&self, name: &str) -> Option<&'a str> {
+        let ty = self.port(name)?.ty.as_ref()?;
+        match ty.alternatives.as_slice() {
+            [syntax::BaseType::Named(alias)] if !ty.optional => Some(&alias.text),
+            _ => None,
+        }
+    }
+
+    fn at(g: &'a syntax::GraphDecl, path: &str) -> Option<Self> {
         if path.is_empty() {
-            return Some(&graph.name);
+            return Some(SourceOwner::Graph(g));
         }
         let (first, rest) = path.split_once('.').unwrap_or((path, ""));
-        graph.body.iter().find_map(|item| match item {
-            syntax::GraphItem::Graph(g) if g.name.text == first => descend(g, rest),
+        g.body.iter().find_map(|item| match item {
+            syntax::GraphItem::Graph(g) if g.name.text == first => Self::at(g, rest),
             syntax::GraphItem::Operator(n) if rest.is_empty() && n.name.text == first => {
-                Some(&n.name)
+                Some(SourceOwner::Node(&n.name, &n.body))
             }
             syntax::GraphItem::Connector(n) if rest.is_empty() && n.name.text == first => {
-                Some(&n.name)
+                Some(SourceOwner::Node(&n.name, &n.body))
             }
             _ => None,
         })
     }
+}
+
+fn declared_owner<'a>(unit: &'a Unit, app: &str, path: &str) -> Option<SourceOwner<'a>> {
     unit.files
         .iter()
-        .flat_map(|(_, file)| &file.decls)
-        .find_map(|decl| match decl {
-            syntax::TopDecl::Graph(graph) if graph.name.text == app => descend(graph, path),
+        .flat_map(|(_, f)| &f.decls)
+        .find_map(|d| match d {
+            syntax::TopDecl::Graph(g) if g.name.text == app => SourceOwner::at(g, path),
             _ => None,
         })
 }
 
-fn type_resolution_diagnostic(error: &PlanValidationError, hir: &Hir) -> Diagnostic {
+fn type_resolution_diagnostic(error: &PlanValidationError, hir: &Hir, unit: &Unit) -> Diagnostic {
     match error {
         PlanValidationError::UnwiredOutput { node, port } => Diagnostic::new(
             check::E_UNWIRED_OUTPUT,
@@ -841,7 +877,10 @@ fn type_resolution_diagnostic(error: &PlanValidationError, hir: &Hir) -> Diagnos
             expected,
             found,
         } => {
-            let names: Vec<_> = hir.named_schemas.iter().map(|(name, schema)| (name.as_str(), schema.ty())).collect();
+            let owner = node.as_ref().map(ToString::to_string).unwrap_or_default();
+            let declared = declared_owner(unit, &hir.app.name, &owner).and_then(|d| d.port_alias(port.name()));
+            let mut names: Vec<_> = hir.named_schemas.iter().map(|(name, schema)| (name.as_str(), schema.ty())).collect();
+            if let Some(name) = declared { names.sort_by_key(|(n,_)| *n != name); }
             let difference = type_diagnostics::difference(found, expected, &names);
             let expected = type_diagnostics::describe(expected, &names);
             let found = type_diagnostics::describe(found, &names);
@@ -998,6 +1037,35 @@ fn internal_plan_diagnostic(error: &PlanValidationError) -> Diagnostic {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_port_type_conflict_names_the_written_alias_before_its_structural_twins() {
+        use super::*;
+        let source = "type Line = struct { id: string }\ntype Out = struct { id: string }\ngraph demo : App { input in: Out; output out: Out; in -> out }";
+        let registry = contract::ContractCatalog::try_m0().unwrap();
+        let mut bag = Bag::new();
+        let id = SourceId::new(0);
+        let unit = Unit {
+            files: vec![(id, parser::parse(id, source, &registry, &mut bag))],
+        };
+        let hir = check::check(&unit, &registry, &mut bag, None).unwrap();
+        let expected = hir
+            .named_schemas
+            .iter()
+            .find(|(name, _)| name == "Out")
+            .unwrap()
+            .1
+            .ty()
+            .clone();
+        let error = PlanValidationError::ConflictingPortTypes {
+            node: None,
+            port: crate::node::Port::new("out").unwrap(),
+            expected,
+            found: crate::datatype::DataType::Bool,
+        };
+        let message = type_resolution_diagnostic(&error, &hir, &unit);
+        assert!(message.message().contains("`Out`"), "{}", message.message());
+    }
+
     #[test]
     fn scenario_definitions_preserve_authored_dsl_without_affecting_the_plan() {
         let graph = "graph demo : App { input in: int; output out: int; in -> out }";
