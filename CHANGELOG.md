@@ -32,6 +32,9 @@ Connector Contracts remain **@1**.
 
 ### What the Lab and checker show
 
+State cells require an explicit initial value. An uninitialized `var` is
+refused at its declaration instead of faulting when a handler first reads it.
+
 HttpClient's `DecodeFailed` terminal now carries `message: string`. A
 request that cannot be encoded names its input and codec; a response
 that cannot be read names the output or the rejected declared member

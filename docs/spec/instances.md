@@ -479,8 +479,8 @@ finish before the parent's `l:stop`.
 
 The checker looks for an empty instance only in a keyed Operator with a
 `persistent` lifetime, because without a deadline the instance never
-closes on its own. A `var` has its plan-constant initial value at birth,
-or an unknown value otherwise.
+closes on its own. Every `var` starts with its declared plan-constant
+initializer. A declaration without one is refused at check time.
 Guards on those known values, literals and unit constants select an arm;
 guards that read the message, time, key, per-instance bindings or unknown
 state admit either outcome. The same rule applies to a consuming single-port
