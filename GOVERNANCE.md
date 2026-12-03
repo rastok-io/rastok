@@ -97,9 +97,11 @@ by doing so.
 Until the project grows, all communication happens through the
 canonical project repository:
 
-- **Issue tracker** — bugs, feature requests, design discussions.
-- **Merge or pull requests** — code and documentation changes.
-- **RFC threads** — open questions and significant design proposals,
+- **[Discussions](https://github.com/rastok-io/rastok/discussions)**:
+  questions, ideas, and programs you want to show.
+- **Issue tracker**: bugs, feature requests, design discussions.
+- **Merge or pull requests**: code and documentation changes.
+- **RFC threads**: open questions and significant design proposals,
   initially hosted in the issue tracker.
 
 A Discord, Slack, or mailing list may be added later if community size
