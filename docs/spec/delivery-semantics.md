@@ -214,7 +214,8 @@ replayed effect.
 
 Offering that open record to an outbound Driver is itself bounded. A
 `CallStart::Pending` verdict means no effect started: the record remains open
-and the dispatcher offers the same intent again after local capacity returns.
+and the dispatcher offers the same intent again after local capacity returns,
+unless cancellation has been requested for that Call.
 Only `Started` transfers ownership and enters the local exactly-once start
 fold. Consequently queue or byte pressure changes pacing but can never be
 reported as an external domain fact.
@@ -244,6 +245,9 @@ attempt with a new CallId; it does not give the old Call another closure.
 Requesting cancellation is not a closure. A deadline can be retried after
 a refusal. The Driver must treat cancellation as idempotent for that exact
 CallId, with no effect on an unknown or completed Call or a later attempt.
+From the first cancellation request, the dispatcher never offers that
+CallId for execution again, even if it was pending and a journal write or
+cancellation route fails. This does not suppress an observed completion.
 
 Bounded instance Closing uses the same close-once operation, not a parallel
 record state. At its settlement deadline an EGRESS still `open` becomes

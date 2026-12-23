@@ -37,6 +37,9 @@ the File, retry and cancellation issues below.
   retry schedule as an uninterrupted run.
 - If routing a cancellation fails at the drain deadline, retrying the
   deadline now requests cancellation before settlement begins.
+- A Call waiting for capacity can no longer start after cancellation.
+  For example, a queued file replacement cannot start during settlement
+  just because another operation released a worker.
 - Retrying a cancellation no longer signals the same process group again
   or queues another HTTP cancellation. A late response still follows the
   ordinary close-once rule.

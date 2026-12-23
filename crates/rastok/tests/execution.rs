@@ -181,6 +181,8 @@ impl OutboundDrivers for ProjectionRefusal {
 /// silent so bounded settlement has to produce `OutcomeUnknown`.
 #[derive(Default)]
 struct ClosingWorld {
+    defer_start: bool,
+    offers: usize,
     started: Vec<rastok::connector::exchange::CallId>,
     cancelled: Vec<rastok::connector::exchange::CallId>,
     answers: Vec<CallResponse>,
@@ -209,6 +211,10 @@ impl OutboundCall for ClosingWorld {
     }
 
     fn start(&mut self, intent: &CallOpen, _: &Envelope) -> CallStart {
+        self.offers += 1;
+        if self.defer_start {
+            return CallStart::Pending;
+        }
         self.started.push(intent.call_id);
         CallStart::Started
     }
@@ -2499,6 +2505,55 @@ graph draining : App {
             if transaction.owner_path.is_root()
                 && transaction.trigger == node::Trigger::Lifecycle(node::Lifecycle::Stop)
     )));
+}
+
+#[test]
+fn a_call_left_pending_is_not_started_after_its_drain_cancellation() {
+    use rastok::time::LogicalTime;
+    let compilation = compile(&[CLOSING_PROCESS], &ContractCatalog::try_m0().unwrap()).unwrap();
+    let mut journal = MemJournal::new(GraphVersion(1));
+    let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
+    let mut world = ClosingWorld {
+        defer_start: true,
+        ..ClosingWorld::default()
+    };
+    execution
+        .accept_input(&mut journal, string_submission("hello"))
+        .unwrap();
+    execution
+        .advance_to(
+            &mut journal,
+            &mut CallDriver(&mut world),
+            LogicalTime::from_nanoseconds(2_000_000_000),
+        )
+        .unwrap();
+    assert!(world.offers > 0);
+    assert_eq!(world.cancelled, [journal.open_calls()[0].call_id]);
+    let before = world.offers;
+    world.defer_start = false;
+    execution
+        .advance_to(
+            &mut journal,
+            &mut CallDriver(&mut world),
+            LogicalTime::from_nanoseconds(2_500_000_000),
+        )
+        .unwrap();
+    execution
+        .poll_drivers(&mut journal, &mut CallDriver(&mut world))
+        .unwrap();
+    assert!(world.started.is_empty(), "started after cancellation");
+    assert_eq!(world.offers, before);
+    assert!(source_exit_cases(&execution).is_empty());
+    execution
+        .advance_to(
+            &mut journal,
+            &mut CallDriver(&mut world),
+            LogicalTime::from_nanoseconds(3_000_000_000),
+        )
+        .unwrap();
+    assert_eq!(source_exit_cases(&execution), ["OutcomeUnknown"]);
+    assert!(journal.open_calls().is_empty());
 }
 
 #[test]
@@ -7403,6 +7458,44 @@ fn a_late_answer_is_a_reported_observation_not_a_silence() {
     assert_eq!(report.settled, 0);
     assert_eq!(report.discarded.len(), 1, "the late answer is visible");
     assert!(report.uncorrelated.is_empty());
+}
+
+#[test]
+fn a_refused_timeout_close_does_not_reenable_an_unstarted_call() {
+    let compilation = compile(&[TIMED_PROBE], &ContractCatalog::try_m0().unwrap()).unwrap();
+    let mut journal = FlakyJournal {
+        refuse_closes: true,
+        ..FlakyJournal::healthy(GraphVersion(1))
+    };
+    let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
+    let mut world = ClosingWorld {
+        defer_start: true,
+        ..ClosingWorld::default()
+    };
+    execution
+        .accept_input(&mut journal, submission("hi"))
+        .unwrap();
+    let timeout = rastok::time::LogicalTime::from_nanoseconds(5_000_000_000);
+    assert!(
+        execution
+            .advance_to(&mut journal, &mut CallDriver(&mut world), timeout)
+            .is_err()
+    );
+    assert_eq!(world.cancelled.len(), 1);
+    world.defer_start = false;
+    journal.refuse_closes = false;
+    execution
+        .poll_drivers(&mut journal, &mut CallDriver(&mut world))
+        .unwrap();
+    assert!(
+        world.started.is_empty(),
+        "the deadline already cancelled this Call"
+    );
+    execution
+        .advance_to(&mut journal, &mut CallDriver(&mut world), timeout)
+        .unwrap();
+    assert_eq!(source_exit_cases(&execution), ["TimeoutExpired"]);
 }
 
 #[test]
