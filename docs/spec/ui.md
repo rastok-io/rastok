@@ -147,6 +147,10 @@ live notification is published. SSE is bounded and never blocks execution;
 a missed notification creates no timeline hole. Reconnect obtains the current
 index and can read every recorded frame. This complete in-memory history is
 disposable debugger state, not another causal ledger or a durable backup.
+Simulation frames share the policy-filtered source and its token positions.
+Each frame retains its own hover values. Reading a historical frame never
+consults the live execution. Command acknowledgements do not announce a new
+frame; the revision stream does.
 
 ## 4. Source, graph and inspector
 

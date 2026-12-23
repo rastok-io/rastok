@@ -57,6 +57,9 @@ the File, retry and cancellation issues below.
 
 - Short links use less horizontal space. The graph keeps the same text and
   node sizes and reserves room for four-digit mailbox counts.
+- Long simulations keep one copy of the source index. Stepping updates the
+  highlighted lines and their values without rebuilding the whole source pane.
+  Every transition remains available in history.
 
 ### CLI
 

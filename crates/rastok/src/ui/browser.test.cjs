@@ -1051,7 +1051,19 @@ test('comparison aligns two keyed Loop instances and two read-only sessions at t
   await page.locator('[data-command="reset-scenario"]').click();
   await page.locator('#timeline-position').filter({ hasText: /Session 1 · transition 0$/ }).waitFor();
   await finish(page);
-  await page.locator('#compare-mode').selectOption('sessions');
+  // New headings must not label the previous pair's results during the fetch.
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/snapshot?session=*&boundary=*', async route => {
+    await waiting;
+    await route.continue();
+  });
+  try {
+    await page.locator('#compare-mode').selectOption('sessions');
+    assert.equal(await page.locator('.comparison-row').count(), 0);
+  } finally {
+    release();
+  }
   await page.locator('#comparison').filter({ hasText: /Aligned at transition/ }).waitFor();
   assert.match(await page.locator('#compare-left').innerText(), /Main.*Session 1/s);
   assert.equal(await page.locator('.comparison-row.different').count(), 0);
@@ -1590,6 +1602,38 @@ test('source positions, keyboard summaries and graph selection share the selecte
   await seek(page, 0);
   assert.equal(await page.locator('#source-code [aria-current="step"]').count(), 0);
   assert.match(await page.locator('#source-status').innerText(), /before admission/);
+});
+
+test('an already displayed revision does not fetch or redraw the graph again', async t => {
+  const page = await openTour(t);
+  await page.locator('#step').click();
+  await page.locator('#timeline-position').filter({ hasText: /transition 1$/ }).waitFor();
+  await page.waitForFunction(() => !refreshPromise);
+  const requests = [];
+  page.on('request', request => requests.push(new URL(request.url()).pathname));
+  const retained = await page.evaluate(async () => {
+    const drawing = document.querySelector('.graph-svg');
+    events.dispatchEvent(new MessageEvent('revision', { data: String(liveSnapshot.revision) }));
+    await refreshPromise;
+    return drawing === document.querySelector('.graph-svg');
+  });
+  assert.deepEqual(requests, []);
+  assert.ok(retained);
+});
+
+test('stepping keeps source tokens mounted and updates their selected values', async t => {
+  const page = await openTour(t, { width: 1440, height: 760 }, 'examples/echo.rkg');
+  const token = page.locator('#source-code [data-source-token]').filter({ hasText: /^data$/ }).first();
+  const anchor = await token.elementHandle();
+  assert.equal(await token.getAttribute('data-value-available'), 'false');
+  await finish(page);
+  assert.ok(await anchor.evaluate(element => element.isConnected));
+  assert.equal(await token.getAttribute('data-value-available'), 'true');
+  await token.focus();
+  assert.match(await page.locator('#source-tooltip').innerText(), /DATA path/);
+  await seek(page, 0);
+  assert.equal(await token.getAttribute('data-value-available'), 'false');
+  assert.equal(await page.locator('#source-code [aria-current=step]').count(), 0);
 });
 
 test('duplicate source renders preserve current-line scrolling and later manual scrolling', { timeout: 60000 }, async t => {

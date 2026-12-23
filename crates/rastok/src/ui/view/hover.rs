@@ -3,6 +3,147 @@
 use super::*;
 use crate::compiler::lexer::{Lexer, TokenKind};
 use crate::diagnostics::{Bag, SourceId};
+use serde_json::value::{RawValue, to_raw_value};
+
+// Only names from the validated plan and already filtered source belong to
+// this index. Values always come from the selected frame, never the live one.
+#[derive(Debug, PartialEq, Eq)]
+pub(in crate::ui) struct SourceIndex {
+    sources: JsonValue,
+    nodes: BTreeMap<String, Names>,
+    tokens: Vec<Token>,
+    lookups: Vec<(String, String)>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Token {
+    fields: JsonValue,
+    hover: Hover,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Hover {
+    Fixed(JsonValue),
+    Selected(usize),
+}
+
+#[derive(serde::Serialize)]
+struct Positioned<'a> {
+    #[serde(flatten)]
+    fields: &'a JsonValue,
+    value: &'a JsonValue,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Names {
+    ports: BTreeSet<String>,
+    vars: BTreeSet<String>,
+}
+
+impl SourceIndex {
+    pub(super) fn new(
+        sources: JsonValue,
+        plan: &ValidatedExecutionPlan,
+        definitions: &[SourceDefinition],
+    ) -> Self {
+        let nodes = plan
+            .nodes
+            .iter()
+            .map(|node| {
+                (
+                    node.path.to_string(),
+                    Names {
+                        ports: node
+                            .ports
+                            .iter()
+                            .map(|port| port.port.name().to_owned())
+                            .collect(),
+                        vars: node.vars().iter().map(|var| var.name.clone()).collect(),
+                    },
+                )
+            })
+            .collect();
+        let mut lookups = Vec::new();
+        let mut slots = BTreeMap::new();
+        let tokens = tokens(&sources, definitions)
+            .into_iter()
+            .map(|mut fields| {
+                let constant = fields
+                    .as_object_mut()
+                    .and_then(|map| map.remove("value"))
+                    .unwrap_or_default();
+                let hover = if fields["kind"] == "identifier"
+                    && let (Some(owner), Some(name)) =
+                        (fields["node_path"].as_str(), fields["name"].as_str())
+                {
+                    let preview = resolve(&JsonValue::Null, &nodes, owner, name);
+                    if preview["kind"] == "identifier" || preview["kind"] == "secret binding" {
+                        if is_type_name(name) {
+                            fields["kind"] = json!("type");
+                        }
+                        Hover::Fixed(preview)
+                    } else {
+                        let binding = (owner.to_owned(), name.to_owned());
+                        Hover::Selected(*slots.entry(binding.clone()).or_insert_with(|| {
+                            lookups.push(binding);
+                            lookups.len() - 1
+                        }))
+                    }
+                } else {
+                    Hover::Fixed(constant)
+                };
+                Token { fields, hover }
+            })
+            .collect();
+        Self {
+            sources,
+            nodes,
+            tokens,
+            lookups,
+        }
+    }
+
+    // Several uses of the same identifier in the same scope have exactly
+    // one summary. Store it once with the redacted frame, not with the index.
+    pub(super) fn values(&self, frame: &JsonValue) -> JsonValue {
+        JsonValue::Array(
+            self.lookups
+                .iter()
+                .map(|(owner, name)| resolve(frame, &self.nodes, owner, name))
+                .collect(),
+        )
+    }
+
+    fn positioned<'a>(&'a self, values: &'a [JsonValue]) -> Vec<Positioned<'a>> {
+        self.tokens
+            .iter()
+            .map(|token| Positioned {
+                fields: &token.fields,
+                value: match &token.hover {
+                    Hover::Fixed(value) => value,
+                    Hover::Selected(slot) => &values[*slot],
+                },
+            })
+            .collect()
+    }
+
+    pub(super) fn present(&self, frame: &mut JsonValue) {
+        frame["source_tokens"] = json!(self.positioned(rows(&self.values(frame))));
+        frame["sources"] = self.sources.clone();
+    }
+
+    pub(in crate::ui) fn expand(&self, bytes: &[u8]) -> Result<Vec<u8>, serde_json::Error> {
+        // Only summaries are expanded. Keep each other field verbatim: a
+        // second JSON number conversion can change a double's last digit.
+        let mut fields: BTreeMap<&str, &RawValue> = serde_json::from_slice(bytes)?;
+        let values: Vec<JsonValue> = serde_json::from_str(fields["source_tokens"].get())?;
+        let tokens = to_raw_value(&self.positioned(&values))?;
+        let sources = to_raw_value(&self.sources)?;
+        fields.insert("source_tokens", &tokens);
+        fields.insert("sources", &sources);
+        serde_json::to_vec(&fields)
+    }
+}
 
 fn rows(value: &JsonValue) -> &[JsonValue] {
     value.as_array().map(Vec::as_slice).unwrap_or(&[])
@@ -129,7 +270,7 @@ fn port_value<'a>(
 
 fn resolve(
     snapshot: &JsonValue,
-    plan: &ValidatedExecutionPlan,
+    nodes: &BTreeMap<String, Names>,
     owner: &str,
     name: &str,
 ) -> JsonValue {
@@ -209,14 +350,11 @@ fn resolve(
             input.map_or(JsonValue::Null, |input| input["envelope_id"].clone());
         return result;
     }
-    let node = plan
-        .nodes
-        .iter()
-        .find(|node| node.path.to_string() == owner);
+    let node = nodes.get(owner);
     if path
         .get(1)
         .is_some_and(|field| matches!(*field, "data" | "meta"))
-        && node.is_some_and(|node| node.ports.iter().any(|port| port.port.name() == root))
+        && node.is_some_and(|node| node.ports.contains(root))
     {
         let (envelope, tab) = port_value(snapshot, owner, root);
         let mut value = summary(
@@ -229,8 +367,7 @@ fn resolve(
             envelope.map_or(JsonValue::Null, |value| value["envelope_id"].clone());
         return value;
     }
-    if root == "instance" || node.is_some_and(|node| node.vars().iter().any(|var| var.name == root))
-    {
+    if root == "instance" || node.is_some_and(|node| node.vars.contains(root)) {
         let values: Vec<_> = rows(&snapshot["instances"])
             .iter()
             .filter(|value| value["owner"] == owner)
@@ -272,13 +409,10 @@ fn resolve(
                 *path.last().unwrap_or(&""),
             )
         };
-        if plan.nodes.iter().any(|node| {
-            node.path.to_string() == target
-                && node
-                    .ports
-                    .iter()
-                    .any(|candidate| candidate.port.name() == port)
-        }) {
+        if nodes
+            .get(&target)
+            .is_some_and(|node| node.ports.contains(port))
+        {
             let (value, tab) = port_value(snapshot, &target, port);
             return summary("port envelope", value, tab, &target);
         }
@@ -289,13 +423,9 @@ fn resolve(
         } else {
             format!("{scope}.{name}")
         };
-        if let Some(node) = plan
-            .nodes
-            .iter()
-            .find(|node| node.path.to_string() == node_path)
-        {
+        if let Some(node) = nodes.get(&node_path) {
             // A shorthand node reference has an ordinary checked `in` port.
-            if node.ports.iter().any(|port| port.port.name() == "in") {
+            if node.ports.contains("in") {
                 let (value, tab) = port_value(snapshot, &node_path, "in");
                 return summary("port envelope", value, tab, &node_path);
             }
@@ -304,13 +434,33 @@ fn resolve(
     summary("identifier", None, "instances", owner)
 }
 
-pub(super) fn tokens(
-    snapshot: &JsonValue,
-    plan: &ValidatedExecutionPlan,
-    definitions: &[SourceDefinition],
-) -> JsonValue {
+fn is_type_name(name: &str) -> bool {
+    matches!(
+        name,
+        "string"
+            | "long"
+            | "double"
+            | "number"
+            | "null"
+            | "date"
+            | "timestamp_ntz"
+            | "time"
+            | "int"
+            | "uint"
+            | "bool"
+            | "float"
+            | "decimal"
+            | "bytes"
+            | "duration"
+            | "timestamp"
+            | "uuid"
+            | "variant"
+    )
+}
+
+fn tokens(sources: &JsonValue, definitions: &[SourceDefinition]) -> Vec<JsonValue> {
     let mut result = Vec::new();
-    for source in rows(&snapshot["sources"]) {
+    for source in rows(sources) {
         let Some(code) = source["text"].as_str() else {
             continue;
         };
@@ -420,7 +570,7 @@ pub(super) fn tokens(
                     | "false"
                     | "App"
             );
-            let mut kind = match token.kind {
+            let kind = match token.kind {
                 _ if annotation => "annotation",
                 TokenKind::Ident if keyword => "keyword",
                 TokenKind::Ident => "identifier",
@@ -440,44 +590,13 @@ pub(super) fn tokens(
             let owner = scope
                 .map(|(definition, _)| definition.owner.to_string())
                 .unwrap_or_default();
-            let hover = (kind == "identifier").then(|| {
-                if ambiguous {
-                    let mut value = summary("identifier", None, "instances", "");
-                    value["rendering"] = json!(
-                        "Scope unavailable: identical retained declarations share this source line"
-                    );
-                    value
-                } else {
-                    resolve(snapshot, plan, &owner, &name)
-                }
+            let hover = (kind == "identifier" && ambiguous).then(|| {
+                let mut value = summary("identifier", None, "instances", "");
+                value["rendering"] = json!(
+                    "Scope unavailable: identical retained declarations share this source line"
+                );
+                value
             });
-            if hover
-                .as_ref()
-                .is_some_and(|value| value["kind"] == "identifier")
-                && matches!(
-                    name.as_str(),
-                    "string"
-                        | "long"
-                        | "double"
-                        | "number"
-                        | "null"
-                        | "date"
-                        | "timestamp_ntz"
-                        | "time"
-                        | "int"
-                        | "uint"
-                        | "bool"
-                        | "float"
-                        | "decimal"
-                        | "bytes"
-                        | "duration"
-                        | "timestamp"
-                        | "uuid"
-                        | "variant"
-                )
-            {
-                kind = "type";
-            }
             // Multiline literals stay ordinary source text; no false one-line span.
             if !code[start..end].contains('\n') {
                 result.push(json!({"source_index": index, "line": line,
@@ -495,7 +614,7 @@ pub(super) fn tokens(
             token["column"].as_u64(),
         )
     });
-    json!(result)
+    result
 }
 
 #[cfg(test)]
@@ -511,8 +630,10 @@ mod tests {
         )
         .unwrap();
         let code = "// écho\nstring @secret \"https://example.test/path\" /* block\nend */\n";
-        let frame = json!({"sources": [{"index": 0, "text": code}]});
-        let result = tokens(&frame, &compilation.plan, &[]);
+        let mut frame = json!({});
+        SourceIndex::new(json!([{"index": 0, "text": code}]), &compilation.plan, &[])
+            .present(&mut frame);
+        let result = &frame["source_tokens"];
         let tokens = result.as_array().unwrap();
         let comments: Vec<_> = tokens
             .iter()
@@ -560,8 +681,15 @@ mod tests {
             &crate::connector::contract::ContractCatalog::try_m0().unwrap(),
         )
         .unwrap();
-        let frame = json!({"sources": super::super::source::units(&compilation.plan, &compilation.sources, &compilation.source_definitions)});
-        let values = tokens(&frame, &compilation.plan, &compilation.source_definitions);
+        let mut frame = json!({});
+        let units = super::super::source::units(
+            &compilation.plan,
+            &compilation.sources,
+            &compilation.source_definitions,
+        );
+        SourceIndex::new(units, &compilation.plan, &compilation.source_definitions)
+            .present(&mut frame);
+        let values = &frame["source_tokens"];
         let input = values
             .as_array()
             .unwrap()
