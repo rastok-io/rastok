@@ -142,8 +142,9 @@ that attempted start. `Started` transfers responsibility for that invocation
 and its eventual observation. Finite internal capacities remain visible as
 backpressure, not dropped messages or unbounded work queues.
 
-The hosted File Driver creates at most eight workers on demand per binding
-group, shared across keys. Each worker has one mailbox. Until its result is
+The standard hosted binding creates at most eight workers on demand,
+shared by all File Connectors and keys of the App. Each worker has one
+mailbox. Until its result is
 collected, even a cancelled Call owns that mailbox. The Driver returns
 `Pending` if all workers are busy or the OS cannot start another worker.
 It does not keep a second queue of waiting requests. A stalled filesystem

@@ -1222,13 +1222,13 @@ fn hosted_logs_are_opt_in_filtered_and_do_not_copy_inputs() {
 }
 
 #[test]
-fn file_logs_report_pressure_once_and_recovery_without_paths() {
+fn file_logs_report_one_waiting_call_and_its_handoff_without_paths() {
     let root = std::env::temp_dir().join(format!("rastok-pressure-{}", std::process::id()));
     std::fs::create_dir(&root).unwrap();
     let mut graph = String::from("graph files : App { input in: string\n");
-    // A single submission opens ten Calls before the first poll. Two
-    // refused offers in the same pass are one pressure episode.
-    for i in 0..10 {
+    // Nine distinct Connectors share eight workers. Only one Call waits,
+    // regardless of how many completions arrive on the next poll.
+    for i in 0..9 {
         graph.push_str(&format!(
             "connector f{i} : File {{ mode = read; path = \"private-filename\" }}\n\
              in -> f{i}; f{i}.out -> nothing; f{i}.exit -> nothing\n"
@@ -1261,7 +1261,7 @@ fn file_logs_report_pressure_once_and_recovery_without_paths() {
     assert!(output.stdout.is_empty());
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "WARN rastok.file.saturated\nINFO rastok.file.resumed\n"
+        "WARN rastok.file.saturated\nINFO rastok.file.handoff_resumed\n"
     );
 }
 

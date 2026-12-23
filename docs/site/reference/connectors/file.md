@@ -28,7 +28,9 @@ and the distinction between a Contract, a Lab model and an installed Driver.
 Selector: `mode` is required.
 
 Calls on one instance are serialized; [queue time counts toward `timeout`](../execution.md#instances-own-state-not-threads).
-The hosted File Driver shares up to eight workers across its instances.
+All File Connectors and their instances in one hosted App share a single
+pool of up to eight workers. Eight blocked operations can therefore delay
+every File Connector in that App.
 When none is available, the same Call waits. No file operation has started,
 and the Driver does not report `IoFailed`. Set a timeout to bound the wait.
 Cancellation cannot interrupt every filesystem call: a blocked worker stays
@@ -37,8 +39,10 @@ occupied until it returns. On Unix a named pipe needs no writer to return
 
 Set `RUST_LOG=rastok::file=info` for the hosted CLI. A full pool reports
 `rastok.file.saturated`; a refused thread start reports
-`rastok.file.spawn_refused`. The next accepted handoff reports
-`rastok.file.resumed`. Repeated polls under the same pressure are silent.
+`rastok.file.spawn_refused`. Repeated refusals for the same reason are
+silent until a worker accepts a job. That handoff reports
+`rastok.file.handoff_resumed`. It does not mean the queue is empty:
+the next Call can immediately encounter a full pool again.
 
 | Mode | Driver direction | Exchange | Lab model | Installed in this binary |
 |---|---|---|---|---|

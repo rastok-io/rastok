@@ -488,7 +488,7 @@ impl<'plan> File<'plan> {
         }
         self.runs.insert(call_id, BusyWorker { worker, cancelled });
         if self.pressure.take().is_some() {
-            tracing::info!(name: "rastok.file.resumed", target: "rastok::file", "worker accepted work again");
+            tracing::info!(name: "rastok.file.handoff_resumed", target: "rastok::file", "worker accepted a job after pressure");
         }
         CallStart::Started
     }
@@ -912,6 +912,68 @@ fn classify_io(error: &std::io::Error) -> FileExit {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeated_busy_offers_are_silent_until_one_job_is_accepted() {
+        use tracing_subscriber::layer::SubscriberExt as _;
+        struct Events(mpsc::Sender<&'static str>);
+        impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Events {
+            fn on_event(
+                &self,
+                event: &tracing::Event<'_>,
+                _: tracing_subscriber::layer::Context<'_, S>,
+            ) {
+                self.0.send(event.metadata().name()).unwrap();
+            }
+        }
+        let compilation = crate::compiler::compile(
+            &["graph app : App {}"],
+            &crate::connector::contract::ContractCatalog::try_m0().unwrap(),
+        )
+        .unwrap();
+        let mut driver = File::try_bind(&compilation.plan, &[], PathBuf::new()).unwrap();
+        let (tx, events) = mpsc::channel();
+        let _subscriber =
+            tracing::subscriber::set_default(tracing_subscriber::registry().with(Events(tx)));
+        // Hold all job results until the test explicitly returns a slot.
+        let (mailbox, jobs) = mpsc::sync_channel(MAX_FILE_WORKERS);
+        let offer = |driver: &mut File<'_>, id: u8| {
+            driver.dispatch(
+                CallId::new(crate::envelope::Id::from_bytes([id; 16])),
+                FileOperation::Read {
+                    path: "example".into(),
+                    max_read: 1,
+                },
+                |_, _| Ok(mailbox.clone()),
+            )
+        };
+        for n in 0..MAX_FILE_WORKERS {
+            assert_eq!(
+                offer(&mut driver, u8::try_from(n).unwrap()),
+                CallStart::Started
+            );
+        }
+        assert_eq!(offer(&mut driver, 100), CallStart::Pending);
+        assert_eq!(offer(&mut driver, 101), CallStart::Pending);
+        driver
+            .sender
+            .send(WorkerResult {
+                call_id: jobs.try_recv().unwrap().call_id,
+                completion: None,
+            })
+            .unwrap();
+        assert!(driver.poll_responses().is_empty());
+        assert_eq!(offer(&mut driver, 100), CallStart::Started);
+        assert_eq!(offer(&mut driver, 101), CallStart::Pending);
+        assert_eq!(
+            events.try_iter().collect::<Vec<_>>(),
+            [
+                "rastok.file.saturated",
+                "rastok.file.handoff_resumed",
+                "rastok.file.saturated"
+            ]
+        );
+    }
 
     #[test]
     fn worker_creation_refusal_is_pressure_not_an_io_failure() {
