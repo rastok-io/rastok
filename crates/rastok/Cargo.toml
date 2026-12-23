@@ -118,5 +118,9 @@ tokio-tungstenite = { version = "=0.30.0", default-features = false, features = 
 tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"], optional = true }
 webpki-root-certs = { version = "=1.0.9", optional = true }
 
+[target.'cfg(unix)'.dependencies]
+# The platform O_NONBLOCK flag for opening a File before fstat.
+libc = { version = "=0.2.189", default-features = false }
+
 [lints]
 workspace = true

@@ -142,6 +142,21 @@ that attempted start. `Started` transfers responsibility for that invocation
 and its eventual observation. Finite internal capacities remain visible as
 backpressure, not dropped messages or unbounded work queues.
 
+The hosted File Driver creates at most eight workers on demand per binding
+group, shared across keys. Each worker has one mailbox. Until its result is
+collected, even a cancelled Call owns that mailbox. The Driver returns
+`Pending` if all workers are busy or the OS cannot start another worker.
+It does not keep a second queue of waiting requests. A stalled filesystem
+can occupy a worker until the system call returns.
+
+On Unix, opening a FIFO for reading can itself block. The Driver sets
+`O_NONBLOCK` before checking the opened handle, rather than relying on a
+path check before opening. Rust's standard library accepts custom flags but
+does not supply that platform-specific constant. The Unix build uses the
+Rust project's maintained `libc` crate (MIT OR Apache-2.0), already locked,
+with no extra transitive crates or unsafe code in the Driver. Remove this
+direct dependency if the standard library exposes the flag.
+
 The physical worker reports a `CallResponse` with the original `CallId`.
 `Completion` contains ordered output drafts and exactly one final `exit`
 draft. Execution validates those drafts, assigns envelope identities, and

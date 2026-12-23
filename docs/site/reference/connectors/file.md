@@ -28,6 +28,12 @@ and the distinction between a Contract, a Lab model and an installed Driver.
 Selector: `mode` is required.
 
 Calls on one instance are serialized; [queue time counts toward `timeout`](../execution.md#instances-own-state-not-threads).
+The hosted File Driver shares up to eight workers across its instances.
+When none is available, the same Call waits. No file operation has started,
+and the Driver does not report `IoFailed`. Set a timeout to bound the wait.
+Cancellation cannot interrupt every filesystem call: a blocked worker stays
+occupied until it returns. On Unix a named pipe needs no writer to return
+`NotAFile`.
 
 | Mode | Driver direction | Exchange | Lab model | Installed in this binary |
 |---|---|---|---|---|

@@ -219,8 +219,11 @@ Only `Started` transfers ownership and enters the local exactly-once start
 fold. Consequently queue or byte pressure changes pacing but can never be
 reported as an external domain fact.
 
-For `std/file@1`, the post-open worker decodes and executes that descriptor
-itself; it never re-reads the plan settings. Cooperative cancellation before a
+For `std/file@1`, the Driver decodes the sealed descriptor and offers it
+to a bounded set of workers. Neither a busy pool nor a refusal to create
+a worker starts an effect: both leave the same Call pending, subject to
+its original deadline. Cancellation does not release capacity until the
+worker returns. Workers never re-read the plan settings. Cooperative cancellation before a
 complete read or atomic-rename commit emits nothing from the Driver, leaving
 the scheduler's won closure authoritative. A completion observed after another
 closure won is handled by the same discarded-response rule as every outbound
