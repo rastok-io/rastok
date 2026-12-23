@@ -26,6 +26,8 @@ are unchanged from 0.2.0-alpha.
 
 - `rastok run --json-logs --record run.rkr` can print its recording summary
   and exit while the log exporter is waiting for another event.
+- Piping output to a reader that exits early, such as `head`, no longer
+  causes a panic. Other stdout write failures still report an error.
 
 ## v0.2.0-alpha (3 December 2026)
 
