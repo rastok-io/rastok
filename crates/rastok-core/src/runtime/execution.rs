@@ -1900,8 +1900,9 @@ impl<'plan> Execution<'plan> {
         drivers: &mut dyn OutboundDrivers,
     ) -> Result<PollReport, ExecutionFault> {
         self.preflight(journal)?;
+        let current = self.poll_outbound_driver(journal, drivers)?;
         let mut report = core::mem::take(&mut self.buffered_poll);
-        report.append(self.poll_outbound_driver(journal, drivers)?);
+        report.append(current);
         Ok(report)
     }
 
@@ -1923,9 +1924,8 @@ impl<'plan> Execution<'plan> {
                 })
             })
             .map_err(ExecutionFault::Dispatch)?;
-        self.synchronize_retry_closures(journal)?;
-        self.retry_session_actions(drivers)?;
-        self.retry_session_closes(drivers)?;
+        // A won closure cannot be polled again. Keep its transaction before
+        // any fallible bookkeeping, just as for a scheduler timeout.
         let settled = batch.events.len();
         let in_port =
             node::Port::new("in").unwrap_or_else(|_| unreachable!("`in` is a valid port"));
@@ -1943,6 +1943,14 @@ impl<'plan> Execution<'plan> {
             uncorrelated_sessions: Vec::new(),
             rejected_sessions: Vec::new(),
         };
+        if let Err(error) = self
+            .synchronize_retry_closures(journal)
+            .and_then(|()| self.retry_session_actions(drivers))
+            .and_then(|()| self.retry_session_closes(drivers))
+        {
+            self.buffered_poll.append(report);
+            return Err(error);
+        }
         let session_events = drivers
             .poll_observations()
             .map_err(crate::runtime::execution::driver_polling::PollFault::Driver)
@@ -2424,10 +2432,8 @@ impl<'plan> Execution<'plan> {
                 crate::journal::CloseVerdict::AlreadyClosed => return Ok(()),
                 crate::journal::CloseVerdict::Won => {}
             }
-            self.synchronize_retry_closures(journal)?;
-            let intent = journal
-                .find_call(&call_id)
-                .unwrap_or_else(|| unreachable!("a closed call is journaled"));
+            // Once closed, this deadline is inert on replay. Retain its
+            // completion now; step synchronizes Retry again before dispatch.
             self.settled.push_back(SettledEntry {
                 event: ClosedCall {
                     call_id,
@@ -2437,7 +2443,7 @@ impl<'plan> Execution<'plan> {
                 },
                 trigger: node::Trigger::Lifecycle(node::Lifecycle::Timeout),
             });
-            return Ok(());
+            return self.synchronize_retry_closures(journal);
         }
         // Still queued: the queue time consumed the whole budget.
         // The call-closed rule applies even to a call that expires

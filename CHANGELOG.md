@@ -22,12 +22,18 @@ carry their own number. Every changelog entry states them.
 Plan package 2, diagnostic recording 1 and all standard Contract versions
 are unchanged from 0.2.0-alpha.
 
+Thanks to Christoph Beberweil for reviewing the Rust runtime and reporting
+the retry issue below.
+
 ### Fixed
 
 - `rastok run --json-logs --record run.rkr` can print its recording summary
   and exit while the log exporter is waiting for another event.
 - Piping output to a reader that exits early, such as `head`, no longer
   causes a panic. Other stdout write failures still report an error.
+- A journal read failure just after a timeout or a Driver response no
+  longer strands the Call. Retrying completes it once and keeps the same
+  retry schedule as an uninterrupted run.
 
 ## v0.2.0-alpha (3 December 2026)
 
