@@ -692,9 +692,10 @@ fn run(
                     .name(String::from("rastok-json-logs"))
                     .spawn(move || {
                         let stderr = std::io::stderr();
-                        let mut stderr = stderr.lock();
                         while let Some(line) = receiver.recv() {
-                            if writeln!(stderr, "{line}").is_err() {
+                            // The recording summary and diagnostics also need stderr
+                            // while the sender is still alive. Never wait holding it.
+                            if writeln!(stderr.lock(), "{line}").is_err() {
                                 break;
                             }
                         }

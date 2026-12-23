@@ -17,6 +17,16 @@ While the version carries the `-alpha` suffix:
 The package format, the recording format and each standard Contract
 carry their own number. Every changelog entry states them.
 
+## v0.2.1-alpha (unreleased)
+
+Plan package 2, diagnostic recording 1 and all standard Contract versions
+are unchanged from 0.2.0-alpha.
+
+### Fixed
+
+- `rastok run --json-logs --record run.rkr` can print its recording summary
+  and exit while the log exporter is waiting for another event.
+
 ## v0.2.0-alpha (3 December 2026)
 
 Graphs that could pass `check` and then fail on a missing key, a short array or a bad conversion now have to handle that case.
