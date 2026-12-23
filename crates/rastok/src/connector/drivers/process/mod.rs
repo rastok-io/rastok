@@ -1585,6 +1585,44 @@ graph mute : App {
     }
 
     #[test]
+    #[cfg(unix)]
+    fn repeated_cancellation_does_not_signal_a_reused_process_group() {
+        use std::os::unix::process::CommandExt as _;
+        let compilation = compile(&[CAT_PROBE], &ContractCatalog::try_m0().unwrap()).unwrap();
+        let mut driver = Process::try_new(&compilation.plan).unwrap();
+        let call_id =
+            crate::connector::exchange::CallId::new(crate::envelope::Id::from_bytes([1; 16]));
+        let waiting_child = || {
+            Command::new("cat")
+                .stdin(Stdio::piped())
+                .process_group(0)
+                .spawn()
+                .unwrap()
+        };
+        driver.runs.push(Run {
+            call_id,
+            codec: crate::connector::stdlib::RequestCodec::Lines,
+            err_codec: crate::connector::stdlib::RequestCodec::Lines,
+            child: waiting_child(),
+            chunks: std::sync::mpsc::channel().1,
+            capture: Capture::new(1024),
+            exit: None,
+            group_killed: false,
+        });
+        driver.cancel(&call_id);
+        assert!(driver.runs[0].child.try_wait().unwrap().is_some());
+        // Simulate the OS reusing a reaped group's number while the old
+        // Call still awaits its pipe EOFs. Both groups belong to this test.
+        driver.runs[0].child = waiting_child();
+        driver.cancel(&call_id);
+        let successor = &mut driver.runs[0].child;
+        let status = successor.try_wait().unwrap();
+        drop(successor.stdin.take());
+        successor.wait().unwrap();
+        assert!(status.is_none(), "the same Call signalled a second group");
+    }
+
+    #[test]
     fn bounded_closing_observes_the_real_process_exit_after_cancel() {
         let source = r#"
 graph closing : App {

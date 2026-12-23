@@ -1815,6 +1815,43 @@ mod tests {
     }
 
     #[test]
+    fn repeated_cancellation_preserves_http_control_capacity() {
+        let compilation = crate::compiler::compile(
+            &["graph app : App {}"],
+            &crate::connector::contract::ContractCatalog::try_m0().unwrap(),
+        )
+        .unwrap();
+        let mut driver =
+            HttpClient::try_bind(&compilation.plan, &[], HttpClientConfig::default()).unwrap();
+        // Keep both control slots observable: no background consumer may
+        // free a slot between the two cancellation attempts.
+        driver.engine = HostedNetworkEngine::start(
+            "control-probe",
+            EngineLimits::new(1, 2, 1, 1).unwrap(),
+            |runtime| async move {
+                let _held = runtime;
+                std::future::pending::<()>().await;
+            },
+        )
+        .unwrap();
+        let first = CallId::new(crate::envelope::Id::from_bytes([1; 16]));
+        let next = CallId::new(crate::envelope::Id::from_bytes([2; 16]));
+        let (sender, cancelled) = tokio::sync::watch::channel(false);
+        driver.cancellations.insert(first, sender);
+        driver.cancel(&first);
+        driver.cancel(&first);
+        assert!(*cancelled.borrow());
+        driver
+            .engine
+            .try_control(ClientControl(next))
+            .expect("the next Call still has a slot");
+        assert!(matches!(
+            driver.engine.try_control(ClientControl(next)),
+            Err(SubmitError::Full(_))
+        ));
+    }
+
+    #[test]
     fn physical_bounds_are_explicit_and_finite() {
         assert!(HttpClientConfig::new(1, MIN_HTTP1_BUFFER_BYTES, 16 * 1024).is_ok());
         assert!(HttpClientConfig::new(0, MIN_HTTP1_BUFFER_BYTES, 16 * 1024).is_err());
