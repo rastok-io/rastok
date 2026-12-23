@@ -58,6 +58,7 @@ the File, retry and cancellation issues below.
 - Set `RUST_LOG=rastok=info` to see when `rastok run` starts, stops or
   waits for a File worker. These diagnostics are opt-in and go to stderr.
   With `--json-logs` they use JSON alongside the existing journal events.
+  An invalid filter produces a warning without revealing its contents.
   App output, recordings and the embedded build are unchanged.
 
 ## v0.2.0-alpha (3 December 2026)

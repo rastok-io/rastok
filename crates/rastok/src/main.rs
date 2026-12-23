@@ -52,6 +52,7 @@ fn command_help(command: &str) -> Option<&'static str> {
             "  --deployment <profile.json>  boot settings, secret coordinates and attestations\n",
             "  --json-logs                  structured events on standard error\n",
             "  --record <file.rkr>          write a diagnostic recording; refuses an existing path\n",
+            "  RUST_LOG=rastok=info         show host diagnostics on standard error\n",
             "  -h, --help                   print this help",
         ),
         "simulate" => concat!(
@@ -272,19 +273,26 @@ fn main() -> ExitCode {
                 }
                 None => None,
             };
-            rastok::observability::with_stderr_logs(
-                json_logs,
-                std::env::var("RUST_LOG").ok().as_deref(),
-                |projector| {
-                    run(
-                        &files,
-                        file_root.as_deref(),
-                        boot.as_ref(),
-                        projector,
-                        record.as_deref(),
-                    )
-                },
-            )
+            let directives = match std::env::var("RUST_LOG") {
+                Ok(filter) => Some(filter),
+                Err(std::env::VarError::NotPresent) => None,
+                Err(std::env::VarError::NotUnicode(_)) => {
+                    let _ = writeln!(
+                        std::io::stderr(),
+                        "warning: RUST_LOG ignored: invalid Unicode"
+                    );
+                    None
+                }
+            };
+            rastok::observability::with_stderr_logs(json_logs, directives.as_deref(), |projector| {
+                run(
+                    &files,
+                    file_root.as_deref(),
+                    boot.as_ref(),
+                    projector,
+                    record.as_deref(),
+                )
+            })
         }
         "simulate" => {
             let mut files = Vec::new();
