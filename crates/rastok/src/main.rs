@@ -565,8 +565,8 @@ struct CliSupervision<'a> {
     string_branch: Option<u16>,
     recorder: &'a mut Option<rastok::recording::Recorder>,
     log_projector: &'a mut Option<rastok::observability::JournalLogProjector>,
-    /// No cursor once the downstream reader has left.
-    printed_outputs: Option<usize>,
+    /// A recording can outlive the downstream reader.
+    stdout: Option<std::io::Stdout>,
     single_output: bool,
 }
 
@@ -599,6 +599,10 @@ impl rastok::worker::Supervision for CliSupervision<'_> {
         }
     }
 
+    fn view_retention(&self) -> rastok::worker::ViewRetention {
+        rastok::worker::ViewRetention::UntilCheckpoint
+    }
+
     fn checkpoint(
         &mut self,
         execution: &Execution<'_>,
@@ -609,10 +613,10 @@ impl rastok::worker::Supervision for CliSupervision<'_> {
         if let Some(projector) = self.log_projector {
             let _ = projector.project_journal(journal);
         }
-        let Some(cursor) = &mut self.printed_outputs else {
+        let Some(stdout) = &self.stdout else {
             return Ok(());
         };
-        match print_new_outputs(execution, cursor, self.single_output) {
+        match print_outputs(execution, stdout, self.single_output) {
             Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => {
                 tracing::info!(name: "rastok.run.stdout_closed", target: "rastok::run", "output reader closed");
                 if self.recorder.is_none() {
@@ -620,7 +624,7 @@ impl rastok::worker::Supervision for CliSupervision<'_> {
                 }
                 // The recording is a second consumer. Keep checkpointing
                 // until normal shutdown so its footer covers the entire run.
-                self.printed_outputs = None;
+                self.stdout = None;
                 Ok(())
             }
             result => result,
@@ -762,7 +766,7 @@ fn run(
         string_branch,
         recorder: &mut recorder,
         log_projector: &mut log_projector,
-        printed_outputs: Some(0),
+        stdout: Some(std::io::stdout()),
         single_output: has_single_output(&compilation.plan),
     });
     if let Err(error) = result {
@@ -881,9 +885,9 @@ fn replay(arguments: &[String]) -> ExitCode {
     #[cfg(not(feature = "hosted-ui"))]
     let _ = ui;
     match recording.replay() {
-        Ok((_, execution)) => stdout_status(print_new_outputs(
+        Ok((_, execution)) => stdout_status(print_outputs(
             &execution,
-            &mut 0,
+            &std::io::stdout(),
             has_single_output(recording.plan()),
         )),
         Err(error) => {
@@ -968,15 +972,14 @@ fn has_single_output(plan: &rastok::plan::ValidatedExecutionPlan) -> bool {
         == 1
 }
 
-/// Prints new boundary envelopes, retaining port names only for a multi-output App.
-fn print_new_outputs(
+/// Prints one checkpoint batch, or the full history reconstructed by replay.
+fn print_outputs(
     execution: &Execution<'_>,
-    printed_outputs: &mut usize,
+    stdout: &std::io::Stdout,
     single_output: bool,
 ) -> std::io::Result<()> {
-    let stdout = std::io::stdout();
     let mut out = stdout.lock();
-    for output in &execution.outputs()[*printed_outputs..] {
+    for output in execution.outputs() {
         let value = render_port_data(
             &output.envelope,
             execution.boundary_annotations(&output.port),
@@ -987,7 +990,6 @@ fn print_new_outputs(
         }
         writeln!(out, "{value}")?;
     }
-    *printed_outputs = execution.outputs().len();
     Ok(())
 }
 

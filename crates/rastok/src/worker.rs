@@ -71,6 +71,17 @@ impl core::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// Lifetime of boundary outputs and optional envelope views during [`Worker::run`].
+/// Neither choice changes journal retention.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum ViewRetention {
+    /// Preserve the full history for inspection.
+    #[default]
+    History,
+    /// Each successful checkpoint consumes the batch it just saw.
+    UntilCheckpoint,
+}
+
 /// The supervision plane's services to one Worker during [`Worker::run`]:
 /// logical time, non-blocking App input, a checkpoint after each successful
 /// processing pass and the waiting policy. It does not model a machine, its
@@ -94,6 +105,12 @@ pub trait Supervision {
 
     /// Reports Driver rejections before the subsequent ready-work pass.
     fn observe_poll(&mut self, _report: &PollReport) {}
+
+    /// Choose whether a successful checkpoint consumes its presentation data.
+    /// Failed checkpoints leave both collections untouched.
+    fn view_retention(&self) -> ViewRetention {
+        ViewRetention::History
+    }
 
     /// Observes a successful processing pass. The supervision may record the
     /// committed prefix and display new outputs; neither is a transaction.
@@ -223,6 +240,22 @@ impl<'plan> Worker<'plan> {
         &self.execution
     }
 
+    /// Take the boundary outputs since the previous batch. For hosts that
+    /// drive their own loop. See [`Execution::take_outputs`].
+    #[must_use]
+    pub fn take_outputs(&mut self) -> Vec<crate::runtime::execution::BoundaryOutput> {
+        self.execution.take_outputs()
+    }
+
+    /// Take the current observation batch without changing the observation
+    /// policy. See [`Execution::take_envelope_views`].
+    #[must_use]
+    pub fn take_envelope_views(
+        &mut self,
+    ) -> Vec<crate::runtime::execution::inspection::EnvelopeView> {
+        self.execution.take_envelope_views()
+    }
+
     /// The authoritative committed prefix, never a debugger-owned copy.
     #[must_use]
     pub const fn journal(&self) -> &MemJournal {
@@ -318,6 +351,10 @@ impl<'plan> Worker<'plan> {
             supervision
                 .checkpoint(&self.execution, &self.journal)
                 .map_err(RunError::Checkpoint)?;
+            if supervision.view_retention() == ViewRetention::UntilCheckpoint {
+                drop(self.take_outputs());
+                drop(self.take_envelope_views());
+            }
             if !input_open && !polls_inbound && !self.execution.has_open_obligations() {
                 return Ok(());
             }
@@ -529,6 +566,8 @@ mod tests {
         now: crate::time::LogicalTime,
         inputs: VecDeque<Poll<Option<IngressProposal>>>,
         checkpoints: Vec<usize>,
+        retention: ViewRetention,
+        batch_sizes: Vec<(usize, usize)>,
         waits: usize,
         fail_checkpoint: bool,
     }
@@ -544,14 +583,20 @@ mod tests {
             Ok(self.inputs.pop_front().unwrap_or(Poll::Ready(None)))
         }
 
+        fn view_retention(&self) -> ViewRetention {
+            self.retention
+        }
+
         fn checkpoint(
             &mut self,
-            _: &Execution<'_>,
+            execution: &Execution<'_>,
             journal: &MemJournal,
         ) -> Result<(), Self::Error> {
             if self.fail_checkpoint {
                 return Err("recording failed");
             }
+            self.batch_sizes
+                .push((execution.outputs().len(), execution.envelope_views().len()));
             self.checkpoints.push(journal.records().len());
             Ok(())
         }
@@ -850,6 +895,52 @@ mod tests {
     }
 
     #[test]
+    fn streaming_checkpoints_release_only_the_presented_batch() {
+        let compilation = crate::compiler::compile(
+            &["graph app : App { input in: int; output out: int
+                operator pass { on in { out = . } }
+                in -> pass -> out }"],
+            &crate::connector::contract::ContractCatalog::try_m0().unwrap(),
+        )
+        .unwrap();
+        let plan = &compilation.plan;
+        let mut worker = Worker::new(
+            plan,
+            Some(compilation.hash),
+            GraphVersion(1),
+            crate::time::Timestamp::UNIX_EPOCH,
+            None,
+            RuntimeDrivers::prepare(plan, &DriverRegistry::default()).unwrap(),
+        );
+        worker.enable_envelope_views();
+        let mut host = TestSupervision {
+            retention: ViewRetention::UntilCheckpoint,
+            ..TestSupervision::default()
+        };
+        for i in 0..128 {
+            host.inputs.push_back(Poll::Ready(Some(IngressProposal {
+                provenance: IngressProvenance::single(node::Path::new(["cli"]).unwrap()),
+                draft: EnvelopeDraft {
+                    port: node::Port::new("in").unwrap(),
+                    data: Data::materialized(Value::Int(i)),
+                    ext: Namespace::new(),
+                },
+                sequence: IngressSequence::Next,
+                session: None,
+            })));
+            host.inputs.push_back(Poll::Pending);
+        }
+        worker.run(&mut host).unwrap();
+        assert_eq!(host.batch_sizes.len(), 129);
+        for size in &host.batch_sizes[..128] {
+            assert_eq!(*size, (1, 2), "a checkpoint retained an earlier batch");
+        }
+        assert_eq!(host.batch_sizes[128], (0, 0));
+        assert!(worker.execution().outputs().is_empty());
+        assert!(worker.execution().envelope_views().is_empty());
+    }
+
+    #[test]
     fn run_faults_preserve_the_committed_prefix_and_the_failure_stage() {
         let compilation = crate::compiler::compile(
             &[r#"graph app : App {
@@ -886,13 +977,16 @@ mod tests {
                     sequence: IngressSequence::Next,
                     session: None,
                 }))]),
+                retention: ViewRetention::UntilCheckpoint,
                 fail_checkpoint: recording_fails,
                 ..TestSupervision::default()
             };
+            worker.enable_envelope_views();
             let error = worker.run(&mut supervision).unwrap_err();
             if recording_fails {
                 assert!(matches!(error, RunError::Checkpoint("recording failed")));
                 assert_eq!(worker.execution().outputs().len(), 1);
+                assert_eq!(worker.execution().envelope_views().len(), 2);
             } else {
                 assert!(matches!(error, RunError::Processing(Error::Step(_))));
                 assert!(worker.execution().outputs().is_empty());

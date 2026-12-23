@@ -2870,11 +2870,18 @@ impl<'plan> Execution<'plan> {
         self.origin.checked_add(self.now - LogicalTime::ZERO)
     }
 
-    /// The envelopes that left the graph through its boundary, each
-    /// with the port it left by.
+    /// Boundary outputs in publication order since the last [`Self::take_outputs`].
     #[must_use]
     pub fn outputs(&self) -> &[BoundaryOutput] {
         &self.outputs
+    }
+
+    /// Transfer all retained outputs to the host without copying envelopes.
+    /// This is not an acknowledgement: the journal is unchanged and recovery
+    /// reconstructs the full output history, including any batches taken.
+    #[must_use]
+    pub fn take_outputs(&mut self) -> Vec<BoundaryOutput> {
+        core::mem::take(&mut self.outputs)
     }
 
     /// Resolved data-policy table of one graph-boundary port.

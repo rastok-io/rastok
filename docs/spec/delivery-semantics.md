@@ -521,6 +521,11 @@ current meaning. Each emission is observed once at its source. Crossing the App
 boundary feeds `execution.outputs()` without a duplicate emission or anonymous
 observation.
 
+A host may take the retained boundary outputs and inspection views in
+order. Taking a batch does not consume a delivery, advance a journal
+cursor or acknowledge an external effect. Recovery reconstructs the
+history from the retained journal, including batches taken by the host.
+
 A required input which can never be fed receives `W-DEAD-INPUT`. A missing
 return half required by an inbound Call `respond` mode is an error because
 it would strand an already-admitted protocol obligation.
