@@ -23,7 +23,7 @@ Plan package 2, diagnostic recording 1 and all standard Contract versions
 are unchanged from 0.2.0-alpha.
 
 Thanks to Christoph Beberweil for reviewing the Rust runtime and reporting
-the retry issue below.
+the retry and cancellation issues below.
 
 ### Fixed
 
@@ -34,6 +34,8 @@ the retry issue below.
 - A journal read failure just after a timeout or a Driver response no
   longer strands the Call. Retrying completes it once and keeps the same
   retry schedule as an uninterrupted run.
+- If routing a cancellation fails at the drain deadline, retrying the
+  deadline now requests cancellation before settlement begins.
 
 ## v0.2.0-alpha (3 December 2026)
 

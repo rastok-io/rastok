@@ -1056,6 +1056,10 @@ not correctness. Target: prove every cancel before `begin_settlement`, as
 replayable (`abandon_egress` answers `AlreadyClosed`). Owner: Astra;
 regression with a Driver whose first cancel refuses.
 
+**Resolved in 0.2.1-alpha:** the drain deadline now cancels Calls before
+`begin_settlement`. The regression `a_refused_drain_cancel_is_retried_before_settlement`
+checks that replay obtains the confirmed exit instead of abandoning the Call.
+
 **A-T4-2 — Fuel resolution is written three times (v21, zero bytes).**
 `loop_manager.rs:159-174`, `recovery/loops.rs:75-90` and
 `graph_loop.rs:1078-1093` each resolve the Loop fuel from `spec.fuel` or the
