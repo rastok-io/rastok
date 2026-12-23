@@ -560,7 +560,8 @@ Closing then follows this sequence:
 2. At the drain deadline, unconsumed internal deliveries become residuals of
    the closing generation. Their consumed cursor positions are sealed by its
    final stop transaction, so they are visible and cannot leak into the
-   successor. Open calls are cancelled in canonical `CallId` order.
+   successor. Open calls are cancelled in canonical `CallId` order. A Call
+   still waiting for Driver capacity at cancellation cannot start later.
 3. During `settle_for`, an observed completion still wins the ordinary
    close-once race and publishes its normal typed `exit`.
 4. At the settlement deadline, each call still open is atomically marked

@@ -97,11 +97,12 @@ impl core::error::Error for PollFault {}
 /// Restart discipline: an old Call is never executed again by recovery.
 /// A later Retry admission is a new, independently authorized Call.
 /// A poller over an existing journal is therefore built with
-/// [`DriverPoller::resume`], which treats every already-open call as
-/// started and re-calls nothing.
+/// [`DriverPoller::resume`], which never offers an already-open Call.
 #[derive(Debug, Default)]
 pub struct DriverPoller {
-    started: BTreeSet<CallId>,
+    /// Open Calls that were started, recovered or cancelled. Their answers
+    /// remain admissible, but the Driver must never see another start offer.
+    start_blocked: BTreeSet<CallId>,
     pending_settlement: Option<Box<PendingSettlement>>,
 }
 
@@ -120,19 +121,33 @@ impl DriverPoller {
         Self::default()
     }
 
-    /// A poller over an existing journal. Every currently open Call counts as
-    /// started; recovery resolves its recorded state without executing the
+    /// A poller over an existing journal. For every open Call,
+    /// recovery resolves its recorded state without executing the
     /// Driver operation again. A later Retry attempt opens a new Call.
     #[must_use]
     pub fn resume(journal: &dyn Journal) -> Self {
         Self {
-            started: journal
+            start_blocked: journal
                 .open_calls()
                 .into_iter()
                 .map(|intent| intent.call_id)
                 .collect(),
             pending_settlement: None,
         }
+    }
+
+    pub(super) fn cancel(
+        &mut self,
+        drivers: &mut dyn OutboundDrivers,
+        connector: &node::Path,
+        call_id: &CallId,
+    ) -> Result<(), PollFault> {
+        // The deadline can be retried after a routing or journal refusal.
+        // Retry cancellation, never the start (even if it was Pending).
+        self.start_blocked.insert(*call_id);
+        drivers
+            .cancel(connector, call_id)
+            .map_err(PollFault::Driver)
     }
 
     /// Drives one round: starts newly journaled open calls, then
@@ -173,12 +188,13 @@ impl DriverPoller {
         // rather than retaining every historical call for the run's life.
         let open = journal.open_calls();
         let open_refs: BTreeSet<_> = open.iter().map(|intent| intent.call_id).collect();
-        self.started.retain(|call_id| open_refs.contains(call_id));
+        self.start_blocked
+            .retain(|call_id| open_refs.contains(call_id));
         // A refused batch keeps ownership of its answers. Starting more work
         // or polling the Driver here would grow retention during store pressure.
         if self.pending_settlement.is_none() {
             for intent in &open {
-                if self.started.contains(&intent.call_id) {
+                if self.start_blocked.contains(&intent.call_id) {
                     continue;
                 }
                 let request = journal
@@ -186,7 +202,7 @@ impl DriverPoller {
                     .ok_or(PollFault::MissingRequest(intent.call_id))?;
                 let start = drivers.start(intent, &request).map_err(PollFault::Driver)?;
                 if start == CallStart::Started {
-                    self.started.insert(intent.call_id);
+                    self.start_blocked.insert(intent.call_id);
                 }
             }
         }
@@ -234,7 +250,7 @@ impl DriverPoller {
             };
             match verdict {
                 CloseVerdict::Won => {
-                    self.started.remove(&response.call_id);
+                    self.start_blocked.remove(&response.call_id);
                     settlement.batch.events.push(ClosedCall {
                         call_id: response.call_id,
                         connector_path: intent.connector_path.clone(),
@@ -532,7 +548,7 @@ mod tests {
                 crate::time::LogicalTime::ZERO,
             )
             .unwrap();
-        assert!(poller.started.contains(&intent.call_id));
+        assert!(poller.start_blocked.contains(&intent.call_id));
         journal
             .close_egress(
                 &intent.call_id,
@@ -550,7 +566,7 @@ mod tests {
                 crate::time::LogicalTime::ZERO,
             )
             .unwrap();
-        assert!(poller.started.is_empty());
+        assert!(poller.start_blocked.is_empty());
     }
 
     #[test]

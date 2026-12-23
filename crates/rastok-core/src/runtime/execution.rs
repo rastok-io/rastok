@@ -2406,9 +2406,8 @@ impl<'plan> Execution<'plan> {
             // Cancellation is a fallible Driver boundary. Prove it before
             // close-once so a refusal leaves both the call and its deadline
             // replayable; no terminal fact can strand a claimed mailbox.
-            drivers
-                .cancel(&connector, &call_id)
-                .map_err(crate::runtime::execution::driver_polling::PollFault::Driver)
+            self.poller
+                .cancel(drivers, &connector, &call_id)
                 .map_err(ExecutionFault::Dispatch)?;
             let intent = journal
                 .find_call(&call_id)
@@ -3459,15 +3458,13 @@ impl<'plan> Execution<'plan> {
                 // A routing refusal retains the drain deadline. Keep the
                 // scope Draining until every Call has a cancellation route,
                 // otherwise replay would acknowledge it without cancelling.
-                for (call_id, pending) in self
-                    .pending
-                    .iter()
-                    .filter(|(_, pending)| self.is_within_instance(&pending.instance, reference))
-                {
+                for (call_id, pending) in &self.pending {
+                    if !self.is_within_instance(&pending.instance, reference) {
+                        continue;
+                    }
                     let connector = self.executor_path(pending.slot)?;
-                    drivers
-                        .cancel(connector, call_id)
-                        .map_err(crate::runtime::execution::driver_polling::PollFault::Driver)
+                    self.poller
+                        .cancel(drivers, connector, call_id)
                         .map_err(ExecutionFault::Dispatch)?;
                 }
                 self.begin_settlement(reference);
