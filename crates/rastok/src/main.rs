@@ -565,7 +565,8 @@ struct CliSupervision<'a> {
     string_branch: Option<u16>,
     recorder: &'a mut Option<rastok::recording::Recorder>,
     log_projector: &'a mut Option<rastok::observability::JournalLogProjector>,
-    printed_outputs: usize,
+    /// No cursor once the downstream reader has left.
+    printed_outputs: Option<usize>,
     single_output: bool,
 }
 
@@ -608,7 +609,22 @@ impl rastok::worker::Supervision for CliSupervision<'_> {
         if let Some(projector) = self.log_projector {
             let _ = projector.project_journal(journal);
         }
-        print_new_outputs(execution, &mut self.printed_outputs, self.single_output)
+        let Some(cursor) = &mut self.printed_outputs else {
+            return Ok(());
+        };
+        match print_new_outputs(execution, cursor, self.single_output) {
+            Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => {
+                tracing::info!(name: "rastok.run.stdout_closed", target: "rastok::run", "output reader closed");
+                if self.recorder.is_none() {
+                    return Err(error);
+                }
+                // The recording is a second consumer. Keep checkpointing
+                // until normal shutdown so its footer covers the entire run.
+                self.printed_outputs = None;
+                Ok(())
+            }
+            result => result,
+        }
     }
 
     fn wait(&mut self) {
@@ -746,14 +762,13 @@ fn run(
         string_branch,
         recorder: &mut recorder,
         log_projector: &mut log_projector,
-        printed_outputs: 0,
+        printed_outputs: Some(0),
         single_output: has_single_output(&compilation.plan),
     });
     if let Err(error) = result {
         if let rastok::worker::RunError::Checkpoint(error) = &error
             && error.kind() == std::io::ErrorKind::BrokenPipe
         {
-            tracing::info!(name: "rastok.run.stdout_closed", target: "rastok::run", "output reader closed");
             return ExitCode::SUCCESS;
         }
         tracing::error!(name: "rastok.run.failed", target: "rastok::run", "worker failed");

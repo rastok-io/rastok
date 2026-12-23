@@ -30,7 +30,8 @@ the File, retry and cancellation issues below.
 - `rastok run --json-logs --record run.rkr` can print its recording summary
   and exit while the log exporter is waiting for another event.
 - Piping output to a reader that exits early, such as `head`, no longer
-  causes a panic. Other stdout write failures still report an error.
+  causes a panic. With `--record`, the recording continues even after the
+  reader exits. Other stdout write failures still report an error.
 - A journal read failure just after a timeout or a Driver response no
   longer strands the Call. Retrying completes it once and keeps the same
   retry schedule as an uninterrupted run.
