@@ -35,6 +35,11 @@ Cancellation cannot interrupt every filesystem call: a blocked worker stays
 occupied until it returns. On Unix a named pipe needs no writer to return
 `NotAFile`.
 
+Set `RUST_LOG=rastok::file=info` for the hosted CLI. A full pool reports
+`rastok.file.saturated`; a refused thread start reports
+`rastok.file.spawn_refused`. The next accepted handoff reports
+`rastok.file.resumed`. Repeated polls under the same pressure are silent.
+
 | Mode | Driver direction | Exchange | Lab model | Installed in this binary |
 |---|---|---|---|---|
 | `read` | outbound | call | `lab-call` | `file` |

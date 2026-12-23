@@ -163,6 +163,19 @@ draft. Execution validates those drafts, assigns envelope identities, and
 commits the Connector transaction. The Driver does not manufacture envelopes
 or routing facts.
 
+### Reporting hosted pressure
+
+Use Rust `tracing` events for operator diagnostics, not Driver outputs.
+The journal reports committed facts; it cannot explain work that never
+started. The standard library has no target/level filter or scoped subscriber.
+The hosted crate uses Tokio's maintained `tracing` and `tracing-subscriber`
+(MIT). The former is already in the HTTP build. Only the latter's registry
+is enabled, adding `sharded-slab` and `thread_local` to the lock alongside
+the subscriber. No regex filter, log bridge or collector is needed.
+The existing bounded queue handles delivery. If the host replaces the
+subscriber, remove the adapter and its dependency; the journal, Drivers'
+protocol and `no_std` build do not depend on it.
+
 ### Cancellation is scoped to the exact exchange
 
 File indexes active work by `CallId`. Cancellation sets the flag of that

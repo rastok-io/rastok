@@ -439,6 +439,15 @@ remain `rastok.ingress.committed`, `rastok.transaction.committed`,
 still requires exact unsealed timing evidence; it cannot invent span times.
 Neither that exporter nor a measurement report is an M1 completion gate.
 
+Host diagnostics are independent of those projections. The hosted CLI
+can select `rastok::run` and `rastok::file` events with `RUST_LOG`.
+Their names and levels describe host activity and capacity, not outcomes
+of the App. The CLI exports only static names and levels, without event
+fields, payloads or filesystem paths. It uses the same bounded handoff to
+stderr, as text by default or as JSON with `--json-logs`. Filtering these
+events never disables the requested journal projection. The embedded
+core installs no subscriber. No diagnostic enters the causal record.
+
 ### 7.1 Individual measurement inspection
 
 `accounting_observations` reads INGRESS and each original TRANSACTION

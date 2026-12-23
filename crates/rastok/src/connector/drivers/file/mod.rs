@@ -353,6 +353,13 @@ struct BusyWorker {
     cancelled: Arc<AtomicBool>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pressure {
+    Busy,
+    SpawnRefused,
+    WorkerUnavailable,
+}
+
 fn spawn_worker(
     root: PathBuf,
     results: mpsc::SyncSender<WorkerResult>,
@@ -390,6 +397,7 @@ pub struct File<'plan> {
     request_settings: FileRequestSettings,
     idle: Vec<mpsc::SyncSender<FileJob>>,
     runs: BTreeMap<CallId, BusyWorker>,
+    pressure: Option<Pressure>,
     sender: mpsc::SyncSender<WorkerResult>,
     receiver: mpsc::Receiver<WorkerResult>,
     answers: Vec<CallResponse>,
@@ -427,10 +435,29 @@ impl<'plan> File<'plan> {
             request_settings,
             idle: Vec::new(),
             runs: BTreeMap::new(),
+            pressure: None,
             sender,
             receiver,
             answers: Vec::new(),
         })
+    }
+
+    fn pending(&mut self, reason: Pressure) -> CallStart {
+        // The same intent is offered on each poll. Log transitions, not polls.
+        if self.pressure.replace(reason) != Some(reason) {
+            match reason {
+                Pressure::Busy => {
+                    tracing::warn!(name: "rastok.file.saturated", target: "rastok::file", "all workers busy")
+                }
+                Pressure::SpawnRefused => {
+                    tracing::warn!(name: "rastok.file.spawn_refused", target: "rastok::file", "cannot start worker")
+                }
+                Pressure::WorkerUnavailable => {
+                    tracing::warn!(name: "rastok.file.worker_unavailable", target: "rastok::file", "cannot hand off work")
+                }
+            }
+        }
+        CallStart::Pending
     }
 
     fn dispatch(
@@ -444,10 +471,10 @@ impl<'plan> File<'plan> {
     ) -> CallStart {
         let worker = match self.idle.pop() {
             Some(worker) => worker,
-            None if self.runs.len() >= MAX_FILE_WORKERS => return CallStart::Pending,
+            None if self.runs.len() >= MAX_FILE_WORKERS => return self.pending(Pressure::Busy),
             None => match spawn(self.root.clone(), self.sender.clone()) {
                 Ok(worker) => worker,
-                Err(_) => return CallStart::Pending,
+                Err(_) => return self.pending(Pressure::SpawnRefused),
             },
         };
         let cancelled = Arc::new(AtomicBool::new(false));
@@ -457,9 +484,12 @@ impl<'plan> File<'plan> {
             cancelled: Arc::clone(&cancelled),
         };
         if worker.try_send(job).is_err() {
-            return CallStart::Pending;
+            return self.pending(Pressure::WorkerUnavailable);
         }
         self.runs.insert(call_id, BusyWorker { worker, cancelled });
+        if self.pressure.take().is_some() {
+            tracing::info!(name: "rastok.file.resumed", target: "rastok::file", "worker accepted work again");
+        }
         CallStart::Started
     }
 }
@@ -495,7 +525,7 @@ impl OutboundCall for File<'_> {
         }
         // Avoid copying a sealed replace payload on each refused offer.
         if self.runs.len() >= MAX_FILE_WORKERS {
-            return CallStart::Pending;
+            return self.pending(Pressure::Busy);
         }
         let Some(binding) = self.request_settings.get(&intent.connector_path) else {
             self.answers.push(CallResponse {
