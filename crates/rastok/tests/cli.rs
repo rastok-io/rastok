@@ -1125,6 +1125,43 @@ fn ui_http(address: std::net::SocketAddr, request_line: &str, headers: &[(&str, 
 }
 
 #[test]
+fn recording_and_json_logs_finish_together_and_replay_the_same_output() {
+    use std::time::{Duration, Instant};
+    let recording = std::env::temp_dir().join(format!("rastok-log-{}.rkr", std::process::id()));
+    let mut child = rastok()
+        .arg("run")
+        .arg(example())
+        .args(["--json-logs", "--record"])
+        .arg(&recording)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"hello\n").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while child.try_wait().unwrap().is_none() {
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let output = child.wait_with_output().unwrap();
+            let _ = std::fs::remove_file(recording);
+            panic!("the logger blocked recording shutdown: {output:?}");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let output = child.wait_with_output().unwrap();
+    let replay = rastok().arg("replay").arg(&recording).output().unwrap();
+    std::fs::remove_file(recording).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"hello\n");
+    assert!(replay.status.success(), "{replay:?}");
+    assert_eq!(replay.stdout, output.stdout);
+    let logs = String::from_utf8(output.stderr).unwrap();
+    assert!(logs.contains("rastok.call.closed"), "{logs}");
+    assert!(logs.contains("recorded:"), "{logs}");
+}
+
+#[test]
 fn run_and_replay_share_the_lab_json_projection_and_redaction() {
     let root = std::env::temp_dir().join(format!("rastok-cli-output-json-{}", std::process::id()));
     std::fs::create_dir(&root).unwrap();
