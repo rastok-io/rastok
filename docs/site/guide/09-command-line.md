@@ -84,41 +84,36 @@ rastok run <file.rkg>... [--file-root <dir>] [--deployment <profile.json>] [--js
 printf 'hello\n' | rastok run examples/echo.rkg --record echo.rkr
 ```
 
-Each stdin line enters `app.in` as a string, selecting the exact `string` branch
-of a union. Stdin does not decode JSON. An incompatible port and its type
-are reported before stdin is read. Drivers perform real I/O; the Lab does not run.
+Drivers perform real I/O. The Lab does not run. Each stdin line enters
+`app.in` as a string, never parsed as JSON. A union needs an exact `string`
+branch. Incompatible ports and types are reported before reading stdin.
 
-A string prints bare. Any other value prints as one line of JSON, the
-same projection the Lab uses in its reports. Protected fields remain redacted.
-Raw payloads without a materialized value retain their byte-to-text rendering.
-With several declared output ports, every line keeps its `port: value` prefix.
+Strings print bare, raw payloads as text, other values as single-line JSON.
+Protected fields stay redacted. With multiple declared output ports,
+each line includes the port name: `port: value`.
 
-Closing the output reader (for example, piping to `head -1`) stops
-printing, **not** the App. With or without `--record`, `run` keeps
-processing inputs and external effects. A requested recording continues
-until the run ends. Other stdout write failures stop the command with an error.
+When a reader like `head -1` closes stdout, printing stops. With or without
+`--record`, the App keeps processing inputs and external effects. Any
+recording continues until the run ends. Other stdout errors stop `run`.
 
 After EOF, `run` waits for open Calls and Sessions, not deadlines alone.
-An `HttpServer` keeps listening; read `listen` in the source.
-Ctrl-C stops it without a message.
+An `HttpServer` keeps listening at its configured address. Ctrl-C stops it quietly.
 
-- `--file-root` enables the physical File Driver within an explicit root.
-- `--deployment` reads typed boot settings, secret coordinates, attestations
-  and any Driver selection from a deployment JSON file. Secret material is
-  supplied out of band, never as a CLI argument.
-- `--json-logs` exports structured events on stderr; outputs stay on stdout.
-  The bounded exporter can drop observations; these logs are not a complete
-  journal. Other diagnostics and the recording summary also use stderr.
+- `--file-root` confines File operations to the given root.
+- `--deployment` reads typed settings, secret coordinates, attestations
+  and Driver selections from JSON. Never pass secrets as arguments.
+- `--json-logs` sends structured events to stderr alongside diagnostics and
+  recording summaries. The exporter can drop events. App outputs use stdout.
 - `--record` writes a diagnostic recording and refuses an existing path.
   Personal-data plans, nonempty deployment attestations and boot-dependent
   Connector settings refuse. Recordings are sensitive evidence, not durable
   restart storage.
 
-`run --ui` is not supported. Inspect a supported recording afterward instead.
+`run --ui` is unsupported. Inspect recordings with `rastok replay echo.rkr --ui`.
 
 Set `RUST_LOG=rastok=info` for [host diagnostics](../reference/execution.md#host-diagnostics)
-on stderr, independently of journal events. An invalid filter prints a
-warning without repeating its contents. The App and `--json-logs` still run.
+on stderr. An invalid filter triggers a warning without revealing its
+contents or disabling `--json-logs`.
 
 ## Inspect a recording: replay
 
