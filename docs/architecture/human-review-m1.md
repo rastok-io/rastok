@@ -1765,6 +1765,21 @@ anchored on `fedada7` remain Fable's re-anchoring debt.
 
 ## T9 — Physical Drivers
 
+### Open follow-up from the 0.2.1-alpha review
+
+- **Preserve drained observations across a refusal (F-08).** Before adding
+  a durable journal, retain the current Session observation, the unprocessed
+  suffix and the poll report across a failed open confirmation or write
+  settlement. A Session exit can settle several writes. Also check an
+  observation poll failure and a Call owner mismatch after a partial batch
+  drain in the hosted router. Inject each refusal, then retry: no new batch
+  may overtake the retained one, and each result must be accounted for once.
+- **Reclaim a lost File worker (F-09).** Today only a worker result returns
+  a slot. A panic during a job would leave its Call in the active set;
+  eight such losses would stall all File Connectors in the App. Test a
+  failed worker separately from a blocked one. Recover capacity without
+  reissuing an uncertain replacement or reporting an invented success.
+
 ### Hosted CI and alpha follow-up — 26 October evening (Yoann / Astra)
 
 [CI run 40375545442](https://github.com/rastok-io/rastok/actions/runs/40375545442),
