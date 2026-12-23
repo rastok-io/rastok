@@ -23,7 +23,7 @@ Plan package 2, diagnostic recording 1 and all standard Contract versions
 are unchanged from 0.2.0-alpha.
 
 Thanks to Christoph Beberweil for reviewing the Rust runtime and reporting
-the retry and cancellation issues below.
+the File, retry and cancellation issues below.
 
 ### Fixed
 
@@ -36,6 +36,10 @@ the retry and cancellation issues below.
   retry schedule as an uninterrupted run.
 - If routing a cancellation fails at the drain deadline, retrying the
   deadline now requests cancellation before settlement begins.
+- The File Driver shares up to eight workers across instances. Calls wait
+  for capacity instead of starting unbounded threads or reporting a file
+  error when the OS cannot start a worker. On Unix, reading a named pipe
+  returns `NotAFile` without waiting for a writer.
 
 ## v0.2.0-alpha (3 December 2026)
 

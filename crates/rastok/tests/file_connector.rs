@@ -225,6 +225,100 @@ graph dynamic_file : App {
 }
 
 #[test]
+fn file_pressure_keeps_the_same_intent_pending_until_a_worker_returns() {
+    use rastok::connector::driver::OutboundDrivers;
+    use rastok::connector::exchange::CallStart;
+
+    let root = TestRoot::new("pressure");
+    let plan = compile_file(
+        r#"
+graph files : App {
+  input in: string
+  connector file : File {
+    instance = { key = (data as? string).orValue("unknown") }
+    lifetime = { kind = persistent }
+    mode = read
+    path = "missing"
+  }
+  in -> file
+  file.out -> out
+  file.exit -> nothing
+}
+"#,
+    );
+    let registry = registry(root.path());
+    let mut drivers = RuntimeDrivers::prepare(&plan, &registry).unwrap();
+    let mut journal = MemJournal::new(GraphVersion(1));
+    let mut execution = Execution::new(&plan, GraphVersion(1));
+    for i in 0..9 {
+        execution
+            .accept_input(
+                &mut journal,
+                submission(Data::materialized(Value::String(i.to_string()))),
+            )
+            .unwrap();
+        execution
+            .run_ready_with_drivers(&mut journal, &mut drivers)
+            .unwrap();
+    }
+    let calls = journal.open_calls();
+    assert_eq!(calls.len(), 9);
+    // No result has been collected. Even a completed or cancelled job
+    // still occupies its slot until its worker reports back.
+    for call in &calls[..8] {
+        let request = journal.find_envelope(call.emitting_id).unwrap();
+        assert_eq!(drivers.start(call, &request).unwrap(), CallStart::Started);
+    }
+    let waiting = &calls[8];
+    let request = journal.find_envelope(waiting.emitting_id).unwrap();
+    assert_eq!(
+        drivers.start(waiting, &request).unwrap(),
+        CallStart::Pending
+    );
+    drivers
+        .cancel(&calls[0].connector_path, &calls[0].call_id)
+        .unwrap();
+    assert_eq!(
+        drivers.start(waiting, &request).unwrap(),
+        CallStart::Pending
+    );
+    let mut started = false;
+    for _ in 0..2000 {
+        for response in drivers.poll_responses().unwrap() {
+            if response.call_id == waiting.call_id {
+                assert!(started, "pressure is not a completion");
+                return;
+            }
+        }
+        if !started {
+            started = drivers.start(waiting, &request).unwrap() == CallStart::Started;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    panic!("the pending intent never completed");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_fifo_without_a_writer_is_not_a_file_and_does_not_block_open() {
+    let root = TestRoot::new("fifo");
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(root.path().join("pipe"))
+            .status()
+            .unwrap()
+            .success()
+    );
+    let (_, exits, outputs) = run_observed(
+        root.path(),
+        &source("read", "pipe", None),
+        Data::materialized(Value::Null),
+    );
+    assert!(outputs.is_empty());
+    assert_eq!(exits, ["NotAFile"]);
+}
+
+#[test]
 fn read_refusals_never_publish_partial_bytes() {
     let root = TestRoot::new("read-refusals");
     std::fs::write(root.path().join("large.bin"), b"too large").expect("the fixture writes");

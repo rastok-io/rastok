@@ -10,6 +10,7 @@
 
 use crate::connector::driver::OutboundCall;
 use crate::connector::driver::OutboundRole;
+use crate::connector::exchange::CallId;
 use crate::connector::exchange::CallOpen;
 use crate::connector::exchange::CallResponse;
 use crate::connector::exchange::CallStart;
@@ -32,6 +33,7 @@ const READ_TAG: u8 = 1;
 const REPLACE_TAG: u8 = 2;
 const IO_CHUNK_BYTES: usize = 8 * 1024;
 const STAGING_ATTEMPTS: u8 = 16;
+const MAX_FILE_WORKERS: usize = 8;
 
 #[derive(Debug, Clone)]
 enum FileMode {
@@ -333,13 +335,51 @@ impl super::DriverFactory for FileFactory {
 
 #[derive(Debug)]
 struct WorkerResult {
-    call_id: crate::connector::exchange::CallId,
+    call_id: CallId,
     completion: Option<Completion>,
+}
+
+struct FileJob {
+    call_id: CallId,
+    operation: FileOperation,
+    cancelled: Arc<AtomicBool>,
+}
+
+// The mailbox belongs either to the idle list or to one active Call.
+// Cancellation alone cannot return it to the idle list.
+#[derive(Debug)]
+struct BusyWorker {
+    worker: mpsc::SyncSender<FileJob>,
+    cancelled: Arc<AtomicBool>,
+}
+
+fn spawn_worker(
+    root: PathBuf,
+    results: mpsc::SyncSender<WorkerResult>,
+) -> std::io::Result<mpsc::SyncSender<FileJob>> {
+    let (sender, jobs) = mpsc::sync_channel::<FileJob>(1);
+    std::thread::Builder::new()
+        .name(String::from("rastok-file"))
+        .spawn(move || {
+            for job in jobs {
+                let completion = execute(&root, job.operation, &job.cancelled, job.call_id);
+                if results
+                    .send(WorkerResult {
+                        call_id: job.call_id,
+                        completion,
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })?;
+    Ok(sender)
 }
 
 /// Real one-file outbound Driver.
 ///
-/// Every call owns a cancellation flag and one detached worker. A worker
+/// Each started Call borrows one worker from a bounded pool. A worker
 /// publishes no result when cancellation wins before an effect commits; if a
 /// read or rename wins the race, its possibly-late completion remains visible
 /// to the generic close-once Driver poller.
@@ -348,16 +388,17 @@ pub struct File<'plan> {
     _plan: &'plan crate::plan::ValidatedExecutionPlan,
     root: PathBuf,
     request_settings: FileRequestSettings,
-    runs: BTreeMap<crate::connector::exchange::CallId, Arc<AtomicBool>>,
-    sender: mpsc::Sender<WorkerResult>,
+    idle: Vec<mpsc::SyncSender<FileJob>>,
+    runs: BTreeMap<CallId, BusyWorker>,
+    sender: mpsc::SyncSender<WorkerResult>,
     receiver: mpsc::Receiver<WorkerResult>,
     answers: Vec<CallResponse>,
 }
 
 impl Drop for File<'_> {
     fn drop(&mut self) {
-        for cancelled in self.runs.values() {
-            cancelled.store(true, Ordering::Release);
+        for run in self.runs.values() {
+            run.cancelled.store(true, Ordering::Release);
         }
     }
 }
@@ -379,16 +420,47 @@ impl<'plan> File<'plan> {
         root: PathBuf,
     ) -> Result<Self, FileBindError> {
         let request_settings = FileRequestSettings::try_bind(plan, nodes)?;
-        let (sender, receiver) = mpsc::channel();
+        let (sender, receiver) = mpsc::sync_channel(MAX_FILE_WORKERS);
         Ok(Self {
             _plan: plan,
             root,
             request_settings,
+            idle: Vec::new(),
             runs: BTreeMap::new(),
             sender,
             receiver,
             answers: Vec::new(),
         })
+    }
+
+    fn dispatch(
+        &mut self,
+        call_id: CallId,
+        operation: FileOperation,
+        spawn: impl FnOnce(
+            PathBuf,
+            mpsc::SyncSender<WorkerResult>,
+        ) -> std::io::Result<mpsc::SyncSender<FileJob>>,
+    ) -> CallStart {
+        let worker = match self.idle.pop() {
+            Some(worker) => worker,
+            None if self.runs.len() >= MAX_FILE_WORKERS => return CallStart::Pending,
+            None => match spawn(self.root.clone(), self.sender.clone()) {
+                Ok(worker) => worker,
+                Err(_) => return CallStart::Pending,
+            },
+        };
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let job = FileJob {
+            call_id,
+            operation,
+            cancelled: Arc::clone(&cancelled),
+        };
+        if worker.try_send(job).is_err() {
+            return CallStart::Pending;
+        }
+        self.runs.insert(call_id, BusyWorker { worker, cancelled });
+        CallStart::Started
     }
 }
 
@@ -411,13 +483,20 @@ impl OutboundCall for File<'_> {
         crate::connector::stdlib::file_scheduler_completion(completion)
     }
 
-    fn cancel(&mut self, call_id: &crate::connector::exchange::CallId) {
-        if let Some(cancelled) = self.runs.get(call_id) {
-            cancelled.store(true, Ordering::Release);
+    fn cancel(&mut self, call_id: &CallId) {
+        if let Some(run) = self.runs.get(call_id) {
+            run.cancelled.store(true, Ordering::Release);
         }
     }
 
     fn start(&mut self, intent: &CallOpen, _request: &Envelope) -> CallStart {
+        if self.runs.contains_key(&intent.call_id) {
+            return CallStart::Started;
+        }
+        // Avoid copying a sealed replace payload on each refused offer.
+        if self.runs.len() >= MAX_FILE_WORKERS {
+            return CallStart::Pending;
+        }
         let Some(binding) = self.request_settings.get(&intent.connector_path) else {
             self.answers.push(CallResponse {
                 call_id: intent.call_id,
@@ -449,35 +528,15 @@ impl OutboundCall for File<'_> {
             });
             return CallStart::Started;
         }
-        let cancelled = Arc::new(AtomicBool::new(false));
-        let worker_cancelled = Arc::clone(&cancelled);
-        let root = self.root.clone();
-        let sender = self.sender.clone();
-        let call_id = intent.call_id;
-        let spawn = std::thread::Builder::new()
-            .name(String::from("rastok-file"))
-            .spawn(move || {
-                let completion = execute(&root, operation, &worker_cancelled, call_id);
-                let _ = sender.send(WorkerResult {
-                    call_id,
-                    completion,
-                });
-            });
-        if spawn.is_err() {
-            self.answers.push(CallResponse {
-                call_id,
-                completion: Completion::file_exit(FileExit::IoFailed),
-            });
-        } else {
-            self.runs.insert(call_id, cancelled);
-        }
-        CallStart::Started
+        self.dispatch(intent.call_id, operation, spawn_worker)
     }
 
     fn poll_responses(&mut self) -> Vec<CallResponse> {
         let mut answers = std::mem::take(&mut self.answers);
         for result in self.receiver.try_iter() {
-            self.runs.remove(&result.call_id);
+            if let Some(run) = self.runs.remove(&result.call_id) {
+                self.idle.push(run.worker);
+            }
             if let Some(completion) = result.completion {
                 answers.push(CallResponse {
                     call_id: result.call_id,
@@ -640,7 +699,15 @@ fn execute(
 }
 
 fn execute_read(path: &Path, max_read: u64, cancelled: &AtomicBool) -> Option<Completion> {
-    let mut file = match FsFile::open(path) {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        // A FIFO with no writer must reach the handle check below.
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    let mut file = match options.open(path) {
         Ok(file) => file,
         Err(error) => {
             return Some(Completion::file_exit(classify_open_failure(path, &error)));
@@ -815,6 +882,24 @@ fn classify_io(error: &std::io::Error) -> FileExit {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn worker_creation_refusal_is_pressure_not_an_io_failure() {
+        let compilation = crate::compiler::compile(
+            &["graph app : App { input in: string; in -> out }"],
+            &crate::connector::contract::ContractCatalog::try_m0().unwrap(),
+        )
+        .unwrap();
+        let mut driver = File::try_bind(&compilation.plan, &[], PathBuf::new()).unwrap();
+        let id = CallId::new(crate::envelope::Id::from_bytes([1; 16]));
+        let op = FileOperation::Read {
+            path: "missing".into(),
+            max_read: 1,
+        };
+        let result = driver.dispatch(id, op, |_, _| Err(std::io::ErrorKind::WouldBlock.into()));
+        assert_eq!(result, CallStart::Pending);
+        assert!(driver.poll_responses().is_empty());
+    }
 
     #[test]
     fn operation_framing_is_exact_and_total() {
