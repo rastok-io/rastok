@@ -144,12 +144,26 @@ pub fn with_stderr_logs<T>(
     use std::io::Write as _;
     let filter = directives
         .filter(|value| !value.trim().is_empty())
-        .and_then(|value| value.parse::<Targets>().ok());
+        .and_then(|value| match value.parse::<Targets>() {
+            Ok(filter) => Some(filter),
+            Err(_) => {
+                // Parser errors may repeat the environment value.
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "warning: RUST_LOG ignored: invalid filter; try RUST_LOG=rastok=info"
+                );
+                None
+            }
+        });
     if !json && filter.is_none() {
         return run(None);
     }
-    let Ok((sink, receiver)) = json_log_channel(256) else {
-        return run(None);
+    let (sink, receiver) = match json_log_channel(256) {
+        Ok(channel) => channel,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "warning: log queue unavailable: {error}");
+            return run(None);
+        }
     };
     let (done, drained) = std::sync::mpsc::channel();
     let exporter = std::thread::Builder::new()
@@ -166,7 +180,10 @@ pub fn with_stderr_logs<T>(
             let _ = done.send(());
         });
     if let Err(error) = exporter {
-        eprintln!("warning: log exporter unavailable: {error}");
+        let _ = writeln!(
+            std::io::stderr(),
+            "warning: log exporter unavailable: {error}"
+        );
         return run(None);
     }
     let projector = json.then(|| JournalLogProjector::new(sink.clone()));

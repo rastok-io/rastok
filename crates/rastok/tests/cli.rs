@@ -446,6 +446,7 @@ fn command_help_for_run() {
             "  --deployment <profile.json>  boot settings, secret coordinates and attestations\n",
             "  --json-logs                  structured events on standard error\n",
             "  --record <file.rkr>          write a diagnostic recording; refuses an existing path\n",
+            "  RUST_LOG=rastok=info         show host diagnostics on standard error\n",
             "  -h, --help                   print this help\n",
         ),
     );
@@ -1163,6 +1164,55 @@ fn ui_http(address: std::net::SocketAddr, request_line: &str, headers: &[(&str, 
         .read_to_string(&mut response)
         .expect("the UI response reads");
     response
+}
+
+#[test]
+fn an_invalid_log_filter_warns_without_disclosing_it_or_disabling_the_journal() {
+    for json in [false, true] {
+        let mut run = rastok();
+        run.arg("run")
+            .arg(example())
+            .env("RUST_LOG", "private_target=verbose");
+        if json {
+            run.arg("--json-logs");
+        }
+        let mut child = run
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(b"hello\n").unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(output.stdout, b"hello\n");
+        let logs = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(
+            logs.matches("warning: RUST_LOG ignored:").count(),
+            1,
+            "{logs}"
+        );
+        assert!(!logs.contains("private_target"));
+        assert!(!logs.contains("rastok.run.started"));
+        assert_eq!(logs.contains("rastok.call.closed"), json);
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn a_non_unicode_filter_cannot_hide_a_host_configuration_mistake() {
+    use std::os::unix::ffi::OsStringExt as _;
+    let output = rastok()
+        .arg("run")
+        .arg(example())
+        .env("RUST_LOG", std::ffi::OsString::from_vec(vec![0xff]))
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        output.stderr,
+        b"warning: RUST_LOG ignored: invalid Unicode\n"
+    );
 }
 
 #[test]

@@ -117,7 +117,8 @@ Ctrl-C stops it without a message.
 `run --ui` is not supported. Inspect a supported recording afterward instead.
 
 Set `RUST_LOG=rastok=info` for [host diagnostics](../reference/execution.md#host-diagnostics)
-on stderr, independently of journal events.
+on stderr, independently of journal events. An invalid filter prints a
+warning without repeating its contents. The App and `--json-logs` still run.
 
 ## Inspect a recording: replay
 
