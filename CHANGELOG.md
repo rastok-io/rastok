@@ -64,6 +64,11 @@ the File, retry and cancellation issues below.
   checkpoints. It admits lines in bounded batches and checks for new work
   sooner after activity, backing off to the usual wait when idle.
 
+### Debugger
+
+- Short links use less horizontal space. The graph keeps the same text and
+  node sizes and reserves room for four-digit mailbox counts.
+
 ### CLI
 
 - Set `RUST_LOG=rastok=info` to see when `rastok run` starts, stops or
