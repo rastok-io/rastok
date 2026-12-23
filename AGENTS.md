@@ -51,6 +51,20 @@ product vision.
 Elegance means that the design has fewer accidental states and fewer
 surprises. It does not mean maximum abstraction.
 
+## Make illegal states unrepresentable (MISU)
+
+- Name the invalid combination before choosing a type. Use an enum when
+  states carry different data: a Driver that returns `Pending` has not
+  started an effect and cannot also return its completion.
+- Use distinct types for identifiers that must not be interchanged. For
+  constrained values, validate at the boundary, keep fields private and
+  pass the checked value on. Decoding and mutation must preserve the same
+  invariant as construction.
+- Prefer an existing type or a simpler control flow when it already proves
+  the rule. Where validity depends on a fallible peer, return a typed error
+  and test the refusal and retry. Do not use `unreachable!` to assume a
+  Driver or journal cannot fail.
+
 ## Rust style
 
 - Use safe Rust. `unsafe` is forbidden in the current workspace.
@@ -63,9 +77,7 @@ surprises. It does not mean maximum abstraction.
   invariant in a `SAFETY:` comment, the crates never ship, and CI
   builds and executes them so the exception stays visible instead of
   rotting.
-- Prefer algebraic data types, exhaustive `match`, newtypes for
-  genuinely distinct domain values, and constructors that reject
-  invalid states.
+- Match exhaustively so a new state forces its callers to consider it.
 - Keep the semantic core as pure as practical. Pass time, randomness,
   environment, I/O outcomes, and policy decisions through explicit
   inputs or effect boundaries.
