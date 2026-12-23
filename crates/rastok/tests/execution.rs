@@ -5437,6 +5437,7 @@ struct FlakyJournal {
     refuse_commits: bool,
     refuse_opens: bool,
     refuse_closes: bool,
+    refuse_reads_after_close: bool,
     refuse_call: Option<rastok::connector::exchange::CallId>,
     refuse_close_requests: bool,
     recovery_records: Option<Vec<Record>>,
@@ -5451,6 +5452,7 @@ impl FlakyJournal {
             refuse_commits: false,
             refuse_opens: false,
             refuse_closes: false,
+            refuse_reads_after_close: false,
             refuse_call: None,
             refuse_close_requests: false,
             recovery_records: None,
@@ -5464,6 +5466,11 @@ impl Journal for FlakyJournal {
     }
 
     fn visit_records(&self, visit: &mut dyn FnMut(&Record)) -> Result<(), rastok::journal::Error> {
+        if self.refuse_reads_after_close && self.inner.records().iter().any(|record|
+            matches!(record, Record::Egress(EgressRecord::Call(call)) if call.status != CallStatus::Open)
+        ) {
+            return Err(rastok::journal::Error::Storage(String::from("read after close")));
+        }
         if let Some(records) = &self.recovery_records {
             for record in records {
                 visit(record);
@@ -6104,14 +6111,7 @@ fn graph_recovery_rederives_admission_context_and_quiescence() {
     }
 }
 
-#[test]
-fn retry_storage_refusals_preserve_batches_and_never_repeat_a_started_effect() {
-    use rastok::compiler::{Unit, check, lower, parser};
-    use rastok::diagnostics::{Bag, SourceId};
-    use rastok::journal::retry_protocol::Fact;
-    use rastok::runtime::execution::TimeAdvance;
-
-    let source = r#"
+const RETRY_PROCESS: &str = r#"
 graph app : App {
   input in: string
   output out: string
@@ -6126,6 +6126,87 @@ graph app : App {
   call.err -> errors; call.exit -> exit
 }
 "#;
+
+#[test]
+fn a_read_refusal_after_timeout_keeps_the_retry_completion() {
+    retry_after_close_refusal(false);
+}
+
+#[test]
+fn a_read_refusal_after_a_driver_response_keeps_the_retry_completion() {
+    retry_after_close_refusal(true);
+}
+
+fn retry_after_close_refusal(driver_reply: bool) {
+    use rastok::time::LogicalTime;
+    let compilation = compile(&[RETRY_PROCESS], &ContractCatalog::try_m0().unwrap()).unwrap();
+    let mut reference = None;
+    for faulted in [false, true] {
+        let mut journal = FlakyJournal::healthy(GraphVersion(1));
+        let mut execution = Execution::new_program(
+            &compilation.plan,
+            compilation.hash,
+            GraphVersion(1),
+            rastok::time::Timestamp::UNIX_EPOCH,
+            LogicalTime::from_nanoseconds(0),
+            None,
+        );
+        let mut world = ClosingWorld::default();
+        execution
+            .accept_input(&mut journal, string_submission("one request"))
+            .unwrap();
+        execution
+            .advance_to(
+                &mut journal,
+                &mut CallDriver(&mut world),
+                LogicalTime::from_nanoseconds(0),
+            )
+            .unwrap();
+        assert_eq!(world.started.len(), 1);
+        if driver_reply {
+            world.answers.push(CallResponse {
+                call_id: world.started[0],
+                completion: Completion::process(vec![], vec![], ProcessExit::TimeoutExpired),
+            });
+        }
+        journal.refuse_reads_after_close = faulted;
+        let target = LogicalTime::from_nanoseconds(4_000_000_000);
+        if faulted {
+            assert!(matches!(
+                execution.advance_to(&mut journal, &mut CallDriver(&mut world), target),
+                Err(ExecutionFault::Journal(rastok::journal::Error::Storage(reason))) if reason == "read after close"
+            ));
+            assert!(journal.inner.open_calls().is_empty());
+            journal.refuse_reads_after_close = false;
+        }
+        execution
+            .advance_to(&mut journal, &mut CallDriver(&mut world), target)
+            .unwrap();
+        assert_eq!(world.started.len(), 2, "exactly one retry");
+        assert_ne!(world.started[0], world.started[1]);
+        assert_eq!(world.cancelled, world.started[usize::from(driver_reply)..]);
+        let report = execution
+            .poll_drivers(&mut journal, &mut CallDriver(&mut world))
+            .unwrap();
+        assert_eq!(report.settled, usize::from(driver_reply));
+        assert_eq!(execution.outputs().len(), 1);
+        assert!(execution.is_stable(), "the claimed mailbox is released");
+        if let Some(records) = &reference {
+            assert_eq!(journal.inner.records(), records);
+        } else {
+            reference = Some(journal.inner.records().to_vec());
+        }
+    }
+}
+
+#[test]
+fn retry_storage_refusals_preserve_batches_and_never_repeat_a_started_effect() {
+    use rastok::compiler::{Unit, check, lower, parser};
+    use rastok::diagnostics::{Bag, SourceId};
+    use rastok::journal::retry_protocol::Fact;
+    use rastok::runtime::execution::TimeAdvance;
+
+    let source = RETRY_PROCESS;
     let catalog = ContractCatalog::try_m0().unwrap();
     let mut diagnostics = Bag::new();
     let id = SourceId::new(0);
