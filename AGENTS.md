@@ -53,6 +53,10 @@ surprises. It does not mean maximum abstraction.
 
 ## Make illegal states unrepresentable (MISU)
 
+- Start at extension points, especially Connectors and Drivers. Make the
+  safe path the only public one. For example, `Completion::try_new` checks
+  for exactly one final `exit`. Its drafts are private: a new Driver
+  cannot hand the runtime an unchecked list instead of a `Completion`.
 - Name the invalid combination before choosing a type. Use an enum when
   states carry different data: a Driver that returns `Pending` has not
   started an effect and cannot also return its completion.
