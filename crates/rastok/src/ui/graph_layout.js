@@ -25,13 +25,12 @@
   const BOX_EDGE_CLEARANCE = 6;
   const FAN_STUB = 16;
   const ROOT_INPUT_GUTTER = 24;
-  const ROOT_CONTENT_GUTTER = 128;
-  const ROOT_OUTPUT_GUTTER = 96;
-  const EDGE_COUNTER_WIDTH = 36;
   const EDGE_COUNTER_HEIGHT = 18;
   const PORT_LABEL_CLEARANCE = 16;
   const CORNER_RADIUS = 12;
   const MINIMUM_READABLE_SCALE = 0.85;
+  const EDGE_COUNTER_WIDTH = textWidth("≡ 0000") + 8;
+  const MAILBOX_SPAN = EDGE_COUNTER_WIDTH + TRACK_SPACING * 2;
 
   function materializeGraph(topology) {
     const rootOwner = (topology.owners || []).find((owner) => owner.parent === null)?.id || "owner:0";
@@ -349,7 +348,6 @@
         .map(other => dimensions.get(other.id).width));
     }
 
-    const columnGap = 128;
     const ownerMap = new Map(owners.map((owner, index) => [owner.id, { ...owner, index }]));
     const rootOwner = owners.find((owner) => owner.parent === null) || owners[0] || {
       id: "owner:0",
@@ -408,9 +406,11 @@
             && rank.get(edge.target.id) === nextLevel) || (rank.get(edge.source.id) === rank.get(edge.target.id)
               && [level, nextLevel].includes(rank.get(edge.source.id)))).length;
           const measuredGap = channelSpace?.get(channelKey)?.gap;
-          const gap = measuredGap === undefined
-            ? Math.max(columnGap, outputLabels + inputLabels + 48 + tracks * TRACK_SPACING)
-            : Math.max(FAN_STUB * 4, outputLabels + inputLabels + BOX_EDGE_CLEARANCE * 2, measuredGap);
+          // Labels face each other above the pipe. A counter can occupy the
+          // same horizontal interval below it, including on a straight link
+          // for which the first pass measured no bends at all.
+          const gap = Math.max(MAILBOX_SPAN, outputLabels + inputLabels + 2 * FAN_STUB,
+            measuredGap ?? outputLabels + inputLabels + 2 * FAN_STUB + tracks * TRACK_SPACING);
           columnGaps.set(channelKey, gap);
           x += width + gap;
         }
@@ -531,27 +531,30 @@
             && positions.get(node.id)?.x === firstColumn)
           .flatMap(node => (node.ports || []).filter(port => port.direction === "input")
             .map(port => textWidth(port.display_label || port.name))));
-        // Each scope input has two facing labels as well as its mailbox.
-        // Compact only unused space: long labels cannot borrow the badge slot.
-        const inputPadding = 9 + boundaryLabel + Math.max(EDGE_COUNTER_WIDTH, textWidth("≡ 0000") + 8)
-          + PORT_LABEL_CLEARANCE * 2 + BOX_EDGE_CLEARANCE * 2 + firstInputLabel + 8;
-        const leftPadding = Math.max(returnPadding, hasInput
-          ? Math.max(ownerId === rootOwner.id && !nestedScope ? ROOT_CONTENT_GUTTER : 64, inputPadding)
-          : SCOPE_PADDING * 2);
+        // Short labels can sit above the counter. Reserve a separate slot
+        // between long labels and before a fan-out in the first column.
+        const facing = boundaryLabel + firstInputLabel;
+        const sharedInput = nodes.some(node => node.kind === "boundary" && node.direction === "input"
+          && outgoing.get(node.id).length > 1 && outgoing.get(node.id).some(id => positions.get(id)?.x === firstColumn));
+        const inputPadding = sharedInput || Math.min(boundaryLabel, firstInputLabel) > EDGE_COUNTER_WIDTH
+          ? 9 + facing + EDGE_COUNTER_WIDTH + PORT_LABEL_CLEARANCE * 2 + BOX_EDGE_CLEARANCE * 2 + 8
+          : Math.max(MAILBOX_SPAN, facing + FAN_STUB * 2) + (nestedScope ? 0 : BOX_EDGE_CLEARANCE);
+        // The first channel can also carry several bends to later columns.
+        // Measure that space like an internal channel, even when no input
+        // feeds the first node directly.
+        const firstLevel = Math.min(...ownerRankX.get(ownerId).keys());
+        const inputChannel = `${ownerId}:-1:${firstLevel}`;
+        const leftPadding = Math.max(returnPadding, channelSpace?.get(inputChannel)?.gap || 0, hasInput
+          ? inputPadding
+          : Math.max(SCOPE_PADDING * 2, firstInputLabel + FAN_STUB));
+        if (hasInput) columnGaps.set(inputChannel, leftPadding);
         let left = components.length ? Math.min(...components.map((component) => component.left)) - leftPadding : 42;
-        const rootResultLabelWidth = Math.max(
-          0,
-          ...nodes
-            .filter((node) => node.kind === "discard")
-            .map((node) => textWidth(String(node.label || "Discard").replace(/^Discard · /, ""))),
-        );
-        const resultLaneWidth = rootResultLabelWidth
-          + EDGE_COUNTER_WIDTH
-          + PORT_LABEL_CLEARANCE * 2
-          + 28;
-        const rightPadding = Math.max(returnPadding, ownerId === rootOwner.id
-          ? nestedScope ? 64 : Math.max(ROOT_OUTPUT_GUTTER, resultLaneWidth)
-          : 64);
+        // App outputs have labels and pins but no mailbox.
+        const outputs = (ownerMap.get(ownerId)?.ports || [])
+          .filter(port => port.direction === "output" && !port.name.startsWith("routing:"));
+        const resultWidth = Math.max(0, ...outputs.map(port => textWidth(port.display_label || port.name)));
+        const rightPadding = Math.max(returnPadding, outputs.length
+          ? 9 + resultWidth + Math.min(3, outputs.length) * TRACK_SPACING : SCOPE_PADDING * 2);
         let right = components.length ? Math.max(...components.map((component) => component.right)) + rightPadding : left + 190;
         if (right - left < 190) {
           const extension = (190 - (right - left)) / 2;
@@ -1282,7 +1285,7 @@
         }
       }
       const trackCount = Math.max(...ordered.map(item => item.track)) + 1;
-      const badgeWidth = Math.max(EDGE_COUNTER_WIDTH, textWidth("≡ 0000") + 8);
+      const badgeWidth = EDGE_COUNTER_WIDTH;
       // A short bend at a shared pin has no exclusive vertical span for its
       // mailbox. Leave a horizontal slot before the receiving port label.
       const needsBadgeSpace = span => pinApproaches.has(span.from) && pinApproaches.has(span.to)
@@ -1291,24 +1294,26 @@
       const badgeSpace = spans.some(needsBadgeSpace) ? CORNER_RADIUS + badgeWidth + PORT_LABEL_CLEARANCE : 0;
       // A badge reserves space after its own track, not after every track in
       // the channel. Earlier bends can use the width already needed by later ones.
-      // A direct link has no other column to carry its mailbox. The span
-      // between its pin approaches keeps the reserved badge width, so the
-      // badge stays between the two Nodes instead of covering one of them.
-      const direct = spans.some(span => pinApproaches.has(span.from) && pinApproaches.has(span.to));
+      // A direct link at a shared pin also needs an exclusive span between
+      // approaches: its counter must not sit on the common stretch of pipe.
+      const sharedDirect = spans.some(span => pinApproaches.has(span.from) && pinApproaches.has(span.to)
+        && (sharedApproaches.has(span.from) || sharedApproaches.has(span.to)));
       const straight = straightLinks.get(key) || [];
       // Bends joining a straight link at its receiving pin leave that width
       // to the straight link before the first of them reaches it.
       const lead = Math.max(0, ...straight.filter(({ from, to }) => from.x < to.x && sharedApproaches.has(to)
         && spans.some(span => span.to.x === to.x && span.to.y === to.y))
         .map(({ from }) => from.x + badgeWidth - minimum - TRACK_SPACING));
-      const requiredWidth = Math.max(TRACK_SPACING * (trackCount + 1), direct ? badgeWidth : 0,
+      const requiredWidth = Math.max(TRACK_SPACING * (trackCount + 1),
+        sharedDirect ? badgeWidth : 0,
         ...ordered.filter(item => needsBadgeSpace(item.span))
           .map(item => TRACK_SPACING * (item.track + 1) + badgeSpace));
       // The track count alone omits fan-out stubs and inverted-port turns.
       // Keep their measured footprint when compacting this column gap.
       channelSpace?.set(key, { tracks: trackCount, gap: gap === undefined ? 0
         : Math.ceil(Math.max(gap - (right - minimum) + requiredWidth + lead,
-          ...straight.map(({ from, to }) => gap - Math.abs(to.x - from.x) + badgeWidth)) - 1e-6) });
+          ...straight.filter(({ from, to }) => sharedApproaches.has(from) || sharedApproaches.has(to))
+            .map(({ from, to }) => gap - Math.abs(to.x - from.x) + badgeWidth)) - 1e-6) });
       // Keep a straight receiving span long enough for a mailbox badge when
       // the channel permits it, without squeezing its ordered tracks together.
       // A gutter that cannot widen keeps its tracks in order: the lead only
@@ -1404,7 +1409,7 @@
   function placeEdgeLabels(routes, graph, layout) {
     const nodeObstacles = graph.nodes
       .filter((node) => node.kind !== "boundary" && node.kind !== "discard")
-      .map((node) => expandBox(layout.positions.get(node.id), 6))
+      .map((node) => ({ ...expandBox(layout.positions.get(node.id), BOX_EDGE_CLEARANCE), body: true }))
       .filter(Boolean);
     const headerObstacles = [...layout.scopes.values()].map((scope) => ({
       x: scope.x,
@@ -1423,9 +1428,11 @@
     const cellSize = 8;
     for (const [route, samples] of routeSamples) {
       for (const point of samples) {
-        const key = `${Math.floor(point.x / cellSize)}:${Math.floor(point.y / cellSize)}`;
-        if (!sampleCells.has(key)) sampleCells.set(key, { samples: [], counts: new Map() });
-        const cell = sampleCells.get(key);
+        const x = Math.floor(point.x / cellSize), y = Math.floor(point.y / cellSize);
+        if (!sampleCells.has(y)) sampleCells.set(y, new Map());
+        const row = sampleCells.get(y);
+        if (!row.has(x)) row.set(x, { samples: [], counts: new Map() });
+        const cell = row.get(x);
         cell.samples.push({ route, point });
         cell.counts.set(route, (cell.counts.get(route) || 0) + 1);
       }
@@ -1433,9 +1440,11 @@
     const nearby = (box, route) => {
       let count = 0;
       const clearance = expandBox(box, 5);
-      for (let x = Math.floor((box.x - 5) / cellSize); x <= Math.floor((box.x + box.width + 5) / cellSize); x += 1) {
-        for (let y = Math.floor((box.y - 5) / cellSize); y <= Math.floor((box.y + box.height + 5) / cellSize); y += 1) {
-          const cell = sampleCells.get(`${x}:${y}`);
+      for (let y = Math.floor(clearance.y / cellSize); y <= Math.floor((clearance.y + clearance.height) / cellSize); y += 1) {
+        const row = sampleCells.get(y);
+        if (!row) continue;
+        for (let x = Math.floor(clearance.x / cellSize); x <= Math.floor((clearance.x + clearance.width) / cellSize); x += 1) {
+          const cell = row.get(x);
           if (!cell) continue;
           // A covered cell contributes its count without revisiting every
           // sample of parallel pipes. Boundary cells retain the exact test.
@@ -1452,57 +1461,53 @@
       return count;
     };
     const fixedObstacles = [...nodeObstacles, ...headerObstacles,
-      ...portLabelObstacles.map(obstacle => expandBox(obstacle, PORT_LABEL_CLEARANCE))];
+      ...portLabelObstacles.map(obstacle => ({ ...obstacle, x: obstacle.x - PORT_LABEL_CLEARANCE,
+        width: obstacle.width + 2 * PORT_LABEL_CLEARANCE }))];
     const placed = [];
+    // A mailbox belongs to the receiving input, not the producer.
+    const preferred = 0.82;
+    const fractions = Array.from({ length: 61 }, (_, index) => 0.05 + index * 0.015)
+      .sort((left, right) => Math.abs(left - preferred) - Math.abs(right - preferred) || left - right);
     const ordered = [...routes.entries()].sort(([left], [right]) => left - right);
     for (const [routeIndex, route] of ordered) {
       const badge = {
         // Four digits fit before admission; queue growth cannot move a label.
-        width: Math.max(EDGE_COUNTER_WIDTH, textWidth("≡ 0000") + 8),
+        width: EDGE_COUNTER_WIDTH,
         height: EDGE_COUNTER_HEIGHT,
       };
       const samples = routeSamples.get(routeIndex) || [route.start, route.end];
-      // A mailbox belongs to the receiving input, not the producer.
-      const preferred = 0.82;
-      const fractions = Array.from({ length: 61 }, (_, index) => 0.05 + index * 0.015)
-        .sort((left, right) => Math.abs(left - preferred) - Math.abs(right - preferred) || left - right);
-      const centers = pointsAtPolylineFractions(samples, [...fractions, 0.5]);
-      const fallbackAnchor = centers.pop();
-      const candidates = centers.map((center, order) => ({ center, order }));
+      // Even a side-mounted counter stays within one badge of its pipe.
+      // Discard distant obstacles once, not for every candidate on the pipe.
+      const xs = route.points.map(point => point.x), ys = route.points.map(point => point.y);
+      const reach = {
+        x: Math.min(...xs) - badge.width, y: Math.min(...ys) - badge.height,
+        width: Math.max(...xs) - Math.min(...xs) + 2 * badge.width,
+        height: Math.max(...ys) - Math.min(...ys) + 2 * badge.height,
+      };
+      const obstacles = fixedObstacles.filter(box => boxesOverlap(box, reach));
+      const neighbors = placed.filter(box => boxesOverlap(box, reach));
+      const centers = pointsAtPolylineFractions(samples, fractions);
+      const candidates = [...centers];
       // In a compact channel a centered badge can cover a neighboring track.
       // It may touch either side of its own vertical run instead, without a
       // leader or a detached counter. Centered candidates win equal scores.
       const vertical = curvedCorridorSegments(route.presentationPoints)
         .filter(segment => segment.line && segment.from.x === segment.to.x);
-      for (const { center } of [...candidates]) {
+      for (const center of centers) {
         if (!vertical.some(segment => Math.abs(center.x - segment.from.x) < 0.01
           && center.y >= Math.min(segment.from.y, segment.to.y)
           && center.y <= Math.max(segment.from.y, segment.to.y))) continue;
         for (const direction of [-1, 1]) candidates.push({
-          center: { x: center.x + direction * badge.width / 2, y: center.y },
-          order: candidates.length,
+          x: center.x + direction * badge.width / 2, y: center.y,
         });
       }
-      const evaluated = candidates.map((candidate, order) => {
-        const box = centeredBox(candidate.center, badge.width, badge.height);
-        return {
-          ...candidate,
-          box,
-          order,
-          score: curveLabelCollisionScore(
-            box,
-            layout,
-            fixedObstacles,
-            nearby(box, routeIndex),
-            placed,
-          ),
-        };
-      });
-      evaluated.sort((left, right) => left.score - right.score || left.order - right.order);
-      let selected = evaluated[0] || {
-        center: fallbackAnchor,
-        box: centeredBox(fallbackAnchor, badge.width, badge.height),
-      };
+      let selected = { score: Infinity };
+      // Candidates are already in preference order; retain the first tie.
+      for (const center of candidates) {
+        const box = centeredBox(center, badge.width, badge.height);
+        const score = curveLabelCollisionScore(box, layout, obstacles, nearby(box, routeIndex), neighbors);
+        if (score < selected.score) selected = { center, box, score };
+      }
       // A compact receiving span may leave no centered position clear of
       // another pipe. Its badge can touch its own horizontal run instead.
       if (selected.score > 0) {
@@ -1513,8 +1518,8 @@
           for (const direction of [-1, 1]) {
             const beside = { x: center.x, y: center.y + direction * badge.height / 2 };
             const box = centeredBox(beside, badge.width, badge.height);
-            const score = curveLabelCollisionScore(box, layout, fixedObstacles,
-              nearby(box, routeIndex), placed);
+            const score = curveLabelCollisionScore(box, layout, obstacles,
+              nearby(box, routeIndex), neighbors);
             if (score < selected.score) selected = { center: beside, box, score };
           }
           if (selected.score === 0) break;
@@ -1746,7 +1751,8 @@
       score += 1_000_000;
     }
     for (const obstacle of obstacles) {
-      score += overlapArea(box, obstacle) * 10_000;
+      // Never trade a readable counter for the padding around a port name.
+      score += overlapArea(box, obstacle) * (obstacle.body ? 1_000_000 : 10_000);
     }
     for (const other of placed) {
       score += overlapArea(box, other) * 20_000;

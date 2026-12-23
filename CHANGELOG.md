@@ -53,6 +53,11 @@ the File, retry and cancellation issues below.
   checkpoint. The in-memory journal still grows with the run. Rust hosts
   can take ownership of outputs and optional inspection views in batches.
 
+### Debugger
+
+- Short links use less horizontal space. The graph keeps the same text and
+  node sizes and reserves room for four-digit mailbox counts.
+
 ### CLI
 
 - Set `RUST_LOG=rastok=info` to see when `rastok run` starts, stops or
