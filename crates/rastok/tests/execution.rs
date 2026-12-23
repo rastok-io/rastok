@@ -626,6 +626,47 @@ fn an_unobserved_execution_delivers_without_retaining_envelope_views() {
     assert_eq!(observed.envelope_views(), history);
 }
 
+#[test]
+fn taking_outputs_and_views_does_not_consume_the_journal_or_disable_inspection() {
+    let compilation = compile(
+        &["graph app : App { input in: string; output out: string
+            operator pass { on in { out = . } }
+            in -> pass -> out }"],
+        &ContractCatalog::try_m0().unwrap(),
+    )
+    .unwrap();
+    let version = GraphVersion(1);
+    let mut journal = MemJournal::new(version);
+    let mut execution = Execution::new(&compilation.plan, version);
+    let mut outputs = Vec::new();
+    let mut views = Vec::new();
+    for message in ["one", "two", "three"] {
+        if message == "two" {
+            execution.enable_envelope_views();
+        }
+        execution
+            .accept_input(&mut journal, string_submission(message))
+            .unwrap();
+        execution.run_ready(&mut journal).unwrap();
+        let batch = execution.take_outputs();
+        assert_eq!(batch.len(), 1);
+        assert_eq!(
+            batch[0].envelope.data(),
+            &Data::materialized(Value::String(message.into()))
+        );
+        outputs.extend(batch);
+        let observed = execution.take_envelope_views();
+        assert_eq!(observed.len(), if message == "one" { 0 } else { 2 });
+        views.extend(observed);
+        assert!(execution.take_outputs().is_empty());
+        assert!(execution.take_envelope_views().is_empty());
+    }
+    execution.recover_from_journal(&journal).unwrap();
+    assert_eq!(execution.outputs(), outputs);
+    assert_eq!(execution.envelope_views().len(), 6);
+    assert_eq!(&execution.envelope_views()[2..], views);
+}
+
 fn submission(message: &str) -> IngressProposal {
     let data = vec![(String::from("text"), Value::String(String::from(message)))];
     IngressProposal {

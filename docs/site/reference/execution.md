@@ -85,6 +85,10 @@ repeating external effects. Neither claim means that live partners must
 respond in the same order on every deployment. See
 [The Lab](lab.md) and [Running for real](../guide/05-running-for-real.md).
 
+`run` releases its output batch after each successful checkpoint. This
+does not limit the size of the in-memory journal. The Lab and debugger
+keep their history, and replay reconstructs outputs from the recording.
+
 ## Host diagnostics
 
 By default, `run` prints no progress messages. To watch the host, try:

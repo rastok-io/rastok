@@ -165,11 +165,21 @@ impl Execution<'_> {
         self.observed.get_or_insert_with(Vec::new);
     }
 
-    /// Read-only envelope views in observation order: emissions at their
-    /// source ports and deliveries at their destinations.
+    /// Views since the last [`Self::take_envelope_views`], in observation
+    /// order: emissions at their source ports and deliveries at their destinations.
     #[must_use]
     pub fn envelope_views(&self) -> &[EnvelopeView] {
         self.observed.as_deref().unwrap_or_default()
+    }
+
+    /// Transfer retained views to the host. This neither enables observation
+    /// nor stops an active observer from receiving subsequent views.
+    #[must_use]
+    pub fn take_envelope_views(&mut self) -> Vec<EnvelopeView> {
+        self.observed
+            .as_mut()
+            .map(core::mem::take)
+            .unwrap_or_default()
     }
 
     /// Read-only operations from the accepted journal fold. Inspection borrows
