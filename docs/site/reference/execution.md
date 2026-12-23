@@ -85,6 +85,24 @@ repeating external effects. Neither claim means that live partners must
 respond in the same order on every deployment. See
 [The Lab](lab.md) and [Running for real](../guide/05-running-for-real.md).
 
+## Host diagnostics
+
+By default, `run` prints no progress messages. To watch the host, try:
+
+```sh
+printf 'hello\n' | RUST_LOG=rastok=info rastok run examples/echo.rkg
+```
+
+Only `hello` goes to stdout. Stderr shows `INFO rastok.run.started` and
+`INFO rastok.run.stopped`. Use `RUST_LOG=rastok::run=debug,rastok::file=warn`
+to see when stdin closes and when the [File Driver](connectors/file.md)
+runs out of capacity. A timeout reported by the graph is not a host error.
+
+`RUST_LOG` selects host diagnostics, not App data. With `--json-logs` these
+lines become JSON objects with `level` and `event`. `RUST_LOG=off` still
+leaves the requested journal events on. A slow reader can miss either
+kind of event; use a recording when you need replay.
+
 ## Specified, not shipped
 
 | Capability | Boundary of the current implementation | Specification |

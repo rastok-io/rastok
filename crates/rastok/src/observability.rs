@@ -14,6 +14,8 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, TrySendError};
+use tracing_subscriber::filter::Targets;
+use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 
 /// A bounded log queue cannot be constructed with zero storage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,6 +86,10 @@ impl JsonLogSink {
             Ok(line) => line,
             Err(_) => return self.record_drop(),
         };
+        self.try_line(line)
+    }
+
+    fn try_line(&self, line: String) -> ProjectionOutcome {
         match self.sender.try_send(line) {
             Ok(()) => ProjectionOutcome::Queued,
             Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => self.record_drop(),
@@ -98,6 +104,84 @@ impl JsonLogSink {
             });
         ProjectionOutcome::Dropped
     }
+}
+
+// Export only static Rastok event names and levels. Even a global trace
+// directive cannot opt a dependency's headers, Debug fields or payloads in.
+struct HostEvents {
+    sink: JsonLogSink,
+    json: bool,
+    filter: Targets,
+}
+
+impl<S: tracing::Subscriber> Layer<S> for HostEvents {
+    fn enabled(&self, meta: &tracing::Metadata<'_>, _: Context<'_, S>) -> bool {
+        matches!(meta.target(), "rastok::run" | "rastok::file")
+            && self.filter.would_enable(meta.target(), meta.level())
+    }
+
+    fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, S>) {
+        let meta = event.metadata();
+        let level = meta.level().as_str();
+        let name = meta.name();
+        if self.json {
+            self.sink
+                .try_value(serde_json::json!({ "event": name, "level": level }));
+        } else {
+            self.sink.try_line(format!("{level} {name}"));
+        }
+    }
+}
+
+/// Runs the hosted CLI with a bounded stderr exporter. The target filter
+/// selects operational events on this thread, never journal observations.
+/// No process-wide subscriber is installed. Logging is best effort.
+pub fn with_stderr_logs<T>(
+    json: bool,
+    directives: Option<&str>,
+    run: impl FnOnce(Option<JournalLogProjector>) -> T,
+) -> T {
+    use std::io::Write as _;
+    let filter = directives
+        .filter(|value| !value.trim().is_empty())
+        .and_then(|value| value.parse::<Targets>().ok());
+    if !json && filter.is_none() {
+        return run(None);
+    }
+    let Ok((sink, receiver)) = json_log_channel(256) else {
+        return run(None);
+    };
+    let (done, drained) = std::sync::mpsc::channel();
+    let exporter = std::thread::Builder::new()
+        .name(String::from("rastok-logs"))
+        .spawn(move || {
+            let stderr = std::io::stderr();
+            while let Some(line) = receiver.recv() {
+                // Diagnostics and the recording summary also use stderr.
+                // Never hold the lock while waiting for another event.
+                if writeln!(stderr.lock(), "{line}").is_err() {
+                    break;
+                }
+            }
+            let _ = done.send(());
+        });
+    if let Err(error) = exporter {
+        eprintln!("warning: log exporter unavailable: {error}");
+        return run(None);
+    }
+    let projector = json.then(|| JournalLogProjector::new(sink.clone()));
+    let scope = filter.map(move |filter| {
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(HostEvents {
+            sink,
+            json,
+            filter,
+        }))
+    });
+    let result = run(projector);
+    drop(scope);
+    // Flush ordinary runs without making a slow log reader own shutdown.
+    let _ = drained.recv_timeout(std::time::Duration::from_millis(100));
+    result
 }
 
 /// Consumer half intended for a hosted exporter thread.

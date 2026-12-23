@@ -41,6 +41,13 @@ the File, retry and cancellation issues below.
   error when the OS cannot start a worker. On Unix, reading a named pipe
   returns `NotAFile` without waiting for a writer.
 
+### CLI
+
+- Set `RUST_LOG=rastok=info` to see when `rastok run` starts, stops or
+  waits for a File worker. These diagnostics are opt-in and go to stderr.
+  With `--json-logs` they use JSON alongside the existing journal events.
+  App output, recordings and the embedded build are unchanged.
+
 ## v0.2.0-alpha (3 December 2026)
 
 Graphs that could pass `check` and then fail on a missing key, a short array or a bad conversion now have to handle that case.

@@ -14,11 +14,10 @@ rastok --help | -h | help
 rastok --version | -V | version
 ```
 
-Help prints to stdout and exits successfully.
-`rastok --version`, `rastok -V` and `rastok version` print the same package version. Global help and version reject extra
-arguments. `rastok <command> --help` prints that command's usage and options on
-stdout and exits successfully; `-h` is the same.
+Help and version print to stdout and reject extra arguments.
+`rastok --version`, `rastok -V` and `rastok version` print the same package version.
 Run `rastok <command> --help` for the options of one command.
+`-h` works too.
 
 Brackets mean optional, `|` separates alternatives, and `...` accepts multiple
 files in one compilation unit.
@@ -104,13 +103,16 @@ Ctrl-C stops it without a message.
   supplied out of band, never as a CLI argument.
 - `--json-logs` exports structured events on stderr; outputs stay on stdout.
   The bounded exporter can drop observations; these logs are not a complete
-  journal. Other diagnostics use stderr.
+  journal. Other diagnostics and the recording summary also use stderr.
 - `--record` writes a diagnostic recording and refuses an existing path.
   Personal-data plans, nonempty deployment attestations and boot-dependent
   Connector settings refuse. Recordings are sensitive evidence, not durable
   restart storage.
 
 `run --ui` is not supported. Inspect a supported recording afterward instead.
+
+Set `RUST_LOG=rastok=info` for [host diagnostics](../reference/execution.md#host-diagnostics)
+on stderr, independently of journal events.
 
 ## Inspect a recording: replay
 

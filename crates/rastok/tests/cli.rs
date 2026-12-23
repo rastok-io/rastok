@@ -32,7 +32,9 @@ fn keyed_retry_example() -> PathBuf {
 }
 
 fn rastok() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_rastok"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_rastok"));
+    command.env_remove("RUST_LOG");
+    command
 }
 
 #[test]
@@ -1161,6 +1163,106 @@ fn ui_http(address: std::net::SocketAddr, request_line: &str, headers: &[(&str, 
         .read_to_string(&mut response)
         .expect("the UI response reads");
     response
+}
+
+#[test]
+fn hosted_logs_are_opt_in_filtered_and_do_not_copy_inputs() {
+    for (filter, json) in [
+        ("off", false),
+        ("rastok=info", false),
+        ("rastok::run=debug", false),
+        ("rastok=info", true),
+        ("off", true),
+        ("hyper=trace", false),
+    ] {
+        let mut command = rastok();
+        command.arg("run").arg(example()).env("RUST_LOG", filter);
+        if json {
+            command.arg("--json-logs");
+        }
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"private input\n")
+            .unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(output.stdout, b"private input\n");
+        let logs = String::from_utf8(output.stderr).unwrap();
+        assert!(!logs.contains("private input"), "{logs}");
+        let enabled = filter.starts_with("rastok");
+        assert_eq!(logs.contains("rastok.run.started"), enabled, "{logs}");
+        assert_eq!(logs.contains("rastok.run.stopped"), enabled, "{logs}");
+        assert_eq!(
+            logs.contains("rastok.run.stdin_closed"),
+            filter.ends_with("debug"),
+            "{logs}"
+        );
+        assert_eq!(logs.contains("rastok.call.closed"), json, "{logs}");
+        if json {
+            for line in logs.lines() {
+                let event: serde_json::Value = serde_json::from_str(line).unwrap();
+                if event["event"] == "rastok.run.started" {
+                    assert_eq!(event["level"], "INFO");
+                }
+            }
+        } else if enabled {
+            assert!(logs.contains("INFO rastok.run.started"), "{logs}");
+        } else {
+            assert!(logs.is_empty(), "{logs}");
+        }
+    }
+}
+
+#[test]
+fn file_logs_report_pressure_once_and_recovery_without_paths() {
+    let root = std::env::temp_dir().join(format!("rastok-pressure-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let mut graph = String::from("graph files : App { input in: string\n");
+    // A single submission opens ten Calls before the first poll. Two
+    // refused offers in the same pass are one pressure episode.
+    for i in 0..10 {
+        graph.push_str(&format!(
+            "connector f{i} : File {{ mode = read; path = \"private-filename\" }}\n\
+             in -> f{i}; f{i}.out -> nothing; f{i}.exit -> nothing\n"
+        ));
+    }
+    graph.push('}');
+    let source = root.join("files.rkg");
+    std::fs::write(&source, graph).unwrap();
+    let mut child = rastok()
+        .arg("run")
+        .arg(&source)
+        .arg("--file-root")
+        .arg(&root)
+        .env("RUST_LOG", "rastok::file=info")
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"private input\n")
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    std::fs::remove_file(source).unwrap();
+    std::fs::remove_dir(root).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stdout.is_empty());
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "WARN rastok.file.saturated\nINFO rastok.file.resumed\n"
+    );
 }
 
 #[test]

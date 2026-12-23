@@ -272,12 +272,18 @@ fn main() -> ExitCode {
                 }
                 None => None,
             };
-            run(
-                &files,
-                file_root.as_deref(),
-                boot.as_ref(),
+            rastok::observability::with_stderr_logs(
                 json_logs,
-                record.as_deref(),
+                std::env::var("RUST_LOG").ok().as_deref(),
+                |projector| {
+                    run(
+                        &files,
+                        file_root.as_deref(),
+                        boot.as_ref(),
+                        projector,
+                        record.as_deref(),
+                    )
+                },
             )
         }
         "simulate" => {
@@ -578,7 +584,10 @@ impl rastok::worker::Supervision for CliSupervision<'_> {
                 self.string_branch,
             )))),
             Ok(Some(Err(error))) => Err(std::io::Error::other(format!("stdin: {error}"))),
-            Ok(None) => Ok(std::task::Poll::Ready(None)),
+            Ok(None) => {
+                tracing::debug!(name: "rastok.run.stdin_closed", target: "rastok::run", "standard input closed");
+                Ok(std::task::Poll::Ready(None))
+            }
             Err(_) => Ok(std::task::Poll::Pending),
         }
     }
@@ -615,7 +624,7 @@ fn run(
     paths: &[String],
     file_root: Option<&std::path::Path>,
     configuration: Option<&rastok::deployment_config::DeploymentConfig>,
-    json_logs: bool,
+    mut log_projector: Option<rastok::observability::JournalLogProjector>,
     record: Option<&std::path::Path>,
 ) -> ExitCode {
     let Ok((compilation, _)) = load(paths) else {
@@ -693,41 +702,12 @@ fn run(
     let world = match drivers {
         Ok(drivers) => drivers,
         Err(error) => {
+            tracing::error!(name: "rastok.run.driver_setup_failed", target: "rastok::run", "driver setup failed");
             eprintln!("error: {error}");
             return ExitCode::FAILURE;
         }
     };
     let version = GraphVersion(1);
-    let mut log_projector = if json_logs {
-        match rastok::observability::json_log_channel(256) {
-            Ok((sink, receiver)) => {
-                let exporter = std::thread::Builder::new()
-                    .name(String::from("rastok-json-logs"))
-                    .spawn(move || {
-                        let stderr = std::io::stderr();
-                        while let Some(line) = receiver.recv() {
-                            // The recording summary and diagnostics also need stderr
-                            // while the sender is still alive. Never wait holding it.
-                            if writeln!(stderr.lock(), "{line}").is_err() {
-                                break;
-                            }
-                        }
-                    });
-                if let Err(error) = exporter {
-                    eprintln!(
-                        "warning: structured-log exporter unavailable; observations will be dropped: {error}"
-                    );
-                }
-                Some(rastok::observability::JournalLogProjector::new(sink))
-            }
-            Err(error) => {
-                eprintln!("warning: structured-log exporter unavailable: {error}");
-                None
-            }
-        }
-    } else {
-        None
-    };
     let mut worker = rastok::worker::Worker::new(
         &compilation.plan,
         Some(compilation.hash),
@@ -758,6 +738,7 @@ fn run(
         }
         let _ = lines.send(None);
     });
+    tracing::info!(name: "rastok.run.started", target: "rastok::run", "worker started");
     let result = worker.run(&mut CliSupervision {
         time,
         input,
@@ -772,8 +753,10 @@ fn run(
         if let rastok::worker::RunError::Checkpoint(error) = &error
             && error.kind() == std::io::ErrorKind::BrokenPipe
         {
+            tracing::info!(name: "rastok.run.stdout_closed", target: "rastok::run", "output reader closed");
             return ExitCode::SUCCESS;
         }
+        tracing::error!(name: "rastok.run.failed", target: "rastok::run", "worker failed");
         if matches!(error, rastok::worker::RunError::Processing(_))
             && let Err(record_error) = recording_checkpoint(
                 &mut recorder,
@@ -796,11 +779,13 @@ fn run(
                 rastok::golden::project(journal.records()).seal_hex()
             ),
             Err(error) => {
+                tracing::error!(name: "rastok.run.recording_failed", target: "rastok::run", "could not finish recording");
                 eprintln!("error: {error}");
                 return ExitCode::FAILURE;
             }
         }
     }
+    tracing::info!(name: "rastok.run.stopped", target: "rastok::run", "worker stopped");
     ExitCode::SUCCESS
 }
 
