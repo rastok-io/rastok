@@ -671,7 +671,7 @@ impl<'plan> RuntimeDrivers<'plan> {
         )
     }
 
-    fn outbound_driver(
+    pub(super) fn outbound_driver(
         &mut self,
         connector: &node::Path,
     ) -> Result<&mut dyn OutboundCall, DriverRouteError> {
@@ -744,7 +744,8 @@ impl OutboundDrivers for RuntimeDrivers<'_> {
             .get(connector)
             .copied()
             .ok_or_else(|| DriverRouteError::UnboundOutbound(connector.clone()))?;
-        if let Some(&expected) = self.calls.get(call_id)
+        let owner = self.calls.get(call_id).copied();
+        if let Some(expected) = owner
             && expected != actual
         {
             return Err(DriverRouteError::CallOwnerMismatch {
@@ -753,8 +754,13 @@ impl OutboundDrivers for RuntimeDrivers<'_> {
                 actual: self.owner_description(actual),
             });
         }
-        self.outbound_driver(connector)?.cancel(call_id);
-        self.calls.remove(call_id);
+        // Validate the route even for a repeated withdrawal. Only a successful
+        // handoff retires the owner; a routing error must remain retryable.
+        let driver = self.outbound_driver(connector)?;
+        if owner.is_some() {
+            driver.cancel(call_id);
+            self.calls.remove(call_id);
+        }
         Ok(())
     }
 

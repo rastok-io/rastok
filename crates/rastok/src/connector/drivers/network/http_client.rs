@@ -556,8 +556,8 @@ impl OutboundCall for HttpClient<'_> {
     fn cancel(&mut self, call_id: &CallId) {
         if let Some(cancel) = self.cancellations.remove(call_id) {
             let _ = cancel.send(true);
+            let _ = self.engine.try_control(ClientControl(*call_id));
         }
-        let _ = self.engine.try_control(ClientControl(*call_id));
     }
 
     fn start(&mut self, intent: &CallOpen, _request: &Envelope) -> CallStart {

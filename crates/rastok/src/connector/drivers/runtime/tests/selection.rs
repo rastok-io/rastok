@@ -471,6 +471,51 @@ fn same_contract_response_and_cancellation_cannot_cross_implementation_ownership
 }
 
 #[test]
+fn cancelling_twice_or_after_a_response_does_not_withdraw_another_call() {
+    let compiled = named_call_plan();
+    let a = Arc::new(Mutex::new(CallState::default()));
+    let b = Arc::new(Mutex::new(CallState::default()));
+    let registry = DriverRegistry::default()
+        .try_with(Box::new(named_call_factory("a", &a)))
+        .unwrap()
+        .try_with(Box::new(named_call_factory("b", &b)))
+        .unwrap();
+    let mut drivers = RuntimeDrivers::prepare_with_selection(
+        &compiled.plan,
+        &registry,
+        &crate::deployment::BootBindings::empty(),
+        &selection(),
+    )
+    .unwrap();
+    let mut execution = Execution::new(&compiled.plan, GraphVersion(1));
+    let mut journal = MemJournal::new(GraphVersion(1));
+    for tenant in ["alice", "bob"] {
+        inject_tenant(&mut execution, &mut journal, tenant);
+        execution
+            .run_ready_with_drivers(&mut journal, &mut drivers)
+            .unwrap();
+        execution.poll_drivers(&mut journal, &mut drivers).unwrap();
+    }
+    let calls = a.lock().unwrap().starts.clone();
+    let path = &calls[0].connector_path;
+    let cancelled = calls[0].call_id;
+    drivers.cancel(path, &cancelled).unwrap();
+    drivers.cancel(path, &cancelled).unwrap();
+    assert_eq!(a.lock().unwrap().cancelled, [cancelled]);
+
+    // Neither the late answer nor the other live Call is erased.
+    a.lock().unwrap().responses = vec![answer(&calls[0], "late"), answer(&calls[1], "ok")];
+    let replies = drivers.poll_responses().unwrap();
+    assert_eq!(replies.len(), 2);
+    assert_eq!(replies[0].call_id, cancelled);
+    assert_eq!(replies[1].call_id, calls[1].call_id);
+    drivers.cancel(path, &calls[1].call_id).unwrap();
+    drivers.cancel(path, &cancelled).unwrap();
+    assert_eq!(a.lock().unwrap().cancelled, [cancelled]);
+    assert!(b.lock().unwrap().cancelled.is_empty());
+}
+
+#[test]
 fn call_ownership_reconstructs_without_preparing_or_starting_external_operations() {
     let compiled = named_call_plan();
     let a = Arc::new(Mutex::new(CallState::default()));

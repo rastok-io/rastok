@@ -1190,22 +1190,27 @@ fn mute_battery(
     let mut drivers = prepare(&compilation.plan, driver_registry)?;
     drive(&mut execution, &mut journal, &mut drivers, "conformance")
         .map_err(|violation| format!("the mute battery: {violation}"))?;
-    let timed_out = journal.records().iter().any(|record| {
-        matches!(
-            record,
-            Record::Egress(EgressRecord::Call(outbound))
-                if matches!(outbound.status, CallStatus::Closed(Closure::Timeout))
-        )
+    let timed_out = journal.records().iter().find_map(|record| match record {
+        Record::Egress(EgressRecord::Call(call))
+            if matches!(call.status, CallStatus::Closed(Closure::Timeout)) =>
+        {
+            Some(&call.intent)
+        }
+        _ => None,
     });
-    if !timed_out {
+    let Some(intent) = timed_out else {
         return Err("the mute call never closed with the machine's Timeout fact".into());
-    }
+    };
     if source_exit_case(&execution).as_deref() != Some("TimeoutExpired") {
         return Err("the scheduler did not publish `TimeoutExpired` on `exit`".into());
     }
-    // The driver was cancelled at the closure; later rounds must
-    // add nothing causal — no settled event, no new record.
+    // The timeout already cancelled this Call. Repeat directly at the Driver
+    // seam so the router's ownership check cannot mask a second withdrawal.
     let sealed_records = journal.records().len();
+    drivers
+        .outbound_driver(&intent.connector_path)
+        .map_err(|error| format!("a repeated cancellation could not be routed: {error}"))?
+        .cancel(&intent.call_id);
     for _ in 0..3 {
         std::thread::sleep(std::time::Duration::from_millis(20));
         let report = execution

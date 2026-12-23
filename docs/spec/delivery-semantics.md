@@ -241,6 +241,10 @@ One Call has exactly one closure. Recovery starts no existing open Call again
 (§4.4). Repetition under the approved Retry target is a distinct admitted
 attempt with a new CallId; it does not give the old Call another closure.
 
+Requesting cancellation is not a closure. A deadline can be retried after
+a refusal. The Driver must treat cancellation as idempotent for that exact
+CallId, with no effect on an unknown or completed Call or a later attempt.
+
 Bounded instance Closing uses the same close-once operation, not a parallel
 record state. At its settlement deadline an EGRESS still `open` becomes
 `abandoned`; the Connector emits its declared empty `OutcomeUnknown` case with
