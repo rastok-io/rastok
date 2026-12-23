@@ -93,6 +93,11 @@ same projection the Lab uses in its reports. Protected fields remain redacted.
 Raw payloads without a materialized value retain their byte-to-text rendering.
 With several declared output ports, every line keeps its `port: value` prefix.
 
+Closing the output reader (for example, piping to `head -1`) stops
+printing, **not** the App. With or without `--record`, `run` keeps
+processing inputs and external effects. A requested recording continues
+until the run ends. Other stdout write failures stop the command with an error.
+
 After EOF, `run` waits for open Calls and Sessions, not deadlines alone.
 An `HttpServer` keeps listening; read `listen` in the source.
 Ctrl-C stops it without a message.

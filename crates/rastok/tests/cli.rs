@@ -1266,6 +1266,91 @@ fn file_logs_report_pressure_once_and_recovery_without_paths() {
 }
 
 #[test]
+fn run_keeps_processing_after_its_output_reader_leaves_without_a_recording() {
+    use std::io::BufRead as _;
+
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let mut child = rastok()
+        .arg("run")
+        .arg(example())
+        .arg("--json-logs")
+        .env("RUST_LOG", "rastok::run=info")
+        .stdin(Stdio::piped())
+        .stdout(writer)
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let logs = std::io::BufReader::new(child.stderr.take().unwrap());
+    // Wait for the broken pipe itself, not an arbitrary delay. The next
+    // submission cannot have been buffered before the reader left.
+    let (closed, observed) = std::sync::mpsc::channel();
+    let collect = std::thread::spawn(move || {
+        let mut events = Vec::new();
+        for line in logs.lines() {
+            let event: serde_json::Value = serde_json::from_str(&line.unwrap()).unwrap();
+            if event["event"] == "rastok.run.stdout_closed" {
+                closed.send(()).unwrap();
+            }
+            events.push(event);
+        }
+        events
+    });
+    writeln!(input, "first").unwrap();
+    observed
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .unwrap();
+    let second = writeln!(input, "second");
+    drop(input);
+    assert!(child.wait().unwrap().success());
+    let events = collect.join().unwrap();
+    second.unwrap();
+    let count = |name: &str| events.iter().filter(|e| e["event"] == name).count();
+    assert_eq!(count("rastok.run.stdout_closed"), 1);
+    assert_eq!(count("rastok.call.closed"), 2);
+    assert_eq!(count("rastok.run.stopped"), 1);
+}
+
+#[test]
+fn closing_both_output_streams_keeps_record_and_replay_successful() {
+    let path = std::env::temp_dir().join(format!("rastok-both-pipes-{}.rkr", std::process::id()));
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let mut child = rastok()
+        .arg("run")
+        .arg(example())
+        .arg("--record")
+        .arg(&path)
+        .stdin(Stdio::piped())
+        .stdout(writer.try_clone().unwrap())
+        .stderr(writer.try_clone().unwrap())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"one\ntwo\n")
+        .unwrap();
+    let run = child.wait().unwrap();
+    let replay = rastok().arg("replay").arg(&path).output().unwrap();
+    let closed = rastok()
+        .arg("replay")
+        .arg(&path)
+        .stdout(writer.try_clone().unwrap())
+        .stderr(writer)
+        .status()
+        .unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert!(replay.status.success());
+    assert_eq!(replay.stdout, b"one\ntwo\n");
+    assert!(String::from_utf8_lossy(&replay.stderr).contains("completed recording"));
+    assert!(run.success(), "{run}");
+    assert!(closed.success(), "{closed}");
+}
+
+#[test]
 fn a_closed_output_reader_does_not_truncate_an_explicit_recording() {
     let path = std::env::temp_dir().join(format!("rastok-pipe-{}.rkr", std::process::id()));
     let (reader, writer) = std::io::pipe().unwrap();

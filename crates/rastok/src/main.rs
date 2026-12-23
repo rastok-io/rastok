@@ -565,7 +565,7 @@ struct CliSupervision<'a> {
     string_branch: Option<u16>,
     recorder: &'a mut Option<rastok::recording::Recorder>,
     log_projector: &'a mut Option<rastok::observability::JournalLogProjector>,
-    /// A recording can outlive the downstream reader.
+    /// The App outlives its output reader, even without a recording.
     stdout: Option<std::io::Stdout>,
     single_output: bool,
 }
@@ -619,11 +619,6 @@ impl rastok::worker::Supervision for CliSupervision<'_> {
         match print_outputs(execution, stdout, self.single_output) {
             Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => {
                 tracing::info!(name: "rastok.run.stdout_closed", target: "rastok::run", "output reader closed");
-                if self.recorder.is_none() {
-                    return Err(error);
-                }
-                // The recording is a second consumer. Keep checkpointing
-                // until normal shutdown so its footer covers the entire run.
                 self.stdout = None;
                 Ok(())
             }
@@ -770,11 +765,6 @@ fn run(
         single_output: has_single_output(&compilation.plan),
     });
     if let Err(error) = result {
-        if let rastok::worker::RunError::Checkpoint(error) = &error
-            && error.kind() == std::io::ErrorKind::BrokenPipe
-        {
-            return ExitCode::SUCCESS;
-        }
         tracing::error!(name: "rastok.run.failed", target: "rastok::run", "worker failed");
         if matches!(error, rastok::worker::RunError::Processing(_))
             && let Err(record_error) = recording_checkpoint(
@@ -792,11 +782,15 @@ fn run(
     let journal = worker.shutdown();
     if let Some(recorder) = recorder {
         match recorder.finish(&compilation, &journal, logical_time) {
-            Ok(()) => eprintln!(
-                "recorded: {} causal records · seal {}",
-                journal.records().len(),
-                rastok::golden::project(journal.records()).seal_hex()
-            ),
+            Ok(()) => {
+                // The recording is sealed even if stderr shared a closed pipe.
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "recorded: {} causal records · seal {}",
+                    journal.records().len(),
+                    rastok::golden::project(journal.records()).seal_hex()
+                );
+            }
             Err(error) => {
                 tracing::error!(name: "rastok.run.recording_failed", target: "rastok::run", "could not finish recording");
                 eprintln!("error: {error}");
@@ -862,7 +856,8 @@ fn replay(arguments: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    eprintln!(
+    let _ = writeln!(
+        std::io::stderr(),
         "replay: {} causal records · seal {} · {} · no Driver I/O",
         recording.records().len(),
         rastok::golden::project(recording.records()).seal_hex(),
