@@ -1266,6 +1266,40 @@ fn file_logs_report_pressure_once_and_recovery_without_paths() {
 }
 
 #[test]
+fn a_closed_output_reader_does_not_truncate_an_explicit_recording() {
+    let path = std::env::temp_dir().join(format!("rastok-pipe-{}.rkr", std::process::id()));
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let mut child = rastok()
+        .arg("run")
+        .arg(example())
+        .arg("--record")
+        .arg(&path)
+        .stdin(Stdio::piped())
+        .stdout(writer)
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"first\nsecond\n")
+        .unwrap();
+    let run = child.wait_with_output().unwrap();
+    let recording = rastok::recording::Recording::read(&path).unwrap();
+    let replay = rastok().arg("replay").arg(&path).output().unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert!(run.status.success(), "{run:?}");
+    assert!(
+        recording.finished(),
+        "the capture is sealed after stdin ends"
+    );
+    assert!(replay.status.success(), "{replay:?}");
+    assert_eq!(replay.stdout, b"first\nsecond\n");
+}
+
+#[test]
 fn recording_and_json_logs_finish_together_and_replay_the_same_output() {
     use std::time::{Duration, Instant};
     let recording = std::env::temp_dir().join(format!("rastok-log-{}.rkr", std::process::id()));
