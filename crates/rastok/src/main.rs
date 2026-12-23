@@ -142,14 +142,58 @@ impl UiOptions {
 /// A downstream reader such as `head` may have all the data it needs.
 /// Other write failures (for example a full disk) must still be reported.
 fn stdout_status(result: std::io::Result<()>) -> ExitCode {
+    output_status(result.map_err(OutputError::Write), std::io::stderr())
+}
+
+enum OutputError {
+    Render(rastok::runtime::Fault),
+    Write(std::io::Error),
+}
+
+impl std::fmt::Display for OutputError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Render(fault) => fault.fmt(f),
+            Self::Write(error) => write!(f, "stdout: {error}"),
+        }
+    }
+}
+
+impl OutputError {
+    fn reader_closed(&self) -> bool {
+        matches!(self, Self::Write(error) if error.kind() == std::io::ErrorKind::BrokenPipe)
+    }
+}
+
+fn output_status(result: Result<(), OutputError>, mut stderr: impl std::io::Write) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+        Err(error) if error.reader_closed() => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("error: stdout: {error}");
+            let _ = writeln!(stderr, "error: {error}");
             ExitCode::FAILURE
         }
     }
+}
+
+#[test]
+fn only_output_writes_are_reported_as_stdout_failures() {
+    let fault = rastok::runtime::Fault::Opaque("unreadable payload".into());
+    let mut message = Vec::new();
+    let status = output_status(Err(OutputError::Render(fault.clone())), &mut message);
+    assert_eq!(status, ExitCode::FAILURE);
+    assert_eq!(
+        String::from_utf8(message).unwrap(),
+        format!("error: {fault}\n")
+    );
+
+    let mut message = Vec::new();
+    let status = output_status(
+        Err(OutputError::Write(std::io::Error::other("disk full"))),
+        &mut message,
+    );
+    assert_eq!(status, ExitCode::FAILURE);
+    assert_eq!(message, b"error: stdout: disk full\n");
 }
 
 /// Parses the command line and dispatches to one sub-command. Explicit help
@@ -625,12 +669,14 @@ impl rastok::worker::Supervision for CliSupervision<'_> {
             return Ok(());
         };
         match print_outputs(execution, stdout, self.single_output) {
-            Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => {
+            Err(error) if error.reader_closed() => {
                 tracing::info!(name: "rastok.run.stdout_closed", target: "rastok::run", "output reader closed");
                 self.stdout = None;
                 Ok(())
             }
-            result => result,
+            Err(OutputError::Render(fault)) => Err(std::io::Error::other(fault)),
+            Err(OutputError::Write(error)) => Err(error),
+            Ok(()) => Ok(()),
         }
     }
 
@@ -888,11 +934,14 @@ fn replay(arguments: &[String]) -> ExitCode {
     #[cfg(not(feature = "hosted-ui"))]
     let _ = ui;
     match recording.replay() {
-        Ok((_, execution)) => stdout_status(print_outputs(
-            &execution,
-            &std::io::stdout(),
-            has_single_output(recording.plan()),
-        )),
+        Ok((_, execution)) => output_status(
+            print_outputs(
+                &execution,
+                &std::io::stdout(),
+                has_single_output(recording.plan()),
+            ),
+            std::io::stderr(),
+        ),
         Err(error) => {
             eprintln!("error: {error}");
             ExitCode::FAILURE
@@ -980,18 +1029,18 @@ fn print_outputs(
     execution: &Execution<'_>,
     stdout: &std::io::Stdout,
     single_output: bool,
-) -> std::io::Result<()> {
+) -> Result<(), OutputError> {
     let mut out = stdout.lock();
     for output in execution.outputs() {
         let value = render_port_data(
             &output.envelope,
             execution.boundary_annotations(&output.port),
         )
-        .map_err(std::io::Error::other)?;
+        .map_err(OutputError::Render)?;
         if !single_output {
-            write!(out, "{}: ", output.port)?;
+            write!(out, "{}: ", output.port).map_err(OutputError::Write)?;
         }
-        writeln!(out, "{value}")?;
+        writeln!(out, "{value}").map_err(OutputError::Write)?;
     }
     Ok(())
 }
