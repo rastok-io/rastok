@@ -76,7 +76,12 @@ pub fn serve_ui(recording: &Recording, port: Option<u16>) -> Result<(), Error> {
         server.publish(view);
     }
     server.flush();
-    server.print_url();
+    if let Err(error) = server.try_print_url() {
+        return match error.kind() {
+            std::io::ErrorKind::BrokenPipe => Ok(()),
+            _ => Err(Error::Ui(error.to_string())),
+        };
+    }
     loop {
         if matches!(server.try_command(), Some(UiCommand::Close)) {
             return Ok(());

@@ -302,13 +302,22 @@ impl UiServer {
     /// Prints the debugger URL, linked only when stdout is a terminal.
     /// Piped output remains plain text for scripts that read the capability.
     pub fn print_url(&self) {
-        use std::io::IsTerminal as _;
+        let _ = self.try_print_url();
+    }
+
+    /// Prints the debugger URL, allowing the caller to stop an unreachable server.
+    ///
+    /// # Errors
+    /// Returns the stdout write error if the URL could not be announced.
+    pub fn try_print_url(&self) -> std::io::Result<()> {
+        use std::io::{IsTerminal as _, Write as _};
 
         let url = self.url();
-        if std::io::stdout().is_terminal() {
-            println!("ui: \x1b]8;;{url}\x1b\\{url}\x1b]8;;\x1b\\");
+        let mut out = std::io::stdout().lock();
+        if out.is_terminal() {
+            writeln!(out, "ui: \x1b]8;;{url}\x1b\\{url}\x1b]8;;\x1b\\")
         } else {
-            println!("ui: {url}");
+            writeln!(out, "ui: {url}")
         }
     }
 

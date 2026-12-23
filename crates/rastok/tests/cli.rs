@@ -88,6 +88,45 @@ fn new_creates_one_executable_graph_with_a_lab_without_overwriting() {
 }
 
 #[test]
+fn a_closed_stdout_is_not_a_cli_panic() {
+    for args in [
+        &["--help"][..],
+        &["--version"],
+        &["check", "../../examples/echo.rkg"],
+        &["connectors"],
+        &["connectors", "--json"],
+        &["simulate", "../../examples/echo.rkg"],
+    ] {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let output = rastok()
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .args(args)
+            .stdout(writer)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        assert!(output.stderr.is_empty(), "{args:?}: {output:?}");
+    }
+    // Losing the reader must not turn a failed scenario into a pass.
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let failed = rastok()
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args([
+            "simulate",
+            "../../examples/echo.rkg",
+            "--compare",
+            "missing-traces",
+        ])
+        .stdout(writer)
+        .output()
+        .unwrap();
+    assert_eq!(failed.status.code(), Some(1), "{failed:?}");
+    assert!(failed.stderr.is_empty(), "{failed:?}");
+}
+
+#[test]
 fn check_accepts_the_example_and_prints_its_hash() {
     let output = rastok()
         .arg("check")

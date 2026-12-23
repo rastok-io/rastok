@@ -10,6 +10,7 @@ use rastok::connector::{ContractId, ExchangeKind, FrameProduction, outbound_call
 use rastok::datatype::{DataType, TypeField};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
+use std::io::Write as _;
 
 fn type_view(ty: &DataType) -> Json {
     match ty {
@@ -674,16 +675,15 @@ pub(super) fn run(arguments: &[String]) -> std::process::ExitCode {
         Ok(view) => {
             if machine {
                 match serde_json::to_string_pretty(&view) {
-                    Ok(text) => println!("{text}"),
+                    Ok(text) => super::stdout_status(writeln!(std::io::stdout(), "{text}")),
                     Err(error) => {
                         eprintln!("error: cannot encode Connector catalogue: {error}");
-                        return std::process::ExitCode::FAILURE;
+                        std::process::ExitCode::FAILURE
                     }
                 }
             } else {
-                print!("{}", human(&view));
+                super::stdout_status(write!(std::io::stdout(), "{}", human(&view)))
             }
-            std::process::ExitCode::SUCCESS
         }
         Err(error) => {
             eprintln!("error: cannot describe Connector catalogue: {error}");

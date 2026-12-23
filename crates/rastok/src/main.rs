@@ -138,6 +138,19 @@ impl UiOptions {
     }
 }
 
+/// A downstream reader such as `head` may have all the data it needs.
+/// Other write failures (for example a full disk) must still be reported.
+fn stdout_status(result: std::io::Result<()>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("error: stdout: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 /// Parses the command line and dispatches to one sub-command. Explicit help
 /// and version requests succeed on stdout. Usage errors exit with 2;
 /// a refused unit or a failed run exits with 1.
@@ -145,13 +158,17 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (command, paths) = match args.split_first() {
         Some((command, [])) if matches!(command.as_str(), "--help" | "-h" | "help") => {
-            println!("{USAGE}");
-            println!("\nRun `rastok <command> --help` for the options of one command.");
-            return ExitCode::SUCCESS;
+            return stdout_status(writeln!(
+                std::io::stdout(),
+                "{USAGE}\n\nRun `rastok <command> --help` for the options of one command."
+            ));
         }
         Some((command, [])) if matches!(command.as_str(), "--version" | "-V" | "version") => {
-            println!("rastok {}", env!("CARGO_PKG_VERSION"));
-            return ExitCode::SUCCESS;
+            return stdout_status(writeln!(
+                std::io::stdout(),
+                "rastok {}",
+                env!("CARGO_PKG_VERSION")
+            ));
         }
         Some((command, paths))
             if !paths.is_empty()
@@ -170,8 +187,7 @@ fn main() -> ExitCode {
     if matches!(paths, [flag] if matches!(flag.as_str(), "--help" | "-h"))
         && let Some(help) = command_help(command)
     {
-        println!("{help}");
-        return ExitCode::SUCCESS;
+        return stdout_status(writeln!(std::io::stdout(), "{help}"));
     }
     match command {
         "new" => new_graph(paths),
@@ -381,12 +397,10 @@ fn new_graph(arguments: &[String]) -> ExitCode {
         .open(&path)
         .and_then(|mut file| file.write_all(source.as_bytes()));
     match result {
-        Ok(()) => {
-            println!(
-                "Created {path}\nNext: rastok simulate {path}\nDebug: rastok simulate {path} --ui"
-            );
-            ExitCode::SUCCESS
-        }
+        Ok(()) => stdout_status(writeln!(
+            std::io::stdout(),
+            "Created {path}\nNext: rastok simulate {path}\nDebug: rastok simulate {path} --ui"
+        )),
         Err(error) => {
             eprintln!(
                 "error: cannot create {path:?} (existing files are never overwritten): {error}"
@@ -420,14 +434,14 @@ fn resolve_open_api(arguments: &[String]) -> ExitCode {
                 (rastok::openapi::ResolveMode::Write, false) => "unchanged",
                 (rastok::openapi::ResolveMode::Check, _) => "current",
             };
-            println!(
+            stdout_status(writeln!(
+                std::io::stdout(),
                 "ok: {} is {action} ({} endpoint(s), {} OpenAPI document(s), {} type(s))",
                 report.output.display(),
                 report.endpoints,
                 report.specifications,
                 report.types
-            );
-            ExitCode::SUCCESS
+            ))
         }
         Err(error) => {
             eprintln!("error: {error}");
@@ -497,12 +511,12 @@ fn check(paths: &[String]) -> ExitCode {
     let Ok((compilation, _)) = load(paths) else {
         return ExitCode::FAILURE;
     };
-    println!(
+    stdout_status(writeln!(
+        std::io::stdout(),
         "ok: {} node(s), semantic hash {}",
         compilation.plan.nodes.len(),
         compilation.hash
-    );
-    ExitCode::SUCCESS
+    ))
 }
 
 /// Hosted mapping from one wall-clock observation plus monotonic elapsed time
@@ -550,7 +564,7 @@ struct CliSupervision<'a> {
 }
 
 impl rastok::worker::Supervision for CliSupervision<'_> {
-    type Error = String;
+    type Error = std::io::Error;
 
     fn logical_time(&mut self) -> rastok::time::LogicalTime {
         self.time.logical_now()
@@ -563,7 +577,7 @@ impl rastok::worker::Supervision for CliSupervision<'_> {
                 line,
                 self.string_branch,
             )))),
-            Ok(Some(Err(error))) => Err(format!("stdin: {error}")),
+            Ok(Some(Err(error))) => Err(std::io::Error::other(format!("stdin: {error}"))),
             Ok(None) => Ok(std::task::Poll::Ready(None)),
             Err(_) => Ok(std::task::Poll::Pending),
         }
@@ -579,14 +593,13 @@ impl rastok::worker::Supervision for CliSupervision<'_> {
         &mut self,
         execution: &Execution<'_>,
         journal: &MemJournal,
-    ) -> Result<(), String> {
+    ) -> Result<(), Self::Error> {
         recording_checkpoint(self.recorder, journal, execution.logical_time())
-            .map_err(|error| error.to_string())?;
+            .map_err(std::io::Error::other)?;
         if let Some(projector) = self.log_projector {
             let _ = projector.project_journal(journal);
         }
         print_new_outputs(execution, &mut self.printed_outputs, self.single_output)
-            .map_err(|err| err.to_string())
     }
 
     fn wait(&mut self) {
@@ -756,6 +769,11 @@ fn run(
         single_output: has_single_output(&compilation.plan),
     });
     if let Err(error) = result {
+        if let rastok::worker::RunError::Checkpoint(error) = &error
+            && error.kind() == std::io::ErrorKind::BrokenPipe
+        {
+            return ExitCode::SUCCESS;
+        }
         if matches!(error, rastok::worker::RunError::Processing(_))
             && let Err(record_error) = recording_checkpoint(
                 &mut recorder,
@@ -863,15 +881,11 @@ fn replay(arguments: &[String]) -> ExitCode {
     #[cfg(not(feature = "hosted-ui"))]
     let _ = ui;
     match recording.replay() {
-        Ok((_, execution)) => {
-            match print_new_outputs(&execution, &mut 0, has_single_output(recording.plan())) {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(error) => {
-                    eprintln!("error: {error}");
-                    ExitCode::FAILURE
-                }
-            }
-        }
+        Ok((_, execution)) => stdout_status(print_new_outputs(
+            &execution,
+            &mut 0,
+            has_single_output(recording.plan()),
+        )),
         Err(error) => {
             eprintln!("error: {error}");
             ExitCode::FAILURE
@@ -959,18 +973,19 @@ fn print_new_outputs(
     execution: &Execution<'_>,
     printed_outputs: &mut usize,
     single_output: bool,
-) -> Result<(), rastok::runtime::Fault> {
+) -> std::io::Result<()> {
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
     for output in &execution.outputs()[*printed_outputs..] {
         let value = render_port_data(
             &output.envelope,
             execution.boundary_annotations(&output.port),
-        )?;
+        )
+        .map_err(std::io::Error::other)?;
         if !single_output {
-            let _ = write!(out, "{}: ", output.port);
+            write!(out, "{}: ", output.port)?;
         }
-        let _ = writeln!(out, "{value}");
+        writeln!(out, "{value}")?;
     }
     *printed_outputs = execution.outputs().len();
     Ok(())
@@ -999,6 +1014,7 @@ fn simulate(
     let _ = ui;
     let mut failed = 0usize;
     let mut total = 0usize;
+    let mut output = Ok(());
     for lab_decl in &compilation.labs {
         let runs = lab::run_program(
             &compilation.plan,
@@ -1012,14 +1028,16 @@ fn simulate(
             total += 1;
             let golden_failures =
                 compare_or_save_golden(report, &run.records, golden, &compilation.plan);
-            if !print_scenario_verdict(&compilation, report, &golden_failures) {
-                failed += 1;
-            }
+            failed += usize::from(!report.passed() || !golden_failures.is_empty());
+            output = output
+                .and_then(|()| print_scenario_verdict(&compilation, report, &golden_failures));
         }
     }
-    println!("{} scenario(s), {} failed", total, failed);
+    let status = stdout_status(
+        output.and_then(|()| writeln!(std::io::stdout(), "{total} scenario(s), {failed} failed")),
+    );
     if failed == 0 {
-        ExitCode::SUCCESS
+        status
     } else {
         ExitCode::FAILURE
     }
@@ -1101,7 +1119,9 @@ fn simulate_with_ui(
             return ExitCode::FAILURE;
         }
     };
-    server.print_url();
+    if let Err(error) = server.try_print_url() {
+        return stdout_status(Err(error));
+    }
 
     let mut step_requested = false;
     let mut until_assertion = false;
@@ -1469,7 +1489,15 @@ fn simulate_with_ui(
                 golden,
                 &compilation.plan,
             );
-            let passed = print_scenario_verdict(compilation, &report, &golden_failures);
+            let passed = report.passed() && golden_failures.is_empty();
+            if stdout_status(print_scenario_verdict(
+                compilation,
+                &report,
+                &golden_failures,
+            )) == ExitCode::FAILURE
+            {
+                return ExitCode::FAILURE;
+            }
             any_failed |= !passed;
             verdict = Some(rastok::ui::scenario_verdict_json(
                 compilation,
@@ -1653,26 +1681,27 @@ fn compare_or_save_golden(
     }
 }
 
-/// Prints one PASS or FAIL line and its evidence; returns that same verdict.
+/// A write failure is not a scenario verdict.
 fn print_scenario_verdict(
     compilation: &Compilation,
     report: &lab::ScenarioReport,
     golden_failures: &[String],
-) -> bool {
+) -> std::io::Result<()> {
     let passed = report.passed() && golden_failures.is_empty();
     let verdict = if passed { "PASS" } else { "FAIL" };
-    println!("{verdict} {}.{}", report.simulation, report.scenario);
+    let mut out = std::io::stdout().lock();
+    writeln!(out, "{verdict} {}.{}", report.simulation, report.scenario)?;
     if !passed {
         for failure in rastok::render::scenario_failures(compilation, report)
             .iter()
             .chain(golden_failures)
         {
             for line in failure.lines() {
-                println!("     {line}");
+                writeln!(out, "     {line}")?;
             }
         }
     }
-    passed
+    Ok(())
 }
 
 /// One hex line per canonical record, then the seal — the stored
