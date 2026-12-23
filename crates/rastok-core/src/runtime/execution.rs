@@ -3449,24 +3449,21 @@ impl<'plan> Execution<'plan> {
         };
         match deadline {
             ClosingDeadline::Drain if stage == instance::ClosingStage::Draining => {
-                self.begin_settlement(reference);
-                let calls: Vec<CallId> = self
+                // A routing refusal retains the drain deadline. Keep the
+                // scope Draining until every Call has a cancellation route,
+                // otherwise replay would acknowledge it without cancelling.
+                for (call_id, pending) in self
                     .pending
                     .iter()
                     .filter(|(_, pending)| self.is_within_instance(&pending.instance, reference))
-                    .map(|(call_id, _)| *call_id)
-                    .collect();
-                for call_id in calls {
-                    let pending = self
-                        .pending
-                        .get(&call_id)
-                        .ok_or(ExecutionFault::MissingPending(call_id))?;
+                {
                     let connector = self.executor_path(pending.slot)?;
                     drivers
-                        .cancel(connector, &call_id)
+                        .cancel(connector, call_id)
                         .map_err(crate::runtime::execution::driver_polling::PollFault::Driver)
                         .map_err(ExecutionFault::Dispatch)?;
                 }
+                self.begin_settlement(reference);
                 // Session closure is requested in canonical logical-reference
                 // order. A bounded Driver may defer the handoff; the next
                 // Driver poll retries the same already-live Session.

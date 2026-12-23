@@ -116,7 +116,7 @@ struct EchoWorld {
 }
 
 struct ProjectionRefusal {
-    inner: ScriptedWorld,
+    inner: ClosingWorld,
     refuse_scheduler_completion: bool,
     refuse_cancel: bool,
 }
@@ -2458,6 +2458,45 @@ graph draining : App {
             if transaction.owner_path.is_root()
                 && transaction.trigger == node::Trigger::Lifecycle(node::Lifecycle::Stop)
     )));
+}
+
+#[test]
+fn a_refused_drain_cancel_is_retried_before_settlement() {
+    use rastok::time::LogicalTime;
+    let compilation = compile(&[CLOSING_PROCESS], &ContractCatalog::try_m0().unwrap()).unwrap();
+    let mut journal = MemJournal::new(GraphVersion(1));
+    let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+    execution.enable_envelope_views();
+    let mut drivers = ProjectionRefusal {
+        inner: ClosingWorld {
+            confirm_cancel: true,
+            ..ClosingWorld::default()
+        },
+        refuse_scheduler_completion: false,
+        refuse_cancel: true,
+    };
+    execution
+        .accept_input(&mut journal, string_submission("hello"))
+        .unwrap();
+    let drain = LogicalTime::from_nanoseconds(2_000_000_000);
+    assert!(matches!(
+        execution.advance_to(&mut journal, &mut drivers, drain),
+        Err(ExecutionFault::Dispatch(
+            rastok::runtime::execution::driver_polling::PollFault::Driver(
+                DriverRouteError::UnavailableOutbound(_)
+            )
+        ))
+    ));
+    assert_eq!(drivers.inner.started.len(), 1);
+    assert!(drivers.inner.cancelled.is_empty());
+    assert_eq!(journal.open_calls().len(), 1);
+    drivers.refuse_cancel = false;
+    execution
+        .advance_to(&mut journal, &mut drivers, drain)
+        .unwrap();
+    assert_eq!(drivers.inner.cancelled, drivers.inner.started);
+    assert_eq!(source_exit_cases(&execution), ["Exited"]);
+    assert!(journal.open_calls().is_empty());
 }
 
 #[test]
@@ -6959,9 +6998,7 @@ fn a_scheduler_projection_refusal_precedes_the_timeout_close() {
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
     execution.enable_envelope_views();
     let mut drivers = ProjectionRefusal {
-        inner: ScriptedWorld {
-            answers: Vec::new(),
-        },
+        inner: ClosingWorld::default(),
         refuse_scheduler_completion: false,
         refuse_cancel: false,
     };
@@ -7012,9 +7049,7 @@ fn a_cancel_refusal_cannot_strand_an_expiring_call() {
     let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
     execution.enable_envelope_views();
     let mut drivers = ProjectionRefusal {
-        inner: ScriptedWorld {
-            answers: Vec::new(),
-        },
+        inner: ClosingWorld::default(),
         refuse_scheduler_completion: false,
         refuse_cancel: true,
     };
