@@ -178,6 +178,12 @@ protocol and `no_std` build do not depend on it.
 
 ### Cancellation is scoped to the exact exchange
 
+Implement `OutboundCall::cancel` as an idempotent request, not proof of
+closure. The runtime can retry a deadline after a refused journal write
+or a failed handoff to another Driver. Ignore an unknown, finished or
+already cancelled `CallId`. Never look up the current operation by instance
+instead: a new Call may already own that instance.
+
 File indexes active work by `CallId`. Cancellation sets the flag of that
 operation only. A completed or cancelled operation must not affect another
 Call or a successor instance.
@@ -185,6 +191,8 @@ Call or a successor instance.
 The scheduler decides timeouts. A late physical answer cannot add a second
 causal completion after closure. `OutcomeUnknown` is not a fabricated normal
 success when bounded shutdown cannot establish the external outcome.
+With a `mute_source` fixture, the Call conformance test repeats the
+cancellation at the Driver boundary and checks for a single causal outcome.
 
 ## 4. Register and select an implementation
 

@@ -37,6 +37,9 @@ the File, retry and cancellation issues below.
   retry schedule as an uninterrupted run.
 - If routing a cancellation fails at the drain deadline, retrying the
   deadline now requests cancellation before settlement begins.
+- Retrying a cancellation no longer signals the same process group again
+  or queues another HTTP cancellation. A late response still follows the
+  ordinary close-once rule.
 - The File Driver shares up to eight workers across instances. Calls wait
   for capacity instead of starting unbounded threads or reporting a file
   error when the OS cannot start a worker. On Unix, reading a named pipe

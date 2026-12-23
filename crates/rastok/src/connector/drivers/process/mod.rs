@@ -923,6 +923,15 @@ fn poll_pipe<P: Read>(
 }
 
 impl Run {
+    /// Cancellation can race with EOF or a capture failure. Once reaped,
+    /// the numeric process group id must not be signalled again.
+    fn kill_group_once(&mut self) {
+        if !self.group_killed {
+            kill_group(&mut self.child);
+            self.group_killed = true;
+        }
+    }
+
     /// Drains arrived chunks into the capture state. `max_output`
     /// is the AGGREGATE budget across stdout and stderr
     /// (D-2026-08-12-1, review round); the verdict reduces by fixed
@@ -1108,7 +1117,7 @@ impl OutboundCall for Process<'_> {
                 // A tripped cap or a failed read is a hard verdict:
                 // the whole process group dies now, and the answer
                 // is the matching typed refusal.
-                kill_group(&mut run.child);
+                run.kill_group_once();
                 let completion = run
                     .capture
                     .verdict()
@@ -1126,7 +1135,7 @@ impl OutboundCall for Process<'_> {
                     Ok(None) => {}
                     Err(_error) => {
                         let call_id = run.call_id;
-                        kill_group(&mut run.child);
+                        run.kill_group_once();
                         answers.push(CallResponse {
                             call_id,
                             // No child status was observed, and inventing one
@@ -1147,10 +1156,7 @@ impl OutboundCall for Process<'_> {
                     // holding the pipes dies with the group now, so
                     // the EOF markers are guaranteed to arrive on a
                     // later poll. Deterministic, no timeout needed.
-                    if !run.group_killed {
-                        run.group_killed = true;
-                        kill_group(&mut run.child);
-                    }
+                    run.kill_group_once();
                     still_running.push(run);
                 }
                 None => still_running.push(run),
@@ -1167,8 +1173,7 @@ impl OutboundCall for Process<'_> {
             // run until wait+EOF produce the ordinary observed Exited fact;
             // bounded Closing, not cancellation itself, decides whether that
             // observation arrived in time.
-            kill_group(&mut run.child);
-            run.group_killed = true;
+            run.kill_group_once();
         }
     }
 }

@@ -268,9 +268,13 @@ pub trait OutboundCall {
         completion: SchedulerCompletion,
     ) -> Completion;
 
-    /// Withdraws an open call: the Execution closed it (a won timeout)
-    /// and any in-flight work should stop. Default: nothing, because a
-    /// scripted world has nothing to stop.
+    /// Requests cancellation of this exact Call on timeout or bounded
+    /// Closing. Idempotent: the same deadline may be retried after a
+    /// journal or routing refusal. Do nothing for an unknown, completed
+    /// or already cancelled Call. Never affect a successor.
+    ///
+    /// Cancellation is not a closure. A racing answer still follows the
+    /// ordinary response protocol. A scripted world may have nothing to stop.
     fn cancel(&mut self, call_id: &CallId) {
         let _ = call_id;
     }
@@ -399,7 +403,8 @@ pub trait OutboundDrivers {
         completion: SchedulerCompletion,
     ) -> Result<Completion, DriverRouteError>;
 
-    /// Withdraws one call through its owning binding.
+    /// Requests cancellation through the owning binding. Like
+    /// [`OutboundCall::cancel`], this must be safe to repeat for the same ID.
     ///
     /// # Errors
     ///
