@@ -30,7 +30,7 @@ use tokio::sync::{RwLock, mpsc, watch};
 mod view;
 
 pub use view::{
-    ActivityView, ExecutionState, FaultView, SnapshotInput, expectation_json,
+    ActivityView, ExecutionState, FaultView, SimulationViews, SnapshotInput, expectation_json,
     scenario_definition_json, scenario_injection_json, scenario_verdict_json, snapshot,
 };
 
@@ -82,6 +82,7 @@ pub enum UiCommand {
 pub struct UiSnapshot {
     revision: u64,
     json: Bytes,
+    source: Option<Arc<view::SourceIndex>>,
     session: u64,
     boundary: u64,
     kind: String,
@@ -126,6 +127,7 @@ impl UiSnapshot {
         serde_json::to_vec(value).map(|json| Self {
             revision,
             json: Bytes::from(json),
+            source: None,
             session,
             boundary,
             kind,
@@ -145,6 +147,13 @@ impl UiSnapshot {
     /// Physical history-retention cost, not a semantic size or quota.
     pub(crate) fn encoded_len(&self) -> usize {
         self.json.len()
+    }
+
+    fn body(&self) -> Result<Bytes, serde_json::Error> {
+        let Some(source) = &self.source else {
+            return Ok(self.json.clone());
+        };
+        source.expand(&self.json).map(Bytes::from)
     }
 }
 
@@ -489,25 +498,6 @@ fn historical_snapshot(request: &Request<Incoming>, context: &ServerContext) -> 
         let boundary = query_value(query, "boundary")?.parse::<u64>().ok()?;
         Some((session, boundary))
     });
-    if let Some((session, boundary)) = requested {
-        let Ok(timeline) = context.timeline.lock() else {
-            return response(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "text/plain; charset=utf-8",
-                "timeline unavailable",
-            );
-        };
-        return timeline.frame(session, boundary).map_or_else(
-            || {
-                response(
-                    StatusCode::NOT_FOUND,
-                    "text/plain; charset=utf-8",
-                    "unknown recorded transition",
-                )
-            },
-            |snapshot| response(StatusCode::OK, "application/json", snapshot.json.clone()),
-        );
-    }
     let Ok(timeline) = context.timeline.lock() else {
         return response(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -515,11 +505,29 @@ fn historical_snapshot(request: &Request<Incoming>, context: &ServerContext) -> 
             "timeline unavailable",
         );
     };
-    response(
-        StatusCode::OK,
-        "application/json",
-        timeline.live.json.clone(),
-    )
+    let selected = match requested {
+        Some((session, boundary)) => timeline.frame(session, boundary),
+        None => Some(&timeline.live),
+    }
+    .cloned();
+    // The execution owner can retain the next transition while the HTTP
+    // reader resolves values for this exact revision.
+    drop(timeline);
+    let Some(snapshot) = selected else {
+        return response(
+            StatusCode::NOT_FOUND,
+            "text/plain; charset=utf-8",
+            "unknown recorded transition",
+        );
+    };
+    match snapshot.body() {
+        Ok(bytes) => response(StatusCode::OK, "application/json", bytes),
+        Err(_) => response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "text/plain; charset=utf-8",
+            "snapshot unavailable",
+        ),
+    }
 }
 
 fn timeline_response(context: &ServerContext) -> Response<HttpBody> {
