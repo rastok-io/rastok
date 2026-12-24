@@ -93,11 +93,10 @@ first divergence in each differing scenario. `--save` creates or replaces
 references, so review the semantic reason before saving. Neither option
 supplies mock responses; those remain in the Lab.
 
-A diagnostic recording contains the real run's plan and journal evidence.
-Replay reconstructs that evidence, not a fresh execution or a generated
-scenario. The journal is currently in memory. A recording is bounded local
-diagnostic storage, not a durable deployment journal, automatic restart
-mechanism or share-safe export.
+A recording captures the plan and the in-memory journal. Replay reconstructs
+that run, not a new scenario. If the next batch would exceed 64 MiB or
+100,000 records, `run` stops with an error. The saved prefix remains
+replayable. Recording does not provide crash recovery.
 
 Do not apply the Echo recording command indiscriminately to the webhook
 graph. The current recorder refuses personal-data plans, nonempty deployment

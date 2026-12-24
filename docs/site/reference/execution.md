@@ -46,8 +46,10 @@ per-instance ordering does not prevent I/O on different instances from overlappi
 Mailboxes and Call capacities have bounds. A source Connector's proposal
 remains pending when its target mailbox is full; direct App input admission
 instead reports a capacity error. Neither commits an ingress before room is
-available. Adding an instance does not remove capacity bounds. The number
-of pending Calls is not a count of parallel Operator transactions.
+available. In this alpha, that check covers only the first hop. If an
+Operator emits to a mailbox already holding 1,024 messages, `run` stops
+with a capacity error instead of waiting. An HTTP 202 acknowledges admission,
+not completion of that later step.
 
 HttpServer handles inbound Calls, not that outbound mailbox queue. Its Driver
 bounds physical connections, requests and retained bytes. When the graph
@@ -90,6 +92,8 @@ requests. It releases finished journal records and displayed outputs after
 each successful checkpoint. A waiting join, a delayed Loop or Retry, and
 open Calls and Sessions keep their dependencies. This is not a fixed RAM
 limit: live data and the number of distinct instance keys can still grow.
+The runtime keeps generation information even for closed keys. More distinct
+keys can increase both memory use and the CPU time spent checking lifetimes.
 The CLI bounds its stdin queue and admits up to 64 lines per pass. This
 does not enlarge mailboxes or guarantee capacity at a slow destination.
 

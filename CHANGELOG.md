@@ -17,7 +17,7 @@ While the version carries the `-alpha` suffix:
 The package format, the recording format and each standard Contract
 carry their own number. Every changelog entry states them.
 
-## v0.2.1-alpha (unreleased)
+## v0.2.1-alpha (24 December 2026)
 
 Plan package 2, diagnostic recording 1 and all standard Contract versions
 are unchanged from 0.2.0-alpha.
@@ -60,9 +60,13 @@ the File, retry and cancellation issues below.
   Calls, Sessions, Loop and Retry steps survive. Live state can still grow
   with the workload. Recordings, the Lab and the debugger keep their history.
   Rust hosts opt in to live retention separately from taking output batches.
-- A continuous stdin stream no longer prevents `run` from reaching its
-  checkpoints. It admits lines in bounded batches and checks for new work
-  sooner after activity, backing off to the usual wait when idle.
+- A fast stdin stream no longer has to end before `run` processes a batch.
+  For a single pass-through Operator, this prevents a burst of lines from
+  filling its input mailbox before the first output. A slow downstream
+  step can still stop the run: sending
+  to a full mailbox (1,024 pending messages) fails, as in `echo` with
+  a sufficiently fast producer. The CLI polls more often after activity
+  and backs off when idle.
 
 ### Debugger
 
