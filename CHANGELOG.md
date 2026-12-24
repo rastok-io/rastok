@@ -27,6 +27,9 @@ the File, retry and cancellation issues below.
 
 ### Fixed
 
+- An idle HTTP keep-alive connection can no longer make a new client wait
+  indefinitely for a slot. The hosted HttpServer also shares its connection
+  limit across listening ports without reserving slots for unused ports.
 - `rastok run --json-logs --record run.rkr` can print its recording summary
   and exit while the log exporter is waiting for another event.
 - Commands such as `check`, `simulate` and `replay` no longer panic when

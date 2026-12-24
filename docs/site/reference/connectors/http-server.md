@@ -25,6 +25,17 @@ Selector: `mode` defaults to `ack`.
 
 See [inbound admission and backpressure](../execution.md#instances-own-state-not-threads): pending requests are retained within bounds, and the outbound Call queue rule does not apply to this Contract.
 
+The hosted Driver serves up to 64 TCP connections and 64 concurrent requests
+by default, shared across listening ports. Each port can hold one extra
+socket without reading from it. Further connections wait in the operating
+system's queue. A burst can overflow that queue before HTTP admission.
+
+While a peer waits for a slot, HTTP/1.1 responses carry `Connection: close`.
+The Driver can also retire an idle connection. A client reusing it at that
+instant may see a disconnect before the new request is admitted. The Driver
+does not cancel an admitted request to make room. A stalled TLS handshake or
+an unfinished request can still hold a slot.
+
 | Mode | Driver direction | Exchange | Lab model | Installed in this binary |
 |---|---|---|---|---|
 | `ack` | inbound | call | `lab-http-server` | Not compiled |
