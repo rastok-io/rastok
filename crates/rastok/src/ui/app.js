@@ -302,6 +302,8 @@ function renderSource(snapshot) {
   if (focusedTab) document.querySelector(`[data-source-view="${CSS.escape(focusedTab)}"]`)?.focus({ preventScroll: true });
   const source = sources.find(source => String(source.index) === activeSourceView);
   const pane = document.querySelector("#source-code");
+  const described = sourceTooltipAnchor;
+  hideSourceTooltip();
   if (!source) {
     pane.replaceChildren();
     sourceValues.clear();
@@ -313,7 +315,6 @@ function renderSource(snapshot) {
   const previousScroll = sourceScroll.get(activeSourceView) || [0, 0];
   pane.dataset.sourceIndex = activeSourceView;
   const focusKey = pane.contains(document.activeElement) ? document.activeElement.dataset.sourceFocus : null;
-  hideSourceTooltip();
   const lines = document.createDocumentFragment();
   sourceValues.clear();
   const tokens = (snapshot.source_tokens || []).filter(token => token.source_index === source.index);
@@ -502,6 +503,11 @@ function renderSource(snapshot) {
   }
   updateScenarioGutter();
   if (focusKey) pane.querySelector(`[data-source-focus="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
+  // A mounted token gets no new focus or mouseenter event on a step.
+  // Only refresh a summary that was still open (Escape must stick).
+  if (reuse && described && (described === document.activeElement || described.matches(":hover"))) {
+    showSourceTooltip(described);
+  }
 }
 
 function scrollSourceLine(number) {
