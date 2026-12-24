@@ -21,7 +21,7 @@ use crate::plan::{self, GraphVersion, SemanticHash, ValidatedExecutionPlan};
 use crate::runtime::execution::{Execution, ExecutionFault};
 use std::fmt;
 use std::fs::{File, OpenOptions};
-use std::io::{Read as _, Write as _};
+use std::io::{Read as _, Seek as _, Write as _};
 use std::path::Path;
 
 const MAGIC: &[u8; 4] = b"RKRC";
@@ -147,16 +147,19 @@ impl Recording {
         final_time: crate::time::LogicalTime,
     ) -> Result<Self, Error> {
         validate_capture(&compilation.plan, journal.deployment_attestation())?;
-        if journal.records().len() > MAX_RECORDS {
+        if journal.committed_len() > MAX_RECORDS {
             return Err(Error::TooLarge);
         }
+        let records = journal
+            .records_since(0)
+            .ok_or(Error::Invalid("capture requires the complete journal"))?;
         let value = Self {
             plan: compilation.plan.clone(),
             hash: compilation.hash,
             definitions: compilation.source_definitions.clone(),
             version: journal.graph_version(),
             origin: journal.origin(),
-            records: journal.records().to_vec(),
+            records: records.to_vec(),
             final_time,
             empty_deployment_header: journal.deployment_attestation().is_some(),
             finished: true,
@@ -262,6 +265,10 @@ impl Recording {
     /// # Errors
     /// Unknown version, malformed values, missing facts or failed reconstruction.
     pub fn decode(bytes: &[u8]) -> Result<Self, Error> {
+        Self::decode_prefix(bytes, None)
+    }
+
+    fn decode_prefix(bytes: &[u8], expected_seal: Option<[u8; 32]>) -> Result<Self, Error> {
         if bytes.len() > MAX_RECORDING_BYTES {
             return Err(Error::TooLarge);
         }
@@ -313,6 +320,9 @@ impl Recording {
                 }
                 _ => return Err(Error::Invalid("checkpoint or final footer")),
             }
+        }
+        if expected_seal.is_some_and(|expected| seal != expected) {
+            return Err(Error::Invalid("recorded checkpoint changed"));
         }
         let value = Self {
             plan,
@@ -450,11 +460,11 @@ fn read_frame(bytes: &mut &[u8], seal: &mut [u8; 32]) -> Result<Cbor, Error> {
     Ok(tree)
 }
 fn footer(records: &[Record]) -> Cbor {
-    codec::list([
-        Cbor::Uint(2),
-        Cbor::Uint(records.len() as u64),
-        codec::word(crate::golden::project(records).seal_hex()),
-    ])
+    seal_footer(records.len(), crate::golden::project(records).seal_hex())
+}
+
+fn seal_footer(count: usize, seal: String) -> Cbor {
+    codec::list([Cbor::Uint(2), Cbor::Uint(count as u64), codec::word(seal)])
 }
 
 /// An append-only diagnostic destination. Complete checkpoints survive a
@@ -486,7 +496,7 @@ impl Recorder {
     ) -> Result<Self, Error> {
         validate_capture(&compilation.plan, boot.map(BootBindings::attestation))?;
         let mut options = OpenOptions::new();
-        options.write(true).create_new(true);
+        options.read(true).write(true).create_new(true);
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt as _;
@@ -545,12 +555,11 @@ impl Recorder {
         if self.last_time.is_some_and(|previous| now < previous) {
             return Err(Error::Invalid("checkpoint time moved backwards"));
         }
-        if journal.records().len() > MAX_RECORDS {
+        if journal.committed_len() > MAX_RECORDS {
             return Err(Error::TooLarge);
         }
         let suffix = journal
-            .records()
-            .get(self.written..)
+            .records_since(self.written)
             .ok_or(Error::Invalid("journal prefix shrank"))?;
         if suffix.is_empty() && self.checkpointed {
             return Ok(());
@@ -560,7 +569,7 @@ impl Recorder {
             codec::integer(now.as_nanoseconds()),
             codec::list(suffix.iter().map(codec::encode)),
         ]))?;
-        self.written = journal.records().len();
+        self.written = journal.committed_len();
         self.checkpointed = true;
         self.last_time = Some(now);
         Ok(())
@@ -572,23 +581,47 @@ impl Recorder {
     /// # Errors
     /// Unsupported prefix, size bound, write or synchronization failure.
     pub fn finish(
-        mut self,
+        self,
         compilation: &Compilation,
         journal: &MemJournal,
         now: crate::time::LogicalTime,
     ) -> Result<(), Error> {
+        self.finish_with_seal(compilation, journal, now).map(drop)
+    }
+
+    /// Finalize and return the causal seal for the CLI summary.
+    ///
+    /// # Errors
+    /// As for [`Self::finish`], including verification of exported checkpoints.
+    pub fn finish_with_seal(
+        mut self,
+        compilation: &Compilation,
+        journal: &MemJournal,
+        now: crate::time::LogicalTime,
+    ) -> Result<String, Error> {
         if compilation.hash != self.hash {
             return Err(Error::Invalid("recording plan changed"));
         }
-        Recording::capture(compilation, journal, now)?;
+        validate_capture(&compilation.plan, journal.deployment_attestation())?;
         self.checkpoint(journal, now)?;
         self.append(&codec::list([
             Cbor::Uint(1),
             codec::integer(now.as_nanoseconds()),
             codec::list([]),
         ]))?;
-        self.append(&footer(journal.records()))?;
+        // A live journal has already released exported batches. Validate the
+        // bounded file through the original descriptor before sealing it,
+        // never by reopening a possibly replaced pathname.
+        self.file.rewind().map_err(Error::Io)?;
+        let mut bytes = Vec::with_capacity(self.size);
+        (&mut self.file)
+            .take(MAX_RECORDING_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(Error::Io)?;
+        let recording = Recording::decode_prefix(&bytes, Some(self.seal))?;
+        let seal = crate::golden::project(recording.records()).seal_hex();
+        self.append(&seal_footer(self.written, seal.clone()))?;
         self.file.sync_all().map_err(Error::Io)?;
-        Ok(())
+        Ok(seal)
     }
 }

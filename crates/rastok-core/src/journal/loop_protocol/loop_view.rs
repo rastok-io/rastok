@@ -117,6 +117,13 @@ pub struct LoopView {
 }
 
 impl LoopView {
+    pub(crate) fn retain_live(&mut self) {
+        self.runs.retain(|_, run| match run.phase {
+            Phase::Active | Phase::AwaitingAdmission => true,
+            Phase::Closed | Phase::Expired => false,
+        });
+    }
+
     /// Reconstructs every r2 run from committed transactions.
     ///
     /// # Errors

@@ -137,9 +137,11 @@ No downstream Operator runs for that batch.
 The manager later records `Consumed` and `Advanced` atomically. The next attempt
 requires that consumption, its deadline if any, quiescence and capacity. At
 most one unconsumed batch belongs to an operation. Consuming it releases pending
-manager capacity, not journal history; the journal still retains every original
-batch. Process `max_output` bounds raw stdout plus stderr, not decoded heap or
-journal overhead.
+manager capacity. A full history retains every original batch. In
+[volatile execution](delivery-semantics.md#31-volatile-execution-in-the-hosted-cli)
+the original request, current cause and any pending deadline survive until
+the operation no longer needs them. Process `max_output` bounds raw stdout
+plus stderr, not decoded heap or journal overhead.
 
 The final attempt records `Published` and `Closed(Final)` in its Connector
 transaction, using the original emissions and all authored destinations,

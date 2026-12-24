@@ -82,6 +82,17 @@ pub enum ViewRetention {
     UntilCheckpoint,
 }
 
+/// Which committed facts the host will need after a successful checkpoint.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum JournalRetention {
+    /// Keep a replayable prefix, including all past checkpoints.
+    #[default]
+    Complete,
+    /// Keep only operational dependencies. The host must take any archive
+    /// from the new records during the checkpoint, not after shutdown.
+    Live,
+}
+
 /// The supervision plane's services to one Worker during [`Worker::run`]:
 /// logical time, non-blocking App input, a checkpoint after each successful
 /// processing pass and the waiting policy. It does not model a machine, its
@@ -110,6 +121,11 @@ pub trait Supervision {
     /// Failed checkpoints leave both collections untouched.
     fn view_retention(&self) -> ViewRetention {
         ViewRetention::History
+    }
+
+    /// The Lab and existing Rust hosts retain their complete history.
+    fn journal_retention(&self) -> JournalRetention {
+        JournalRetention::Complete
     }
 
     /// Observes a successful processing pass. The supervision may record the
@@ -256,7 +272,8 @@ impl<'plan> Worker<'plan> {
         self.execution.take_envelope_views()
     }
 
-    /// The authoritative committed prefix, never a debugger-owned copy.
+    /// The authoritative journal. After a live checkpoint this is no longer
+    /// a replayable prefix. Use [`MemJournal::records_since`] for streaming.
     #[must_use]
     pub const fn journal(&self) -> &MemJournal {
         &self.journal
@@ -324,7 +341,7 @@ impl<'plan> Worker<'plan> {
     ///
     /// # Errors
     /// Input, admission, time advance, execution or a supervision checkpoint failed.
-    /// Earlier records remain committed and accessible through [`Self::journal`].
+    /// An unsuccessful checkpoint does not release its batch.
     pub fn run<S: Supervision>(&mut self, supervision: &mut S) -> Result<(), RunError<S::Error>> {
         let polls_inbound = self.has_runnable_inbound();
         let mut input_open = true;
@@ -351,6 +368,11 @@ impl<'plan> Worker<'plan> {
             supervision
                 .checkpoint(&self.execution, &self.journal)
                 .map_err(RunError::Checkpoint)?;
+            if supervision.journal_retention() == JournalRetention::Live {
+                self.execution
+                    .release_history(&mut self.journal)
+                    .map_err(|error| RunError::Processing(Error::Step(error)))?;
+            }
             if supervision.view_retention() == ViewRetention::UntilCheckpoint {
                 drop(self.take_outputs());
                 drop(self.take_envelope_views());
@@ -541,8 +563,9 @@ impl<'plan> Worker<'plan> {
     }
 
     /// Ends Worker control and releases the physical Drivers, returning the
-    /// journal for reporting or recording. This does not synthesize Closing,
-    /// cancellation or terminal records: graph-level closure is explicit.
+    /// retained journal. Live checkpoints have already released past batches.
+    /// This does not synthesize Closing, cancellation or terminal records:
+    /// graph-level closure is explicit.
     #[must_use]
     pub fn shutdown(self) -> MemJournal {
         drop(self.drivers);
@@ -567,6 +590,7 @@ mod tests {
         inputs: VecDeque<Poll<Option<IngressProposal>>>,
         checkpoints: Vec<usize>,
         retention: ViewRetention,
+        journal_retention: JournalRetention,
         batch_sizes: Vec<(usize, usize)>,
         waits: usize,
         fail_checkpoint: bool,
@@ -585,6 +609,10 @@ mod tests {
 
         fn view_retention(&self) -> ViewRetention {
             self.retention
+        }
+
+        fn journal_retention(&self) -> JournalRetention {
+            self.journal_retention
         }
 
         fn checkpoint(
@@ -895,6 +923,60 @@ mod tests {
     }
 
     #[test]
+    fn streaming_run_retains_work_not_the_number_of_completed_requests() {
+        let compilation = crate::compiler::compile(
+            &[r#"graph app : App {
+                input in: int; output out: int
+                operator count {
+                    input in: int; output out: int
+                    var total: int = 0
+                    on in { total = total + data; out = total }
+                }
+                in -> count -> out
+            }"#],
+            &crate::connector::contract::ContractCatalog::try_m0().unwrap(),
+        )
+        .unwrap();
+        let plan = &compilation.plan;
+        let mut worker = Worker::new(
+            plan,
+            Some(compilation.hash),
+            GraphVersion(1),
+            crate::time::Timestamp::UNIX_EPOCH,
+            None,
+            RuntimeDrivers::prepare(plan, &DriverRegistry::default()).unwrap(),
+        );
+        let mut host = TestSupervision {
+            journal_retention: JournalRetention::Live,
+            ..TestSupervision::default()
+        };
+        for n in 1..=256 {
+            host.inputs.push_back(Poll::Ready(Some(IngressProposal {
+                provenance: IngressProvenance::single(node::Path::new(["cli"]).unwrap()),
+                draft: EnvelopeDraft {
+                    port: node::Port::new("in").unwrap(),
+                    data: Data::materialized(Value::Int(1)),
+                    ext: Namespace::new(),
+                },
+                sequence: IngressSequence::Next,
+                session: None,
+            })));
+            worker.run(&mut host).unwrap();
+            let batch = worker.take_outputs();
+            assert_eq!(batch.len(), 1);
+            assert_eq!(batch[0].envelope.data(), &Data::materialized(Value::Int(n)));
+        }
+        assert!(
+            host.checkpoints[255] <= host.checkpoints[1],
+            "retained {} records at constant load, up from {}",
+            host.checkpoints[255],
+            host.checkpoints[1]
+        );
+        assert!(worker.journal().records().is_empty());
+        assert_eq!(worker.journal().committed_len(), 514);
+    }
+
+    #[test]
     fn streaming_checkpoints_release_only_the_presented_batch() {
         let compilation = crate::compiler::compile(
             &["graph app : App { input in: int; output out: int
@@ -978,6 +1060,7 @@ mod tests {
                     session: None,
                 }))]),
                 retention: ViewRetention::UntilCheckpoint,
+                journal_retention: JournalRetention::Live,
                 fail_checkpoint: recording_fails,
                 ..TestSupervision::default()
             };

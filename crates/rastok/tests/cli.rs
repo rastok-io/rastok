@@ -1435,6 +1435,29 @@ fn a_closed_output_reader_does_not_truncate_an_explicit_recording() {
 }
 
 #[test]
+fn continuous_stdin_yields_to_execution_before_filling_the_first_mailbox() {
+    let mut child = rastok()
+        .arg("run")
+        .arg(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/starter.rkg"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let send = std::thread::spawn(move || input.write_all(&b"world\n".repeat(4096)));
+    let output = child.wait_with_output().unwrap();
+    let sent = send.join().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    sent.unwrap();
+    assert_eq!(output.stdout, b"Hello, world\n".repeat(4096));
+}
+
+#[test]
 fn recording_and_json_logs_finish_together_and_replay_the_same_output() {
     use std::time::{Duration, Instant};
     let recording = std::env::temp_dir().join(format!("rastok-log-{}.rkr", std::process::id()));

@@ -37,7 +37,7 @@ pub(super) struct GraphLoops {
     // delivery is sequenced here or in a mailbox, never in both. These
     // admissions belong to the manager; merging the queues would give the
     // Graph the application mailbox that loop.md §2 forbids.
-    sequences: BTreeMap<(envelope::EdgeIndex, instance::Generation), u64>,
+    pub(super) sequences: BTreeMap<(envelope::EdgeIndex, instance::Generation), u64>,
     contexts: BTreeMap<Id, Vec<LoopRunId>>,
 }
 
@@ -49,6 +49,12 @@ struct Selection {
 }
 
 impl Execution<'_> {
+    pub(super) fn graph_admission_deliveries(&self) -> impl Iterator<Item = &envelope::Delivery> {
+        self.graph_loops
+            .iter()
+            .flat_map(|graph| graph.admissions.values().map(|a| &a.delivery))
+    }
+
     fn graph_entry(&self, endpoint: &Endpoint) -> Option<node::NodeIndex> {
         let owner = &self.plan.nodes[endpoint.node.index()];
         (owner.kind() == node::Kind::Graph

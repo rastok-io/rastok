@@ -51,6 +51,7 @@ pub mod codec;
 pub mod deadline;
 pub mod instance_stop;
 pub mod loop_protocol;
+pub(crate) mod retention;
 pub mod retry_protocol;
 
 /// Deterministic identity recipes — the injective blake3 framing of
@@ -1207,6 +1208,15 @@ pub trait Journal {
     /// Failure to read the complete committed prefix from the store.
     fn visit_records(&self, visit: &mut dyn FnMut(&Record)) -> Result<(), Error>;
 
+    /// Visit the facts still needed to advance a running execution, in
+    /// commit order. Unlike [`Self::visit_records`], this is not for recovery.
+    ///
+    /// # Errors
+    /// A read failure must never masquerade as an empty obligation set.
+    fn visit_live_records(&self, visit: &mut dyn FnMut(&Record)) -> Result<(), Error> {
+        self.visit_records(visit)
+    }
+
     /// Deployment facts fixed before the first causal append. A durable
     /// journal stores this in its immutable run header; it is not a fourth
     /// causal record stream.
@@ -1442,17 +1452,19 @@ pub trait Journal {
 /// logical boundaries a durable implementation needs — typed records,
 /// per-provenance sequences, append-only closure — with no claim about files.
 ///
-/// `find_call`, `find_envelope`, and `statuses_of` scan records in O(n); the Execution
-/// also performs full scans. This is acceptable for in-memory runs of a few
-/// hundred records. M2 must maintain indexes atomically with the records,
-/// following the existing lifecycle and Session folds, without making an
-/// index a second source of truth.
+/// `find_call`, `find_envelope`, and `statuses_of` scan retained records.
+/// The default is a complete, replayable history. A running host may instead
+/// export batches and release them through
+/// [`Execution::release_history`](crate::runtime::execution::Execution::release_history).
+/// Only outstanding obligations remain queryable after release; old ids
+/// are not kept as a permanent duplicate-detection set.
 #[derive(Debug)]
 pub struct MemJournal {
     graph_version: GraphVersion,
     origin: crate::time::Timestamp,
     deployment_attestation: Option<crate::deployment::DeploymentAttestation>,
     records: Vec<Record>,
+    checkpoint: Option<Box<retention::Checkpoint>>,
     next_seq: BTreeMap<IngressProvenance, u64>,
     /// Replay-derived lifecycle fold, maintained atomically with `records`.
     /// It is an index over causal facts, never a second generation authority.
@@ -1508,6 +1520,7 @@ impl MemJournal {
             origin,
             deployment_attestation: None,
             records: Vec::new(),
+            checkpoint: None,
             next_seq: BTreeMap::new(),
             admissions: admission::AdmissionView::default(),
             sessions: BTreeMap::new(),
@@ -1531,9 +1544,8 @@ impl MemJournal {
         journal
     }
 
-    /// The records in causal order — an implementation detail of the
-    /// in-memory journal, for tests and the golden projection; the
-    /// trait exposes semantic queries instead.
+    /// Retained records in causal order. This is the complete history
+    /// unless the host explicitly released past checkpoints.
     #[must_use]
     pub fn records(&self) -> &[Record] {
         &self.records
@@ -1784,20 +1796,20 @@ impl MemJournal {
                     if source == parent {
                         return true;
                     }
-                    let ancestor =
-                        self.records[..index]
-                            .iter()
-                            .rev()
-                            .find_map(|record| match record {
-                                Record::Transaction(record)
-                                    if record.instance == *source
-                                        && record.trigger
-                                            == node::Trigger::Lifecycle(node::Lifecycle::Start) =>
-                                {
-                                    record.parent_instance.as_ref()
-                                }
-                                _ => None,
-                            });
+                    let ancestor = self.records[..index]
+                        .iter()
+                        .rev()
+                        .find_map(|record| match record {
+                            Record::Transaction(record)
+                                if record.instance == *source
+                                    && record.trigger
+                                        == node::Trigger::Lifecycle(node::Lifecycle::Start) =>
+                            {
+                                record.parent_instance.as_ref()
+                            }
+                            _ => None,
+                        })
+                        .or_else(|| self.checkpoint.as_ref()?.parents.get(source));
                     let Some(ancestor) = ancestor else {
                         return false;
                     };
@@ -1886,6 +1898,15 @@ impl Journal for MemJournal {
     }
 
     fn visit_records(&self, visit: &mut dyn FnMut(&Record)) -> Result<(), Error> {
+        if self.committed_len() != self.records.len() {
+            return Err(Error::InvalidRetainedRecord(
+                "a live journal cannot replay released records",
+            ));
+        }
+        self.visit_live_records(visit)
+    }
+
+    fn visit_live_records(&self, visit: &mut dyn FnMut(&Record)) -> Result<(), Error> {
         for record in &self.records {
             visit(record);
         }
@@ -1900,8 +1921,7 @@ impl Journal for MemJournal {
         }
     }
     fn instance_commands(&self) -> Result<instance_stop::InstanceCommandView, Error> {
-        instance_stop::InstanceCommandView::from_records(&self.records)
-            .map_err(Error::InvalidInstanceCommand)
+        self.command_view().map_err(Error::InvalidInstanceCommand)
     }
     fn deployment_attestation(&self) -> Option<&crate::deployment::DeploymentAttestation> {
         self.deployment_attestation.as_ref()
@@ -1912,7 +1932,7 @@ impl Journal for MemJournal {
     }
 
     fn retained_observations_from(&self, start: usize) -> Vec<RecordObservation> {
-        observations_for_records_from(&self.records, start)
+        observations_for_records_from(&self.records, start.saturating_sub(self.released()))
     }
 
     fn prepare_ingress(&self, submission: IngressProposal) -> Result<PreparedIngress, Error> {

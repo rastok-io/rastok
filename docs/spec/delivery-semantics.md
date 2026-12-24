@@ -156,6 +156,28 @@ Three accumulations, three answers — nothing can grow without limit :
    exceed it.
 
 
+### 3.1 Volatile execution in the hosted CLI
+
+Durability answers what survives a crash. Retention answers what must
+remain available to a running execution. The hosted `run` uses volatile
+storage. It still commits before delivery or effect. After a successful
+host checkpoint it releases historical records, with no age or count
+window. A failed checkpoint releases nothing.
+
+The working set includes queued deliveries and reservations, live instance
+state, causal parents, cursors, active exchanges, unconsumed commands and
+the ordered deadlines of pending Loop and Retry admissions. A long wait
+pins its own dependencies, not all later traffic. Sequence and generation
+counters survive release so that identities cannot be reused. Key churn
+and growing application state are not bounded by this policy.
+
+Rust hosts retain complete history by default. A host choosing live
+retention consumes each committed suffix at its absolute cursor before
+release. A journal with released records is not a replay source. The Lab
+and debugger use complete history. Diagnostic recording exports before
+release, independently of the volatile execution policy. The durable
+storage and configurable caps above are design targets, not CLI options.
+
 ## 4. The boundary — EGRESS records and the unknown outcome
 
 An EGRESS record describes an effect initiated by the graph. The response to
@@ -531,8 +553,8 @@ observation.
 
 A host may take the retained boundary outputs and inspection views in
 order. Taking a batch does not consume a delivery, advance a journal
-cursor or acknowledge an external effect. Recovery reconstructs the
-history from the retained journal, including batches taken by the host.
+cursor or acknowledge an external effect. With a complete retained journal,
+recovery reconstructs history including batches taken by the host.
 
 A required input which can never be fed receives `W-DEAD-INPUT`. A missing
 return half required by an inbound Call `respond` mode is an error because

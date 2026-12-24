@@ -128,6 +128,57 @@ fn reply(world: &mut World, failure: bool) {
 }
 
 #[test]
+fn live_checkpoint_does_not_wake_for_the_timeouts_of_finished_attempts() {
+    use rastok::runtime::execution::TimeAdvance;
+    use rastok::time::{LogicalTime, Timestamp};
+    let (plan, hash) = program("");
+    let mut execution = Execution::new_program(
+        &plan,
+        hash,
+        GraphVersion(1),
+        Timestamp::UNIX_EPOCH,
+        LogicalTime::ZERO,
+        None,
+    );
+    let mut journal = MemJournal::new(GraphVersion(1));
+    let mut world = World::default();
+    for i in 1..=16 {
+        inject(&mut execution, &mut journal);
+        execution
+            .run_ready_with_drivers(&mut journal, &mut CallDriver(&mut world))
+            .unwrap();
+        execution.release_history(&mut journal).unwrap();
+        execution
+            .poll_drivers(&mut journal, &mut CallDriver(&mut world))
+            .unwrap();
+        assert_eq!(world.starts.len(), i);
+        reply(&mut world, false);
+        execution
+            .poll_drivers(&mut journal, &mut CallDriver(&mut world))
+            .unwrap();
+        execution.release_history(&mut journal).unwrap();
+        execution
+            .run_ready_with_drivers(&mut journal, &mut CallDriver(&mut world))
+            .unwrap();
+        execution.release_history(&mut journal).unwrap();
+        assert!(journal.records().is_empty());
+        assert_eq!(execution.retry_operations().count(), 0);
+    }
+    let target = LogicalTime::from_nanoseconds(2_000_000_000);
+    let mut advance = TimeAdvance::new(target);
+    while advance
+        .advance_once(&mut execution, &mut journal, &mut CallDriver(&mut world))
+        .unwrap()
+    {
+        assert!(
+            [LogicalTime::ZERO, target].contains(&execution.logical_time()),
+            "a released operation still woke the scheduler at {:?}",
+            execution.logical_time()
+        );
+    }
+}
+
+#[test]
 fn only_the_final_batch_is_routed_and_preparation_runs_once() {
     let (plan, hash) = program("");
     let mut execution = Execution::new_program(
@@ -1449,6 +1500,42 @@ graph app : App {
             2,
             "countdown and Call timeout both completed"
         );
+
+        // A live checkpoint keeps the pending Call and both admission
+        // deadlines, with their original tie-break, not the whole prefix.
+        let mut live = MemJournal::from_records(
+            GraphVersion(1),
+            rastok::time::Timestamp::UNIX_EPOCH,
+            None,
+            &journal.records()[..before],
+        )
+        .unwrap();
+        let mut resumed = Execution::new_program(
+            &plan,
+            hash,
+            GraphVersion(1),
+            rastok::time::Timestamp::UNIX_EPOCH,
+            rastok::time::LogicalTime::from_nanoseconds(0),
+            None,
+        );
+        let mut live_world = World::default();
+        resumed
+            .recover_with_drivers(&live, &mut CallDriver(&mut live_world))
+            .unwrap();
+        resumed.release_history(&mut live).unwrap();
+        assert!(live.records().len() < before);
+        resumed
+            .advance_to(
+                &mut live,
+                &mut CallDriver(&mut live_world),
+                rastok::time::LogicalTime::from_nanoseconds(1_000_000),
+            )
+            .unwrap();
+        assert_eq!(
+            live.records_since(before).unwrap(),
+            &journal.records()[before..]
+        );
+        assert_eq!(resumed.outputs(), execution.outputs());
 
         for (cut, resume_at) in std::iter::once((before, 0))
             .chain((before..=journal.records().len()).map(|cut| (cut, 1_000_000)))

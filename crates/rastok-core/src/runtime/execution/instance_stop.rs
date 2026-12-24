@@ -186,7 +186,7 @@ impl Execution<'_> {
             if active {
                 let mut cause = None;
                 journal
-                    .visit_records(&mut |record| match record {
+                    .visit_live_records(&mut |record| match record {
                         crate::journal::Record::Ingress(record)
                             if record.envelope.meta().sys().id() == command.cause =>
                         {

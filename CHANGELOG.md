@@ -49,9 +49,14 @@ the File, retry and cancellation issues below.
   for capacity instead of starting unbounded threads or reporting a file
   error when the OS cannot start a worker. On Unix, reading a named pipe
   returns `NotAFile` without waiting for a writer.
-- `rastok run` releases previously displayed outputs after each successful
-  checkpoint. The in-memory journal still grows with the run. Rust hosts
-  can take ownership of outputs and optional inspection views in batches.
+- Long-running `rastok run` processes release finished journal work and
+  displayed outputs after each successful checkpoint. Pending deliveries,
+  Calls, Sessions, Loop and Retry steps survive. Live state can still grow
+  with the workload. Recordings, the Lab and the debugger keep their history.
+  Rust hosts opt in to live retention separately from taking output batches.
+- A continuous stdin stream no longer prevents `run` from reaching its
+  checkpoints. It admits lines in bounded batches and checks for new work
+  sooner after activity, backing off to the usual wait when idle.
 
 ### CLI
 

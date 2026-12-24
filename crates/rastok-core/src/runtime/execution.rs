@@ -85,6 +85,7 @@ pub mod driver_polling;
 mod instance_stop;
 mod loop_manager;
 mod recovery;
+mod retention;
 mod retry_manager;
 pub mod timing;
 use core::fmt;
@@ -388,7 +389,8 @@ pub struct PollReport {
     /// Late answers to already-closed calls — observations, not
     /// causal facts.
     pub discarded: Vec<CallResponse>,
-    /// Answers matching no journaled call at all.
+    /// Answers matching no retained Call. With live retention this includes
+    /// late answers after their closure has already been released.
     pub uncorrelated: Vec<CallResponse>,
     /// Answers the contract refused before closure, with reasons —
     /// the call stays open for the timeout machinery.
@@ -2382,7 +2384,7 @@ impl<'plan> Execution<'plan> {
             // second terminal projection nor another Driver cancel is due.
             let mut closed = false;
             journal
-                .visit_records(&mut |record| {
+                .visit_live_records(&mut |record| {
                     if let crate::journal::Record::Egress(crate::journal::EgressRecord::Call(
                         call,
                     )) = record

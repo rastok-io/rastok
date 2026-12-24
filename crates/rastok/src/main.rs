@@ -607,11 +607,58 @@ impl HostedTimeSource {
     }
 }
 
+/// A short gap between a response and the next request is not an idle
+/// server. Back off to the normal wait when no new facts arrive.
+#[derive(Default)]
+struct IdleWait {
+    committed: usize,
+    delay: Option<std::time::Duration>,
+}
+
+impl IdleWait {
+    fn checkpoint(&mut self, committed: usize) {
+        if self.committed != committed {
+            self.committed = committed;
+            self.delay = Some(std::time::Duration::from_micros(100));
+        }
+    }
+
+    fn next(&mut self) -> std::time::Duration {
+        let ceiling = std::time::Duration::from_millis(10);
+        let delay = self.delay.unwrap_or(ceiling);
+        self.delay = Some((delay * 2).min(ceiling));
+        delay
+    }
+}
+
+#[test]
+fn polling_backs_off_only_when_the_absolute_journal_position_stops() {
+    let mut wait = IdleWait::default();
+    let ceiling = std::time::Duration::from_millis(10);
+    assert_eq!(wait.next(), ceiling);
+    wait.checkpoint(40);
+    let active = wait.next();
+    assert!(active > std::time::Duration::ZERO && active < ceiling);
+    for _ in 0..10 {
+        wait.checkpoint(40);
+        assert!(wait.next() <= ceiling);
+    }
+    assert_eq!(wait.next(), ceiling);
+    wait.checkpoint(41);
+    assert_eq!(wait.next(), active);
+}
+
+// Bound both the reader queue and the admission pass. A producer can
+// refill a bounded channel faster than the Worker can drain it.
+const STDIN_BATCH_LINES: usize = 64;
+
 /// OS input and presentation for the shared Worker. The Worker owns the
 /// processing loop; this adapter supplies the existing clock, stdin channel,
 /// recording order and idle-wait policy.
 struct CliSupervision<'a> {
     time: HostedTimeSource,
+    idle: IdleWait,
+    lines_left: usize,
     input: std::sync::mpsc::Receiver<Option<std::io::Result<String>>>,
     inbound_path: node::Path,
     string_branch: Option<u16>,
@@ -630,6 +677,10 @@ impl rastok::worker::Supervision for CliSupervision<'_> {
     }
 
     fn poll_input(&mut self) -> Result<std::task::Poll<Option<IngressProposal>>, Self::Error> {
+        if self.lines_left == 0 {
+            return Ok(std::task::Poll::Pending);
+        }
+        self.lines_left -= 1;
         match self.input.try_recv() {
             Ok(Some(Ok(line))) => Ok(std::task::Poll::Ready(Some(cli_submission(
                 &self.inbound_path,
@@ -655,6 +706,10 @@ impl rastok::worker::Supervision for CliSupervision<'_> {
         rastok::worker::ViewRetention::UntilCheckpoint
     }
 
+    fn journal_retention(&self) -> rastok::worker::JournalRetention {
+        rastok::worker::JournalRetention::Live
+    }
+
     fn checkpoint(
         &mut self,
         execution: &Execution<'_>,
@@ -662,6 +717,8 @@ impl rastok::worker::Supervision for CliSupervision<'_> {
     ) -> Result<(), Self::Error> {
         recording_checkpoint(self.recorder, journal, execution.logical_time())
             .map_err(std::io::Error::other)?;
+        self.idle.checkpoint(journal.committed_len());
+        self.lines_left = STDIN_BATCH_LINES;
         if let Some(projector) = self.log_projector {
             let _ = projector.project_journal(journal);
         }
@@ -683,7 +740,7 @@ impl rastok::worker::Supervision for CliSupervision<'_> {
     fn wait(&mut self) {
         // The next poll supplies monotonic elapsed time explicitly. Deadlines
         // remain logical dates; Drivers do not manufacture timeout outcomes.
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        std::thread::sleep(self.idle.next());
     }
 }
 
@@ -797,7 +854,7 @@ fn run(
         Ok(path) => path,
         Err(_) => return ExitCode::FAILURE,
     };
-    let (lines, input) = std::sync::mpsc::channel();
+    let (lines, input) = std::sync::mpsc::sync_channel(STDIN_BATCH_LINES);
     std::thread::spawn(move || {
         let stdin = std::io::stdin();
         for line in stdin.lock().lines() {
@@ -810,6 +867,8 @@ fn run(
     tracing::info!(name: "rastok.run.started", target: "rastok::run", "worker started");
     let result = worker.run(&mut CliSupervision {
         time,
+        idle: IdleWait::default(),
+        lines_left: STDIN_BATCH_LINES,
         input,
         inbound_path,
         string_branch,
@@ -835,14 +894,13 @@ fn run(
     let logical_time = worker.execution().logical_time();
     let journal = worker.shutdown();
     if let Some(recorder) = recorder {
-        match recorder.finish(&compilation, &journal, logical_time) {
-            Ok(()) => {
+        match recorder.finish_with_seal(&compilation, &journal, logical_time) {
+            Ok(seal) => {
                 // The recording is sealed even if stderr shared a closed pipe.
                 let _ = writeln!(
                     std::io::stderr(),
-                    "recorded: {} causal records · seal {}",
-                    journal.records().len(),
-                    rastok::golden::project(journal.records()).seal_hex()
+                    "recorded: {} causal records · seal {seal}",
+                    journal.committed_len()
                 );
             }
             Err(error) => {

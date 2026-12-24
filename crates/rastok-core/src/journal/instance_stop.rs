@@ -323,6 +323,36 @@ impl fmt::Display for Error {
 impl core::error::Error for Error {}
 
 impl InstanceCommandView {
+    /// Resolution needs to distinguish no historical child, exactly one,
+    /// and ambiguity under a still-live parent. Two witnesses suffice.
+    pub(super) fn retain_live(&mut self) {
+        self.commands
+            .retain(|(_, state)| *state == Disposition::Pending);
+        let mut witnesses = BTreeMap::new();
+        let mut keep = alloc::collections::BTreeSet::new();
+        for (reference, child) in &self.instances {
+            if !child.stopped {
+                continue;
+            }
+            if let Some(parent) = &child.parent
+                && self
+                    .instances
+                    .get(parent)
+                    .is_some_and(|parent| !parent.stopped)
+            {
+                let count = witnesses
+                    .entry((parent, reference.address().owner()))
+                    .or_insert(0);
+                if *count < 2 {
+                    *count += 1;
+                    keep.insert(reference.clone());
+                }
+            }
+        }
+        self.instances
+            .retain(|reference, child| !child.stopped || keep.contains(reference));
+    }
+
     /// Reconstructs the complete supplied prefix or rejects it.
     ///
     /// # Errors
