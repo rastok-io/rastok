@@ -249,7 +249,7 @@ flowchart LR
 
 ## What is available today
 
-Checked for `v0.2.0-alpha`, 1 December 2026. Rastok is experimental.
+Checked for `v0.2.1-alpha`, 24 December 2026. Rastok is experimental.
 `rastok check` requires a lifetime for each keyed node and checks reads
 of array elements and map keys that might be absent. The gallery has eight
 runnable examples, including the resident gateway and typed HTTP model adapter.

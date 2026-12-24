@@ -324,6 +324,12 @@ limit on either fixed workload does not merge.
 | 0.2.0-alpha final candidate (1 December 2026) | 974,424 (-8) | 85,020 (0) | 1,043,884 (-8) | 69,700 (0) |
 | 8, JSON codec parity and port checks | 973,624 (-800) | 85,020 (0) | 1,043,028 (-856) | 69,700 (0) |
 | 8 review, array and map-key membership | 974,552 (+928) | 85,020 (0) | 1,043,964 (+936) | 69,700 (0) |
+| 0.2.1-alpha candidate (24 December 2026) | 975,744 (+1,192) | 85,020 (0) | 1,043,996 (+32) | 69,700 (0) |
+
+For 0.2.1-alpha, both images returned `SPIKE_OK` under QEMU. Echo kept
+its CI hash, 67 records and 72,832 B of code headroom. Retry recovered
+17 records and has 4,580 B of code headroom, 484 B above the 4,096 B
+reserve. Neither heap peak changed.
 
 After the membership review, both images returned `SPIKE_OK`. Echo kept
 its CI hash and 67 records; Retry recovered 17 records with 4,612 B of

@@ -26,11 +26,11 @@ measured historical-editor test.
 
 ## VS Code
 
-Install the VSIX from the release assets. The 0.2.0-alpha release includes
+Install the VSIX from the release assets. The 0.2.1-alpha release includes
 `rastok-dsl-0.2.0.vsix`:
 
 ```sh
-curl -fLO https://github.com/rastok-io/rastok/releases/download/v0.2.0-alpha/rastok-dsl-0.2.0.vsix
+curl -fLO https://github.com/rastok-io/rastok/releases/download/v0.2.1-alpha/rastok-dsl-0.2.0.vsix
 code --install-extension rastok-dsl-0.2.0.vsix
 ```
 

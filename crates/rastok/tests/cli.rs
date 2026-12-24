@@ -102,7 +102,10 @@ fn a_bare_app_filename_resolves_assets_like_an_explicit_current_directory() {
     let bare = check("agent-chat.rkg");
     assert!(explicit.status.success(), "{explicit:?}");
     assert!(bare.status.success(), "{bare:?}");
-    assert_eq!(bare.stdout, explicit.stdout, "the plan hash must not change");
+    assert_eq!(
+        bare.stdout, explicit.stdout,
+        "the plan hash must not change"
+    );
 }
 
 #[test]

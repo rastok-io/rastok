@@ -84,17 +84,20 @@ rastok run <file.rkg>... [--file-root <dir>] [--deployment <profile.json>] [--js
 printf 'hello\n' | rastok run examples/echo.rkg --record echo.rkr
 ```
 
-Drivers perform real I/O. The Lab does not run. Each stdin line enters
-`app.in` as a string, never parsed as JSON. A union needs an exact `string`
-branch. Incompatible ports and types are reported before reading stdin.
+Drivers perform real I/O, without mocks. Each stdin line enters `app.in`
+as a string, not JSON. A union needs an exact `string` branch. Incompatible
+inputs fail before stdin is read.
+
+If an Operator sends to a full mailbox (1,024 pending messages), `run`
+stops. [Limit the input rate](../reference/execution.md#instances-own-state-not-threads)
+when a destination is slow.
 
 Strings print bare, raw payloads as text, other values as single-line JSON.
 Protected fields stay redacted. With multiple declared output ports,
 each line includes the port name: `port: value`.
 
-When a reader like `head -1` closes stdout, printing stops. With or without
-`--record`, the App keeps processing inputs and external effects. Any
-recording continues until the run ends. Other stdout errors stop `run`.
+When `head -1` closes stdout, printing stops. Inputs, effects and any
+recording continue. Other stdout errors stop `run`.
 
 After EOF, `run` waits for open Calls and Sessions, not deadlines alone.
 An `HttpServer` keeps listening at its configured address. Ctrl-C stops it quietly.
