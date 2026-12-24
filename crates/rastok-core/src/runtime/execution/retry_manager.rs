@@ -199,7 +199,7 @@ impl Execution<'_> {
         }
         let mut closures = Vec::new();
         journal
-            .visit_records(&mut |record| {
+            .visit_live_records(&mut |record| {
                 if let Record::Egress(crate::journal::EgressRecord::Call(record)) = record
                     && record.status != CallStatus::Open
                     && pending.contains(&record.intent.call_id)
@@ -380,7 +380,7 @@ impl Execution<'_> {
         }
         let mut head = None;
         journal
-            .visit_records(&mut |record| {
+            .visit_live_records(&mut |record| {
                 let Some(schedule) = record.deadlines() else {
                     return;
                 };
@@ -450,7 +450,7 @@ impl Execution<'_> {
         let mut deferred = false;
         let mut index = 0usize;
         journal
-            .visit_records(&mut |record| {
+            .visit_live_records(&mut |record| {
                 if let Record::Egress(crate::journal::EgressRecord::Call(call)) = record
                     && call.status != CallStatus::Open
                     && let Some(attempt) = call

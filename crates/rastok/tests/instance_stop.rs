@@ -221,6 +221,58 @@ graph app : App {
 "#;
 
 #[test]
+fn live_checkpoints_preserve_closures_generations_and_log_correlations() {
+    use rastok::envelope::Value;
+    use rastok::journal::{Journal, MemJournal};
+    use rastok::plan::GraphVersion;
+    use rastok::runtime::execution::Execution;
+
+    let compilation = compile(KEYED_CLOSURE).unwrap();
+    let run = |release| {
+        let mut journal = MemJournal::new(GraphVersion(1));
+        let mut execution = Execution::new(&compilation.plan, GraphVersion(1));
+        let mut records = Vec::new();
+        let mut logs = Vec::new();
+        for action in ["message", "child", "child", "message", "all"]
+            .into_iter()
+            .cycle()
+            .take(30)
+        {
+            inject(
+                &mut execution,
+                &mut journal,
+                Value::Struct(vec![
+                    ("tenant".into(), Value::String("tenant".into())),
+                    ("action".into(), Value::String(action.into())),
+                ]),
+            );
+            loop {
+                records.extend_from_slice(journal.records_since(records.len()).unwrap());
+                logs.extend(journal.retained_observations_from(logs.len()));
+                if release {
+                    execution.release_history(&mut journal).unwrap();
+                }
+                if !execution.step(&mut journal).unwrap() {
+                    break;
+                }
+            }
+        }
+        if release {
+            assert!(journal.records().is_empty());
+        }
+        (records, logs, execution.take_outputs())
+    };
+    let (a, observed, outputs) = run(true);
+    let (b, expected, originals) = run(false);
+    assert_eq!(a.len(), b.len());
+    for (i, (left, right)) in a.iter().zip(&b).enumerate() {
+        assert_eq!(left, right, "committed record {i}");
+        assert_eq!(observed[i], expected[i], "observation {i}");
+    }
+    assert_eq!(outputs, originals);
+}
+
+#[test]
 fn child_and_graph_closure_preserve_the_other_tenant_and_survive_every_prefix() {
     use rastok::envelope::{Data, Value};
     use rastok::journal::{MemJournal, Record};

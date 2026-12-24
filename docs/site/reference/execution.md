@@ -85,9 +85,17 @@ repeating external effects. Neither claim means that live partners must
 respond in the same order on every deployment. See
 [The Lab](lab.md) and [Running for real](../guide/05-running-for-real.md).
 
-`run` releases its output batch after each successful checkpoint. This
-does not limit the size of the in-memory journal. The Lab and debugger
-keep their history, and replay reconstructs outputs from the recording.
+`run` keeps the work needed to continue, not a trailing window of past
+requests. It releases finished journal records and displayed outputs after
+each successful checkpoint. A waiting join, a delayed Loop or Retry, and
+open Calls and Sessions keep their dependencies. This is not a fixed RAM
+limit: live data and the number of distinct instance keys can still grow.
+The CLI bounds its stdin queue and admits up to 64 lines per pass. This
+does not enlarge mailboxes or guarantee capacity at a slow destination.
+
+`--record` writes each batch before release. It does not provide crash
+recovery. The Lab and debugger keep their history, and replay reconstructs
+outputs from the recording.
 
 ## Host diagnostics
 

@@ -7,6 +7,54 @@ fn compile(source: &str) -> Compilation {
 }
 
 #[test]
+fn recording_replays_exported_batches_after_the_live_worker_releases_them() {
+    use crate::connector::exchange::{
+        EnvelopeDraft, IngressProposal, IngressProvenance, IngressSequence,
+    };
+    use crate::envelope::{Data, Namespace, Value};
+    use crate::node::{Path as NodePath, Port};
+    let c = compile("graph g : App { input in: int; output out: int; in -> out }");
+    let version = GraphVersion(1);
+    let origin = crate::time::Timestamp::UNIX_EPOCH;
+    let now = crate::time::LogicalTime::ZERO;
+    let file = std::env::temp_dir().join(format!("rastok-released-{}.rkr", std::process::id()));
+    let mut recorder = Recorder::create(&file, &c, version, origin, None).unwrap();
+    let mut execution = Execution::new_program(&c.plan, c.hash, version, origin, now, None);
+    let mut journal = MemJournal::new(version);
+    let mut retained = Vec::new();
+    for i in 0..24 {
+        execution
+            .accept_input(
+                &mut journal,
+                IngressProposal {
+                    provenance: IngressProvenance::single(NodePath::new(["cli"]).unwrap()),
+                    draft: EnvelopeDraft {
+                        port: Port::new("in").unwrap(),
+                        data: Data::materialized(Value::Int(i)),
+                        ext: Namespace::new(),
+                    },
+                    sequence: IngressSequence::Next,
+                    session: None,
+                },
+            )
+            .unwrap();
+        execution.run_ready(&mut journal).unwrap();
+        retained.extend_from_slice(journal.records_since(retained.len()).unwrap());
+        recorder.checkpoint(&journal, now).unwrap();
+        execution.release_history(&mut journal).unwrap();
+    }
+    let finished = recorder.finish(&c, &journal, now);
+    let read = Recording::read(&file);
+    std::fs::remove_file(file).unwrap();
+    finished.unwrap();
+    let recording = read.unwrap();
+    assert!(recording.finished());
+    assert_eq!(recording.records(), retained);
+    assert!(Recording::capture(&c, &journal, now).is_err());
+    assert!(execution.recover_from_journal(&journal).is_err());
+}
+
+#[test]
 fn echo_retention_bytes_are_pinned_independently_of_the_codec_location() {
     let compilation = compile(include_str!("../../../../examples/echo.rkg"));
     let bytes = canonical_cbor::encode(&codec::list(compilation.labs.iter().flat_map(|world| {

@@ -104,7 +104,12 @@ them; independent acceptance is not an authenticity certificate.
 A file ending after a complete checkpoint but without a footer is inspectable
 as an **incomplete run**. It is never reported as completed. A torn frame
 refuses; the reader does not silently trim or repair it. Writers append
-checkpoints from the hosted pump and synchronize the final footer. They do
+checkpoints from the hosted pump before it releases the corresponding
+records. The writer tracks an absolute record count. At shutdown it reads
+the bounded prefix back through the same file descriptor and checks the
+checkpoint chain and replay before appending and synchronizing the footer.
+This final validation can temporarily use memory proportional to the
+recording, not just the live working set. Writers do
 not implement write-ahead durability, fsync-before-effect, automatic restart,
 continued execution, rotation or retention enforcement.
 

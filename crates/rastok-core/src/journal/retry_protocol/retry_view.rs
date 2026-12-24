@@ -203,6 +203,12 @@ pub(crate) struct PreparedOperation {
 }
 
 impl RetryView {
+    pub(crate) fn retain_live(&mut self, live: impl Fn(&instance::Generation) -> bool) {
+        self.operations
+            .retain(|_, state| state.phase != Phase::Closed);
+        self.closing.retain(live);
+    }
+
     /// Inspect one exact operation.
     #[must_use]
     pub fn operation(&self, reference: OperationId) -> Option<&Operation> {

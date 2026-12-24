@@ -1214,6 +1214,28 @@ graph joined : App {
 "#;
 
 #[test]
+fn live_journal_keeps_a_waiting_join_until_the_other_input_arrives() {
+    let c = compile(&[JOIN_PROBE], &ContractCatalog::try_m0().unwrap()).unwrap();
+    let mut execution = Execution::new(&c.plan, GraphVersion(1));
+    let mut journal = MemJournal::new(GraphVersion(1));
+    for i in 0..32 {
+        let left = execution
+            .accept_input(&mut journal, port_int_submission("left", i))
+            .unwrap();
+        execution.run_ready(&mut journal).unwrap();
+        execution.release_history(&mut journal).unwrap();
+        assert!(journal.find_envelope(left).is_some());
+        execution
+            .accept_input(&mut journal, port_int_submission("right", i))
+            .unwrap();
+        execution.run_ready(&mut journal).unwrap();
+        execution.release_history(&mut journal).unwrap();
+        assert_eq!(execution.take_outputs().len(), 1);
+        assert!(journal.records().is_empty());
+    }
+}
+
+#[test]
 fn a_public_join_consumes_one_presence_set_in_declared_port_order() {
     let compilation = compile(
         &[JOIN_PROBE],
@@ -4069,6 +4091,57 @@ graph app : App {
   conversation.exit -> exit
 }
 "#;
+
+#[test]
+fn a_live_session_keeps_only_the_opening_and_unsettled_writes() {
+    let c = compile(
+        &[KEYED_SESSION_LIFECYCLE],
+        &ContractCatalog::try_m0().unwrap(),
+    )
+    .unwrap();
+    let mut execution = Execution::new(&c.plan, GraphVersion(1));
+    let mut journal = MemJournal::new(GraphVersion(1));
+    let mut world = SessionWorld {
+        hold_writes: true,
+        ..SessionWorld::default()
+    };
+    // The first input opens the resource. Only later inputs are writes.
+    execution
+        .accept_input(&mut journal, string_submission("alice"))
+        .unwrap();
+    execution
+        .run_ready_with_drivers(&mut journal, &mut world)
+        .unwrap();
+    execution.release_history(&mut journal).unwrap();
+    execution.poll_drivers(&mut journal, &mut world).unwrap();
+    assert_eq!(journal.live_sessions(), world.opened);
+    assert!(world.writes.is_empty());
+    for i in 0..32 {
+        execution
+            .accept_input(&mut journal, string_submission("alice"))
+            .unwrap();
+        execution
+            .run_ready_with_drivers(&mut journal, &mut world)
+            .unwrap();
+        execution.poll_drivers(&mut journal, &mut world).unwrap();
+        execution.release_history(&mut journal).unwrap();
+        assert_eq!(world.opened.len(), 1);
+        assert_eq!(journal.open_session_writes().len(), 1);
+        world.settle_write(i);
+        execution.poll_drivers(&mut journal, &mut world).unwrap();
+        execution.release_history(&mut journal).unwrap();
+        assert!(journal.open_session_writes().is_empty());
+        assert!(journal.records().len() <= 2);
+    }
+    world.close(world.opened[0]);
+    execution.poll_drivers(&mut journal, &mut world).unwrap();
+    execution
+        .run_ready_with_drivers(&mut journal, &mut world)
+        .unwrap();
+    execution.release_history(&mut journal).unwrap();
+    assert!(journal.records().is_empty());
+    assert_eq!(execution.outputs().len(), 1);
+}
 
 #[test]
 fn a_new_input_reopens_only_its_ended_session_without_resending_old_writes() {

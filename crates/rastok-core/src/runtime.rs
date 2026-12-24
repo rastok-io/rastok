@@ -228,18 +228,24 @@ impl State {
 /// when recovery applies the recorded routing decisions.
 #[derive(Debug, Default)]
 pub struct DeliveryRoutes {
-    entries: Vec<(String, node::Port)>,
+    // Temporal paths name one operation. Reuse their slots without
+    // renumbering a delivery still owned by a mailbox or a Driver.
+    entries: Vec<Option<(String, node::Port)>>,
 }
 
 impl DeliveryRoutes {
     /// Registers a checked route. The canonical path determines its arrival
     /// port; callers obtain both from the same validated routing decision.
     pub fn insert(&mut self, text: String, port: node::Port) -> envelope::EdgeIndex {
-        if let Some(index) = self.entries.iter().position(|(path, _)| path == &text) {
+        if let Some(index) = self.find(&text) {
+            return index;
+        }
+        if let Some(index) = self.entries.iter().position(Option::is_none) {
+            self.entries[index] = Some((text, port));
             return envelope::EdgeIndex(index);
         }
         let index = envelope::EdgeIndex(self.entries.len());
-        self.entries.push((text, port));
+        self.entries.push(Some((text, port)));
         index
     }
 
@@ -249,15 +255,20 @@ impl DeliveryRoutes {
     pub fn get(&self, index: envelope::EdgeIndex) -> Option<(&str, &node::Port)> {
         self.entries
             .get(index.0)
+            .and_then(Option::as_ref)
             .map(|(text, port)| (text.as_str(), port))
     }
 
     fn text(&self, index: envelope::EdgeIndex) -> &str {
-        &self.entries[index.0].0
+        self.get(index)
+            .unwrap_or_else(|| unreachable!("a live delivery owns its route"))
+            .0
     }
 
     fn port(&self, index: envelope::EdgeIndex) -> &node::Port {
-        &self.entries[index.0].1
+        self.get(index)
+            .unwrap_or_else(|| unreachable!("a live delivery owns its route"))
+            .1
     }
 
     /// Resolves a recorded cursor path without creating a new route.
@@ -265,7 +276,7 @@ impl DeliveryRoutes {
     pub fn find(&self, text: &str) -> Option<envelope::EdgeIndex> {
         self.entries
             .iter()
-            .position(|(path, _)| path == text)
+            .position(|slot| slot.as_ref().is_some_and(|(path, _)| path == text))
             .map(envelope::EdgeIndex)
     }
 }
