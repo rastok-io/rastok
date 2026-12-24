@@ -99,7 +99,7 @@ recording continues until the run ends. Other stdout errors stop `run`.
 After EOF, `run` waits for open Calls and Sessions, not deadlines alone.
 An `HttpServer` keeps listening at its configured address. Ctrl-C stops it quietly.
 
-- `--file-root` confines File operations to the given root.
+- `--file-root` enables the File Driver inside this root.
 - `--deployment` reads typed settings, secret coordinates, attestations
   and Driver selections from JSON. Never pass secrets as arguments.
 - `--json-logs` sends structured events to stderr alongside diagnostics and
