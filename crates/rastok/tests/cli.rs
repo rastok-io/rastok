@@ -90,6 +90,22 @@ fn new_creates_one_executable_graph_with_a_lab_without_overwriting() {
 }
 
 #[test]
+fn a_bare_app_filename_resolves_assets_like_an_explicit_current_directory() {
+    let check = |file: &str| {
+        rastok()
+            .current_dir(example().parent().unwrap())
+            .args(["check", file])
+            .output()
+            .unwrap()
+    };
+    let explicit = check("./agent-chat.rkg");
+    let bare = check("agent-chat.rkg");
+    assert!(explicit.status.success(), "{explicit:?}");
+    assert!(bare.status.success(), "{bare:?}");
+    assert_eq!(bare.stdout, explicit.stdout, "the plan hash must not change");
+}
+
+#[test]
 fn a_closed_stdout_is_not_a_cli_panic() {
     for args in [
         &["--help"][..],

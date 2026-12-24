@@ -27,6 +27,9 @@ the File, retry and cancellation issues below.
 
 ### Fixed
 
+- Run `rastok check agent-chat.rkg` from the examples directory without
+  adding `./`. A bare App filename now resolves `asset()` paths relative
+  to the current directory, with the same checks as an explicit path.
 - An idle HTTP keep-alive connection can no longer make a new client wait
   indefinitely for a slot. The hosted HttpServer also shares its connection
   limit across listening ports without reserving slots for unused ports.

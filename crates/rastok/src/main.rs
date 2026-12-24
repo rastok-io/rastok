@@ -539,11 +539,13 @@ fn load(paths: &[String]) -> Result<(Compilation, Sources), ExitCode> {
     // annotation or a raw block cannot fool it. Fallback: the
     // first file's directory.
     let app_index = rastok::compiler::app_source_index(&refs, &registry).unwrap_or(0);
-    let asset_root = paths
-        .get(app_index)
-        .and_then(|path| std::path::Path::new(path).parent())
-        .map(std::path::Path::to_path_buf);
-    match rastok::compiler::compile_with_assets(&refs, &registry, asset_root.as_deref()) {
+    let asset_root = paths.get(app_index).map(|path| {
+        std::path::Path::new(path)
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| std::path::Path::new("."))
+    });
+    match rastok::compiler::compile_with_assets(&refs, &registry, asset_root) {
         Ok(mut compilation) => {
             for (unit, path) in compilation.sources.iter_mut().zip(paths) {
                 unit.name = std::path::Path::new(path).file_name().map_or_else(
