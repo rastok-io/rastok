@@ -192,6 +192,8 @@ pub struct Worker<'plan> {
     execution: Execution<'plan>,
     journal: MemJournal,
     drivers: RuntimeDrivers<'plan>,
+    #[cfg(test)]
+    history_releases: usize,
 }
 
 impl<'plan> Worker<'plan> {
@@ -241,6 +243,8 @@ impl<'plan> Worker<'plan> {
             execution,
             journal,
             drivers,
+            #[cfg(test)]
+            history_releases: 0,
         }
     }
 
@@ -345,6 +349,9 @@ impl<'plan> Worker<'plan> {
     pub fn run<S: Supervision>(&mut self, supervision: &mut S) -> Result<(), RunError<S::Error>> {
         let polls_inbound = self.has_runnable_inbound();
         let mut input_open = true;
+        // Releasing history changes the retained length, not the absolute
+        // commit position. Idle polls need no new scan of the live instances.
+        let mut released_at = None;
         loop {
             let mut progressed = false;
             let target = supervision.logical_time();
@@ -368,10 +375,18 @@ impl<'plan> Worker<'plan> {
             supervision
                 .checkpoint(&self.execution, &self.journal)
                 .map_err(RunError::Checkpoint)?;
-            if supervision.journal_retention() == JournalRetention::Live {
+            let committed = self.journal.committed_len();
+            if supervision.journal_retention() == JournalRetention::Live
+                && released_at != Some(committed)
+            {
                 self.execution
                     .release_history(&mut self.journal)
                     .map_err(|error| RunError::Processing(Error::Step(error)))?;
+                released_at = Some(committed);
+                #[cfg(test)]
+                {
+                    self.history_releases += 1;
+                }
             }
             if supervision.view_retention() == ViewRetention::UntilCheckpoint {
                 drop(self.take_outputs());
@@ -974,6 +989,55 @@ mod tests {
         );
         assert!(worker.journal().records().is_empty());
         assert_eq!(worker.journal().committed_len(), 514);
+    }
+
+    #[test]
+    fn idle_checkpoints_do_not_rescan_live_history() {
+        let compilation = crate::compiler::compile(
+            &["graph app : App { input in: int; output out: int
+                operator pass { on in { out = . } }
+                in -> pass -> out }"],
+            &crate::connector::contract::ContractCatalog::try_m0().unwrap(),
+        )
+        .unwrap();
+        let plan = &compilation.plan;
+        let mut worker = Worker::new(
+            plan,
+            Some(compilation.hash),
+            GraphVersion(1),
+            crate::time::Timestamp::UNIX_EPOCH,
+            None,
+            RuntimeDrivers::prepare(plan, &DriverRegistry::default()).unwrap(),
+        );
+        let input = Poll::Ready(Some(IngressProposal {
+            provenance: IngressProvenance::single(node::Path::new(["cli"]).unwrap()),
+            draft: EnvelopeDraft {
+                port: node::Port::new("in").unwrap(),
+                data: Data::materialized(Value::Int(1)),
+                ext: Namespace::new(),
+            },
+            sequence: IngressSequence::Next,
+            session: None,
+        }));
+        let mut host = TestSupervision {
+            journal_retention: JournalRetention::Live,
+            inputs: VecDeque::from([
+                input.clone(),
+                Poll::Pending,
+                Poll::Pending,
+                Poll::Pending,
+                input,
+                Poll::Pending,
+                Poll::Pending,
+            ]),
+            ..TestSupervision::default()
+        };
+        worker.run(&mut host).unwrap();
+        assert_eq!(host.waits, 3);
+        assert_eq!(host.checkpoints.len(), 6);
+        assert_eq!(worker.take_outputs().len(), 2);
+        assert!(worker.journal().records().is_empty());
+        assert_eq!(worker.history_releases, 2, "one scan per committed batch");
     }
 
     #[test]
