@@ -561,6 +561,51 @@ test("recursive scopes preserve containment, flow order and instance-title space
   assert.equal(stableProjection(initial), stableProjection(opened), "opening an instance does not move the graph");
 });
 
+test("an aligned chain spends its width on nodes, not empty routing lanes", () => {
+  const ports = [{ name: "in", direction: "input" }, { name: "out", direction: "output" }];
+  const topology = {
+    owners: [owner("owner:0", null, ports)],
+    nodes: ["first", "next", "last"].map(id => operator(id, "owner:0", ports)),
+    edges: [
+      edge(0, "boundary:input:in", "in", "first", "in"),
+      edge(1, "first", "out", "next", "in"),
+      edge(2, "next", "out", "last", "in"),
+      { ...edge(3, "last", "out", "result", "out"),
+        target: { id: "result", kind: "output", port: "out", owner: "owner:0" } },
+    ],
+  };
+  const result = render(topology);
+  const { layout, routes } = result;
+  const first = layout.positions.get("first");
+  const gap = layout.positions.get("next").x - first.x - first.width;
+  assert.ok(gap <= 96, `short facing labels need no extra routing lane: ${gap}`);
+  assert.ok(layout.width < 2 * first.width * topology.nodes.length);
+  assertBadgesClearBodies(result);
+  assertNoBodyCrossings(result);
+  for (const index of [0, 1, 2]) {
+    const { start, end, label: { box } } = routes.get(index);
+    assert.equal(start.y, end.y);
+    assert.ok(box.x >= start.x + 6 && box.x + box.width <= end.x - 6);
+    assert.ok(box.width * layoutEngine.minimumReadableScale >= 40);
+  }
+});
+
+test("the input gutter keeps separate turning tracks for converging App inputs", () => {
+  const ports = ["in0", "in1", "in2", "in3"].map(name => ({ name, direction: "input" }));
+  const result = render({
+    owners: [owner("owner:0", null, ports)],
+    nodes: [operator("sink", "owner:0", [{ name: "in", direction: "input" }])],
+    edges: ports.map(({ name }, index) => edge(index, `boundary:input:${name}`, name, "sink", "in")),
+  });
+  const turns = [...result.routes.values()].flatMap(route => layoutEngine.orthogonalSegments(route.points))
+    .filter(({ a, b }) => a.x === b.x).map(({ a }) => a.x).sort((a, b) => a - b);
+  assert.equal(turns.length, ports.length);
+  for (let index = 1; index < turns.length; index += 1) {
+    assert.ok(turns[index] - turns[index - 1] >= 12 - 0.01, "each bend keeps a full track");
+  }
+  assertBadgesClearBodies(result);
+});
+
 test("a four-digit mailbox count fits the routed badge without changing the edge", () => {
   const topology = {
     owners: [owner("owner:0", null)],
@@ -575,6 +620,35 @@ test("a four-digit mailbox count fits the routed badge without changing the edge
   assert.deepEqual(full.routes.get(0).presentationPoints, empty.routes.get(0).presentationPoints);
   assert.deepEqual(full.routes.get(0).label, empty.routes.get(0).label, 'four digits are reserved before admission');
   assert.ok(full.routes.get(0).label.box.width * layoutEngine.minimumReadableScale >= 40);
+});
+
+test("a straight mailbox clears the names immediately below its pins", () => {
+  const output = name => ({ name, direction: "output" });
+  const input = name => ({ name, direction: "input" });
+  for (const side of ["source", "target", "both"]) {
+    const topology = {
+      owners: [owner("owner:0", null)],
+      nodes: [
+        operator("partner", "owner:0", [output("exit"), ...(side === "target" ? [] : [output("out")])]),
+        operator("decide", "owner:0", [input("in"), ...(side === "source" ? [] : [input("other")])]),
+      ],
+      edges: [edge(0, "partner", "exit", "decide", "in")],
+    };
+    const { layout, routes } = render(topology);
+    const { start, end, label } = routes.get(0);
+    assert.equal(start.y, end.y);
+    const scale = layoutEngine.minimumReadableScale;
+    for (const node of topology.nodes) {
+      for (const { name, direction } of node.ports) {
+        const pin = layoutEngine.portAnchor(node, layout.positions.get(node.id), name, direction, layout);
+        const top = pin.y - 5 - 10 / scale;
+        if (label.box.y >= top + 13 / scale || label.box.y + label.box.height <= top) continue;
+        const inset = 8 + (name.length * 6 + 4) / scale;
+        assert.ok(direction === "output" ? label.box.x > pin.x + inset
+          : label.box.x + label.box.width < pin.x - inset, `${side}: ${name}`);
+      }
+    }
+  }
 });
 
 test("Connector subtitles and Extension labels fit before any instance opens", () => {

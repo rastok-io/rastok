@@ -44,6 +44,7 @@ let sourceSelectionPending = false;
 const sourceScroll = new Map();
 const sourceFolds = new Map();
 const sourceValues = new Map();
+let sourceDrawing = null;
 let sourceTooltipAnchor = null;
 let sourceTooltipTimer = null;
 let dismissingSourceTooltip = false;
@@ -301,9 +302,12 @@ function renderSource(snapshot) {
   if (focusedTab) document.querySelector(`[data-source-view="${CSS.escape(focusedTab)}"]`)?.focus({ preventScroll: true });
   const source = sources.find(source => String(source.index) === activeSourceView);
   const pane = document.querySelector("#source-code");
+  const described = sourceTooltipAnchor;
+  hideSourceTooltip();
   if (!source) {
     pane.replaceChildren();
     sourceValues.clear();
+    sourceDrawing = null;
     text("source-status", "Source unavailable in this snapshot.");
     return;
   }
@@ -311,7 +315,6 @@ function renderSource(snapshot) {
   const previousScroll = sourceScroll.get(activeSourceView) || [0, 0];
   pane.dataset.sourceIndex = activeSourceView;
   const focusKey = pane.contains(document.activeElement) ? document.activeElement.dataset.sourceFocus : null;
-  hideSourceTooltip();
   const lines = document.createDocumentFragment();
   sourceValues.clear();
   const tokens = (snapshot.source_tokens || []).filter(token => token.source_index === source.index);
@@ -320,7 +323,8 @@ function renderSource(snapshot) {
     if (!byLine.has(token.line)) byLine.set(token.line, []);
     byLine.get(token.line).push(token);
   }
-  const regions = sourceFoldRegions(source, tokens);
+  const sameText = sameSource && sourceDrawing?.text === source.text;
+  const regions = sameText ? sourceDrawing.regions : sourceFoldRegions(source, tokens);
   const foldStorageKey = `rastok-source-folds:${source.index}:${source.display_name}`;
   if (!sourceFolds.has(foldStorageKey)) {
     let stored;
@@ -339,6 +343,15 @@ function renderSource(snapshot) {
   const collapsed = regions.filter(region => folded.has(region.key));
   const scenarios = (snapshot.scenario?.current?.definition?.scenario_locations || [])
     .filter(location => location.source_index === source.index);
+  // Source and lexical spans are fixed within a program. Keep their DOM
+  // through ordinary transitions. Action links, unlike tokens, capture a
+  // specific session and boundary, so the scenario view always rebuilds.
+  const structure = JSON.stringify([collapsed.map(region => region.key), scenarios]);
+  const reuse = sameText && !scenarioDefinitionActive && sourceDrawing.structure === structure;
+  if (!reuse) {
+    sourceDrawing = { text: source.text, regions, structure: scenarioDefinitionActive ? null : structure,
+      anchors: new Map() };
+  }
   const scenarioLines = new Map();
   for (const location of scenarios) {
     if (!scenarioLines.has(location.first_line)) scenarioLines.set(location.first_line, []);
@@ -349,18 +362,27 @@ function renderSource(snapshot) {
   const markerLine = atSource ? collapsed.find(region => position.first_line > region.first && position.first_line <= region.last)?.first
     || position.first_line : null;
   source.text.split("\n").slice(0, source.line_count).forEach((text, index) => {
-    const line = document.createElement("span");
+    const line = reuse ? pane.children[index] : document.createElement("span");
     const current = atSource && index + 1 >= position.first_line && index + 1 <= position.last_line;
     const fired = atSource && (position.fired_lines || []).includes(index + 1);
     const selected = selectedSourceDefinition?.source_index === source.index
       && index + 1 >= selectedSourceDefinition.first_line && index + 1 <= selectedSourceDefinition.last_line;
-    line.className = `source-line${current ? " current-range" : ""}${fired ? " fired" : ""}${selected ? " selected-definition" : ""}`;
-    if (index + 1 === markerLine) {
-      line.classList.add("current-position");
+    const marked = index + 1 === markerLine;
+    const classes = `source-line${current ? " current-range" : ""}${fired ? " fired" : ""}${selected ? " selected-definition" : ""}${marked ? " current-position" : ""}`;
+    if (line.className !== classes) line.className = classes;
+    if (marked) {
       line.setAttribute("aria-current", "step");
       line.dataset.nodePath = position.node_path ?? "";
       if (markerLine !== position.first_line) line.title = `Current transition at line ${position.first_line} inside this folded block`;
+      else line.removeAttribute("title");
+      if (reuse) line.querySelector(".source-marker").textContent = "▶";
+    } else if (reuse && line.hasAttribute("aria-current")) {
+      line.removeAttribute("aria-current");
+      line.removeAttribute("data-node-path");
+      line.removeAttribute("title");
+      line.querySelector(".source-marker").textContent = "";
     }
+    if (reuse) return;
     line.dataset.line = String(index + 1);
     line.hidden = collapsed.some(region => index + 1 > region.first && index + 1 <= region.last);
     const gutter = document.createElement("span");
@@ -420,14 +442,13 @@ function renderSource(snapshot) {
         const key = `${token.source_index}:${token.line}:${token.column}`;
         span.dataset.sourceToken = key;
         span.dataset.sourceFocus = key;
-        span.dataset.valueAvailable = String(token.value.available);
         span.tabIndex = 0;
         span.setAttribute("aria-label", `${token.name}: ${token.value.kind}`);
         span.addEventListener("mouseenter", () => showSourceTooltip(span));
         span.addEventListener("focus", () => { if (!dismissingSourceTooltip) showSourceTooltip(span); });
         span.addEventListener("mouseleave", scheduleSourceTooltipClose);
         span.addEventListener("blur", scheduleSourceTooltipClose);
-        sourceValues.set(key, token);
+        sourceDrawing.anchors.set(key, span);
       }
       line.append(span);
       offset = token.end_column - 1;
@@ -458,7 +479,15 @@ function renderSource(snapshot) {
   });
   // Replace the lines atomically without resetting the pane's scroll offset.
   // A duplicate snapshot must not cancel an in-flight current-line scroll.
-  pane.replaceChildren(lines);
+  if (!reuse) pane.replaceChildren(lines);
+  for (const token of tokens) {
+    if (!token.value || token.value.kind === "identifier") continue;
+    const key = `${token.source_index}:${token.line}:${token.column}`;
+    const span = sourceDrawing.anchors.get(key);
+    const available = String(token.value.available);
+    if (span.dataset.valueAvailable !== available) span.dataset.valueAvailable = available;
+    sourceValues.set(key, token);
+  }
   if (!sameSource) {
     pane.scrollLeft = previousScroll[0];
     pane.scrollTop = previousScroll[1];
@@ -474,6 +503,11 @@ function renderSource(snapshot) {
   }
   updateScenarioGutter();
   if (focusKey) pane.querySelector(`[data-source-focus="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
+  // A mounted token gets no new focus or mouseenter event on a step.
+  // Only refresh a summary that was still open (Escape must stick).
+  if (reuse && described && (described === document.activeElement || described.matches(":hover"))) {
+    showSourceTooltip(described);
+  }
 }
 
 function scrollSourceLine(number) {
@@ -2224,6 +2258,7 @@ async function renderComparison() {
   if (!left || !right || left === right) { empty(target, 'Select two distinct Loop instances or recorded sessions.'); return; }
   let snapshots = [snapshot, snapshot];
   if (mode === 'sessions') {
+    empty(target, 'Loading sessions…');
     try {
       snapshots = await Promise.all([left, right].map(async session => {
         const frame = timelineFrames(session).find(frame => Number(frame.boundary) === Number(snapshot.timeline.boundary));
@@ -2999,7 +3034,9 @@ for (const button of document.querySelectorAll("button[data-command]")) {
     updateControls();
     try {
       await post(`/api/command/${command}`);
-      await refresh();
+      // A POST acknowledges the command, not its execution. While connected,
+      // the revision event announces the new snapshot and its retained frame.
+      if (events.readyState !== EventSource.OPEN) await refresh();
     } catch (error) {
       if (command === "resume") bufferedPlayback = false;
       pendingCommandRevision = null;
@@ -3104,7 +3141,7 @@ async function selectScenario(simulation, scenario) {
     pendingCommandRevision = liveSnapshot?.revision ?? currentSnapshot?.revision ?? 0;
     updateControls();
     await post(`/api/command/select-scenario?simulation=${encodeURIComponent(simulation)}&scenario=${encodeURIComponent(scenario)}`);
-    await refresh();
+    if (events.readyState !== EventSource.OPEN) await refresh();
   } catch (error) {
     pendingScenarioStep = null;
     pendingCommandRevision = null;
@@ -3120,7 +3157,10 @@ document.querySelector("#scenario-select").addEventListener("change", () => {
 });
 
 const events = new EventSource("/api/events");
-events.addEventListener("revision", () => refresh().catch((error) => setCommandStatus(error.message)));
+events.addEventListener("revision", event => {
+  if (liveSnapshot && Number(event.data) <= liveSnapshot.revision) return;
+  refresh().catch(error => setCommandStatus(error.message));
+});
 events.addEventListener("open", () => {
   if (!controls) claim().then(refresh).catch((error) => setCommandStatus(error.message));
 });

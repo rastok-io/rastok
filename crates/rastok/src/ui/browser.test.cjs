@@ -328,7 +328,9 @@ test('graph geometry is computed once per topology, not per transition or select
   const synthetic = syntheticGraph();
   assert.equal(synthetic.nodes.length, 35);
   assert.equal(synthetic.edges.length, 67);
-  await page.route('**/api/snapshot*', async route => {
+  // Only live snapshots draw this topology. Leave the independent historical
+  // reads for injection timestamps alone, including during page teardown.
+  await page.route('**/api/snapshot', async route => {
     const response = await route.fetch();
     const snapshot = await response.json();
     snapshot.topology = synthetic;
@@ -341,6 +343,7 @@ test('graph geometry is computed once per topology, not per transition or select
     await page.waitForFunction(previous => currentSnapshot.revision > previous && pendingCommandRevision === null, revision);
   }
   assert.deepEqual(await page.evaluate(() => geometryCalls), { materializeGraph: 3, layoutGraph: 3, routeGraphEdges: 3 }, 'the larger topology also reuses its drawing');
+  await page.waitForFunction(() => !refreshPromise);
 });
 
 async function finish(page) {
@@ -530,6 +533,15 @@ test('the flagship keeps readable graph text clear of badges, ports and pipes', 
       const collisions = labels.flatMap((a, index) => labels.slice(index + 1)
         .filter(b => overlap(a.box, b.box))
         .map(b => `${a.text} overlaps ${b.text}`));
+      // Check the reserved four-digit rectangle, even for an empty mailbox.
+      for (const badge of document.querySelectorAll('.edge-counter rect')) {
+        const box = badge.getBoundingClientRect();
+        for (const port of document.querySelectorAll('.graph-node-port-label, .graph-scope-port-label')) {
+          if (overlap(box, port.getBoundingClientRect())) {
+            collisions.push(`${badge.closest('.graph-edge').dataset.route} mailbox covers ${port.textContent}`);
+          }
+        }
+      }
       for (const node of document.querySelectorAll('.graph-node')) {
         const title = node.querySelector('.graph-node-name');
         if (!title) continue;
@@ -1051,7 +1063,19 @@ test('comparison aligns two keyed Loop instances and two read-only sessions at t
   await page.locator('[data-command="reset-scenario"]').click();
   await page.locator('#timeline-position').filter({ hasText: /Session 1 · transition 0$/ }).waitFor();
   await finish(page);
-  await page.locator('#compare-mode').selectOption('sessions');
+  // New headings must not label the previous pair's results during the fetch.
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/snapshot?session=*&boundary=*', async route => {
+    await waiting;
+    await route.continue();
+  });
+  try {
+    await page.locator('#compare-mode').selectOption('sessions');
+    assert.equal(await page.locator('.comparison-row').count(), 0);
+  } finally {
+    release();
+  }
   await page.locator('#comparison').filter({ hasText: /Aligned at transition/ }).waitFor();
   assert.match(await page.locator('#compare-left').innerText(), /Main.*Session 1/s);
   assert.equal(await page.locator('.comparison-row.different').count(), 0);
@@ -1222,7 +1246,10 @@ test("cyclic chat layout separates forward work, quiet mailboxes and focused con
   const commands = [];
   page.on('request', request => { if (request.method() === 'POST') commands.push(new URL(request.url()).pathname); });
   const empty = page.locator('.edge-counter.empty-mailbox').first();
-  assert.equal(await empty.locator('rect').evaluate(rect => getComputedStyle(rect).fill), 'rgba(0, 0, 0, 0)');
+  // Query and read the style in one browser turn: a refresh can replace a
+  // previously resolved SVG element and detached elements have no style.
+  const counterFill = locator => locator.locator('rect').evaluateAll(([rect]) => getComputedStyle(rect).fill);
+  assert.equal(await counterFill(empty), 'rgba(0, 0, 0, 0)');
   const node = page.locator('.graph-node').filter({ has: page.locator('.graph-node-name').filter({ hasText: /^validate$/ }) });
   await node.hover();
   assert.ok(await page.locator('.graph-edge.connection-related').count());
@@ -1243,7 +1270,7 @@ test("cyclic chat layout separates forward work, quiet mailboxes and focused con
   await page.waitForFunction(() => Number(currentSnapshot.timeline.boundary) === 1 && pendingCommandRevision === null);
   const occupied = page.locator('.edge-counter:not(.empty-mailbox)').first();
   assert.ok(await occupied.isVisible());
-  assert.notEqual(await occupied.locator('rect').evaluate(rect => getComputedStyle(rect).fill), 'rgba(0, 0, 0, 0)');
+  assert.notEqual(await counterFill(occupied), 'rgba(0, 0, 0, 0)');
   await page.setViewportSize({ width: 1024, height: 760 });
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await capture(page, 'graph-chat-1024-light');
@@ -1591,6 +1618,60 @@ test('source positions, keyboard summaries and graph selection share the selecte
   assert.equal(await page.locator('#source-code [aria-current="step"]').count(), 0);
   assert.match(await page.locator('#source-status').innerText(), /before admission/);
 });
+
+test('an already displayed revision does not fetch or redraw the graph again', async t => {
+  const page = await openTour(t);
+  await page.locator('#step').click();
+  await page.locator('#timeline-position').filter({ hasText: /transition 1$/ }).waitFor();
+  await page.waitForFunction(() => !refreshPromise);
+  const requests = [];
+  page.on('request', request => requests.push(new URL(request.url()).pathname));
+  const retained = await page.evaluate(async () => {
+    const drawing = document.querySelector('.graph-svg');
+    events.dispatchEvent(new MessageEvent('revision', { data: String(liveSnapshot.revision) }));
+    await refreshPromise;
+    return drawing === document.querySelector('.graph-svg');
+  });
+  assert.deepEqual(requests, []);
+  assert.ok(retained);
+});
+
+test('stepping keeps source tokens mounted and updates their selected values', async t => {
+  const page = await openTour(t, { width: 1440, height: 760 }, 'examples/echo.rkg');
+  const token = page.locator('#source-code [data-source-token]').filter({ hasText: /^data$/ }).first();
+  const anchor = await token.elementHandle();
+  assert.equal(await token.getAttribute('data-value-available'), 'false');
+  await finish(page);
+  assert.ok(await anchor.evaluate(element => element.isConnected));
+  assert.equal(await token.getAttribute('data-value-available'), 'true');
+  await token.focus();
+  assert.match(await page.locator('#source-tooltip').innerText(), /DATA path/);
+  await seek(page, 0);
+  assert.equal(await token.getAttribute('data-value-available'), 'false');
+  assert.equal(await page.locator('#source-code [aria-current=step]').count(), 0);
+});
+
+for (const interaction of ['focus', 'hover']) {
+  test(`a source summary follows transitions during ${interaction} until dismissed`, async t => {
+    // Leave the whole source in view so following a step cannot scroll the token away.
+    const page = await openTour(t, { width: 1440, height: 1600 }, 'examples/echo.rkg');
+    const token = page.locator('#source-code [data-source-token]').filter({ hasText: /^data$/ }).first();
+    const tooltip = page.locator('#source-tooltip');
+    await token[interaction]();
+    assert.match(await tooltip.innerText(), /Value unavailable at this transition/);
+    for (let step = 1; step <= 5; step += 1) {
+      await page.keyboard.press('F10');
+      await page.locator('#timeline-position').filter({ hasText: new RegExp(`transition ${step}$`) }).waitFor();
+      await page.waitForFunction(() => !refreshPromise);
+      if (step <= 4) assert.ok(await token.evaluate((el, state) => el.matches(`:${state}`), interaction));
+      assert.equal(await tooltip.isVisible(), step <= 4, `transition ${step}`);
+      if (step === 4) {
+        assert.match(await tooltip.innerText(), /"hello"/);
+        await page.keyboard.press('Escape');
+      }
+    }
+  });
+}
 
 test('duplicate source renders preserve current-line scrolling and later manual scrolling', { timeout: 60000 }, async t => {
   const source = 'examples/webhook-to-partner.rkg';

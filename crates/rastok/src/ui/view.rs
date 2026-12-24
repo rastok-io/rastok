@@ -18,6 +18,7 @@ use crate::schema_annotation::AnnotationTable;
 use crate::schema_annotation::{SchemaPath, SchemaPathSegment};
 use serde_json::{Map, Value as JsonValue, json};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 static EMPTY_ANNOTATIONS: AnnotationTable = AnnotationTable::empty();
 
@@ -27,6 +28,7 @@ mod hover;
 mod retry;
 mod source;
 pub use expectation::{expectation_json, scenario_verdict_json};
+pub(super) use hover::SourceIndex;
 
 /// Physical controller state, outside every semantic identity recipe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -260,6 +262,49 @@ pub struct SnapshotInput<'a> {
     pub boundary: u64,
 }
 
+/// Shares source positions between frames of a single compiled program.
+/// Holding the compilation borrowed prevents the index from outliving a
+/// change to its definitions or protection policy.
+#[derive(Debug)]
+pub struct SimulationViews<'a> {
+    compilation: &'a crate::compiler::Compilation,
+    source: Arc<SourceIndex>,
+}
+
+impl<'a> SimulationViews<'a> {
+    /// Index the same redacted sources shown by a standalone snapshot.
+    #[must_use]
+    pub fn new(compilation: &'a crate::compiler::Compilation) -> Self {
+        let definitions = &compilation.source_definitions;
+        let plan = &compilation.plan;
+        let units = source::units(plan, &compilation.sources, definitions);
+        Self {
+            compilation,
+            source: Arc::new(SourceIndex::new(units, plan, definitions)),
+        }
+    }
+
+    /// Build a revision. Unrelated input cannot reuse this program's index.
+    ///
+    /// # Errors
+    ///
+    /// Returns a serialization error without changing the execution or journal.
+    pub fn snapshot(&self, input: SnapshotInput<'_>) -> Result<UiSnapshot, serde_json::Error> {
+        if input.mode == "simulate"
+            && std::ptr::eq(input.plan, &self.compilation.plan)
+            && std::ptr::eq(
+                input.definitions,
+                self.compilation.source_definitions.as_slice(),
+            )
+            && std::ptr::eq(input.sources, self.compilation.sources.as_slice())
+        {
+            project(input, Some(Arc::clone(&self.source)))
+        } else {
+            snapshot(input)
+        }
+    }
+}
+
 /// Builds one complete disposable execution projection.
 ///
 /// # Errors
@@ -267,6 +312,13 @@ pub struct SnapshotInput<'a> {
 /// A JSON serialization failure refuses publication but never changes the Execution
 /// or journal.
 pub fn snapshot(input: SnapshotInput<'_>) -> Result<UiSnapshot, serde_json::Error> {
+    project(input, None)
+}
+
+fn project(
+    input: SnapshotInput<'_>,
+    index: Option<Arc<SourceIndex>>,
+) -> Result<UiSnapshot, serde_json::Error> {
     let SnapshotInput {
         revision,
         mode,
@@ -289,7 +341,6 @@ pub fn snapshot(input: SnapshotInput<'_>) -> Result<UiSnapshot, serde_json::Erro
     let mut future = explanation::future(&inspection, journal.records());
     retry::append_future(&mut future, &retry_operations);
     let mut value = json!({
-        "sources": source::units(plan, sources, definitions),
         "revision": revision,
         "mode": mode,
         "timeline": {
@@ -326,8 +377,16 @@ pub fn snapshot(input: SnapshotInput<'_>) -> Result<UiSnapshot, serde_json::Erro
         })),
     });
     value["current_position"] = source::position(&value, definitions, sources, activity, journal);
-    value["source_tokens"] = hover::tokens(&value, plan, definitions);
-    UiSnapshot::new(revision, &value)
+    if let Some(index) = index {
+        value["source_tokens"] = index.values(&value);
+        let mut frame = UiSnapshot::new(revision, &value)?;
+        frame.source = Some(index);
+        Ok(frame)
+    } else {
+        let units = source::units(plan, sources, definitions);
+        SourceIndex::new(units, plan, definitions).present(&mut value);
+        UiSnapshot::new(revision, &value)
+    }
 }
 
 fn legal_commands(
@@ -1473,6 +1532,82 @@ mod tests {
                 assert_eq!(exchange["completion_recorded"], completed);
                 assert!(exchange.get("completion_retained").is_none());
             }
+        }
+    }
+
+    #[test]
+    fn retained_frames_keep_source_once_and_resolve_the_selected_transition() {
+        let code = r#"graph app : App {
+  input in: string
+  output out: string
+  operator relay { input in: string; output out: string; on in { out = data } }
+  in -> relay -> out
+}
+lab demo { scenario twice {
+  app.in = "first"
+  app.in = "second"
+} }"#;
+        let compilation = crate::compiler::compile(
+            &[code],
+            &crate::connector::contract::ContractCatalog::try_m0().unwrap(),
+        )
+        .unwrap();
+        let simulation = &compilation.labs[0].simulations[0];
+        let mut session = crate::lab::Simulator::try_new_program(
+            &compilation.plan,
+            compilation.hash,
+            crate::plan::GraphVersion(1),
+            &simulation.name,
+            &simulation.mocks,
+            &simulation.scenarios[0],
+            None,
+        )
+        .unwrap();
+        let views = SimulationViews::new(&compilation);
+        let mut history = Vec::new();
+        for revision in 0..=2 {
+            if revision != 0 {
+                session.next_action().unwrap();
+                while !session.is_quiescent() {
+                    session.step_transaction().unwrap();
+                }
+            }
+            let input = || SnapshotInput {
+                revision,
+                mode: "simulate",
+                state: ExecutionState::Paused,
+                plan: &compilation.plan,
+                definitions: &compilation.source_definitions,
+                sources: &compilation.sources,
+                execution: session.execution(),
+                journal: session.journal(),
+                fault: None,
+                activity: None,
+                // This double changes if the frame is parsed and re-encoded
+                // instead of expanding only the retained hover summaries.
+                scenario: Some(json!({"examples": [1.0000000000000007]})),
+                session: 0,
+                boundary: revision,
+            };
+            let frame = views.snapshot(input()).unwrap();
+            let published = snapshot(input()).unwrap();
+            assert_eq!(frame.body().unwrap(), published.json);
+            history.push(frame);
+        }
+        for (index, expected) in [(2, Some("second")), (1, Some("first")), (0, None)] {
+            let frame = &history[index];
+            let body: JsonValue = serde_json::from_slice(&frame.body().unwrap()).unwrap();
+            assert_eq!(body["sources"][0]["text"], code);
+            let tokens = body["source_tokens"].as_array().unwrap();
+            let data = &tokens.iter().find(|token| token["name"] == "data").unwrap()["value"];
+            assert_eq!(data["available"], expected.is_some());
+            if let Some(expected) = expected {
+                assert_eq!(data["rendering"], format!("\"{expected}\""));
+            }
+            assert!(
+                frame.encoded_len() < serde_json::to_vec(&body).unwrap().len(),
+                "retaining another revision must not duplicate the entire source index"
+            );
         }
     }
 

@@ -1205,7 +1205,8 @@ fn simulate_with_ui(
     let mut boundary_ordinal = 0_u64;
     let mut session_id = 0_u64;
     let mut next_session_id = 1_u64;
-    let initial = match rastok::ui::snapshot(rastok::ui::SnapshotInput {
+    let views = rastok::ui::SimulationViews::new(compilation);
+    let initial = match views.snapshot(rastok::ui::SnapshotInput {
         revision,
         mode: "simulate",
         state,
@@ -1633,7 +1634,7 @@ fn simulate_with_ui(
         }
         if dirty {
             revision = revision.saturating_add(1);
-            match rastok::ui::snapshot(rastok::ui::SnapshotInput {
+            match views.snapshot(rastok::ui::SnapshotInput {
                 revision,
                 mode: "simulate",
                 state,

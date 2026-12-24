@@ -37,6 +37,8 @@ hosted-ui = [
     "hyper/server",
     "dep:hyper-util",
     "hyper-util/tokio",
+    # Retain debugger frames without parsing their numbers a second time.
+    "serde_json/raw_value",
     "dep:tokio",
     "tokio/macros",
     "tokio/net",

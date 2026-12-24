@@ -147,6 +147,10 @@ live notification is published. SSE is bounded and never blocks execution;
 a missed notification creates no timeline hole. Reconnect obtains the current
 index and can read every recorded frame. This complete in-memory history is
 disposable debugger state, not another causal ledger or a durable backup.
+Simulation frames share the policy-filtered source and its token positions.
+Each frame retains its own hover values. Reading a historical frame never
+consults the live execution. Command acknowledgements do not announce a new
+frame; the revision stream does.
 
 ## 4. Source, graph and inspector
 
@@ -229,10 +233,10 @@ composition seam does not acquire an invented Graph port. **Status: shipped.**
 
 Horizontal spacing follows the measured channel tracks and the labels and
 mailboxes they must clear. A mailbox reserves space after its own track, not
-after every track in the channel. A link between two adjacent columns has no
-other column for its mailbox: the span between its two pin approaches keeps
-the reserved badge width, whether the link is straight or bent, so the badge
-stays between the two Nodes. A straight link joined by bends at its receiving
+after every track in the channel. The four-digit badge stays between adjacent
+Nodes. It can touch the pipe below the port labels, using the same horizontal
+space without covering the names. An App output has no mailbox to reserve.
+A straight link joined by bends at its receiving
 pin keeps that width before the first bend reaches it. Nested Graph frames keep local routing
 padding instead of repeating the App's outer gutters. Compaction preserves
 Node dimensions, text size and the left-to-right sequence. Input gutters,
