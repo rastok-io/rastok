@@ -622,6 +622,35 @@ test("a four-digit mailbox count fits the routed badge without changing the edge
   assert.ok(full.routes.get(0).label.box.width * layoutEngine.minimumReadableScale >= 40);
 });
 
+test("a straight mailbox clears the names immediately below its pins", () => {
+  const output = name => ({ name, direction: "output" });
+  const input = name => ({ name, direction: "input" });
+  for (const side of ["source", "target", "both"]) {
+    const topology = {
+      owners: [owner("owner:0", null)],
+      nodes: [
+        operator("partner", "owner:0", [output("exit"), ...(side === "target" ? [] : [output("out")])]),
+        operator("decide", "owner:0", [input("in"), ...(side === "source" ? [] : [input("other")])]),
+      ],
+      edges: [edge(0, "partner", "exit", "decide", "in")],
+    };
+    const { layout, routes } = render(topology);
+    const { start, end, label } = routes.get(0);
+    assert.equal(start.y, end.y);
+    const scale = layoutEngine.minimumReadableScale;
+    for (const node of topology.nodes) {
+      for (const { name, direction } of node.ports) {
+        const pin = layoutEngine.portAnchor(node, layout.positions.get(node.id), name, direction, layout);
+        const top = pin.y - 5 - 10 / scale;
+        if (label.box.y >= top + 13 / scale || label.box.y + label.box.height <= top) continue;
+        const inset = 8 + (name.length * 6 + 4) / scale;
+        assert.ok(direction === "output" ? label.box.x > pin.x + inset
+          : label.box.x + label.box.width < pin.x - inset, `${side}: ${name}`);
+      }
+    }
+  }
+});
+
 test("Connector subtitles and Extension labels fit before any instance opens", () => {
   const topology = {
     owners: [owner("owner:0", null)],

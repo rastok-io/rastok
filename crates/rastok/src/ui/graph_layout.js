@@ -1106,6 +1106,9 @@
 
     for (const candidate of ordered) {
       const compact = planned.get(candidate.edge.index);
+      if (channelSpace && compact.length === 2) {
+        measureStraightMailbox(candidate, layout, labelObstacles, channelSpace);
+      }
       const route = {
         start: candidate.start,
         end: candidate.end,
@@ -1118,6 +1121,24 @@
       routes.set(candidate.edge.index, route);
     }
     return routes;
+  }
+
+  function measureStraightMailbox({ source, target, start, end }, layout, labels, channelSpace) {
+    if (start.y !== end.y || start.x >= end.x || source.owner !== target.owner) return;
+    const key = `${source.owner}:${layout.rank.get(source.id)}:${layout.rank.get(target.id)}`;
+    const gap = layout.columnGaps.get(key);
+    if (gap === undefined) return;
+    // The counter can touch the pipe below its endpoint labels. Only names
+    // on the next row that actually enter that strip consume extra width.
+    let left = start.x + BOX_EDGE_CLEARANCE, right = end.x - BOX_EDGE_CLEARANCE;
+    for (const box of labels) {
+      if (box.y >= start.y + EDGE_COUNTER_HEIGHT || box.y + box.height <= start.y) continue;
+      if (box.node === source && box.direction === "output") left = Math.max(left, box.x + box.width + PORT_LABEL_CLEARANCE);
+      if (box.node === target && box.direction === "input") right = Math.min(right, box.x - PORT_LABEL_CLEARANCE);
+    }
+    const space = channelSpace.get(key) || { tracks: 0, gap: 0 };
+    space.gap = Math.max(space.gap, Math.ceil(gap - (right - left) + EDGE_COUNTER_WIDTH));
+    channelSpace.set(key, space);
   }
 
   function channelRoutes(candidates, graph, layout, labels, channelSpace) {
@@ -1399,7 +1420,7 @@
           anchor.y - 5,
           port.display_label || port.name,
           port.direction === "input" ? "end" : "start",
-        ), portKey: portKey(node.id, port.direction, port.name) });
+        ), node, direction: port.direction, portKey: portKey(node.id, port.direction, port.name) });
       }
     }
     return portLabelObstacles;

@@ -533,6 +533,15 @@ test('the flagship keeps readable graph text clear of badges, ports and pipes', 
       const collisions = labels.flatMap((a, index) => labels.slice(index + 1)
         .filter(b => overlap(a.box, b.box))
         .map(b => `${a.text} overlaps ${b.text}`));
+      // Check the reserved four-digit rectangle, even for an empty mailbox.
+      for (const badge of document.querySelectorAll('.edge-counter rect')) {
+        const box = badge.getBoundingClientRect();
+        for (const port of document.querySelectorAll('.graph-node-port-label, .graph-scope-port-label')) {
+          if (overlap(box, port.getBoundingClientRect())) {
+            collisions.push(`${badge.closest('.graph-edge').dataset.route} mailbox covers ${port.textContent}`);
+          }
+        }
+      }
       for (const node of document.querySelectorAll('.graph-node')) {
         const title = node.querySelector('.graph-node-name');
         if (!title) continue;
