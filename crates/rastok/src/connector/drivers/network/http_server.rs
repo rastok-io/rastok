@@ -37,7 +37,7 @@ use std::net::SocketAddr;
 use std::net::TcpListener;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::task::{Context, Poll, ready};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
@@ -45,6 +45,7 @@ const DEFAULT_MAX_IN_FLIGHT: usize = 64;
 const DEFAULT_MAX_HEADER_BYTES: usize = 64 * 1024;
 const DEFAULT_BUFFERED_BYTES: usize = 16 * 1024 * 1024;
 const MIN_HTTP1_BUFFER_BYTES: usize = 8 * 1024;
+const KEEP_ALIVE_PRESSURE_GRACE: std::time::Duration = std::time::Duration::from_millis(100);
 const REFUSAL_DRAIN_BYTES: usize = 64 * 1024;
 const REFUSAL_DRAIN_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(250);
 
@@ -52,7 +53,8 @@ const REFUSAL_DRAIN_TIMEOUT: std::time::Duration = std::time::Duration::from_mil
 ///
 /// These capacities are deployment material, never plan identity. Request
 /// bodies reserve the shared byte budget before each copy, while the request
-/// count bounds accepted connections and concurrent HTTP streams.
+/// count bounds protocol tasks and concurrent HTTP streams. Each TCP listener
+/// can hold one additional socket waiting for a task, without reading it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct HttpServerConfig {
     max_in_flight: usize,
@@ -510,7 +512,7 @@ impl<'plan> HttpServer<'plan> {
         }
 
         let limits = config.engine_limits().map_err(|error| error.to_string())?;
-        let connections = Arc::new(tokio::sync::Semaphore::new(config.max_in_flight));
+        let connections = Arc::new(TcpCapacity::new(config.max_in_flight));
         let requests = Arc::new(tokio::sync::Semaphore::new(config.max_in_flight));
         let references = Arc::new(AtomicU64::new(1));
         let engine = HostedNetworkEngine::start(
@@ -523,16 +525,8 @@ impl<'plan> HttpServer<'plan> {
                     let requests = Arc::clone(&requests);
                     let references = Arc::clone(&references);
                     tokio::spawn(async move {
-                        serve_listener(
-                            binding,
-                            events,
-                            connections,
-                            requests,
-                            references,
-                            config.max_header_bytes,
-                            config.max_in_flight,
-                        )
-                        .await;
+                        serve_listener(binding, events, connections, requests, references, config)
+                            .await;
                     });
                 }
                 #[cfg(feature = "hosted-http3")]
@@ -1376,25 +1370,101 @@ async fn flush_http3_peers(
     }
 }
 
+/// A persistent connection can outlive every request on it. When a new
+/// peer is waiting, prefer retiring connections at a response boundary.
+/// If none finishes, wake idle connections too: there may never be another
+/// response on which to advertise the close.
+struct TcpCapacity {
+    slots: Arc<tokio::sync::Semaphore>,
+    waiting: AtomicUsize,
+    probe: tokio::sync::Notify,
+    retire_one: AtomicBool,
+}
+
+impl TcpCapacity {
+    fn new(limit: usize) -> Self {
+        Self {
+            slots: Arc::new(tokio::sync::Semaphore::new(limit)),
+            waiting: AtomicUsize::new(0),
+            probe: tokio::sync::Notify::new(),
+            retire_one: AtomicBool::new(false),
+        }
+    }
+
+    async fn acquire(
+        &self,
+    ) -> Result<tokio::sync::OwnedSemaphorePermit, tokio::sync::AcquireError> {
+        if let Ok(slot) = Arc::clone(&self.slots).try_acquire_owned() {
+            return Ok(slot);
+        }
+        let _waiting = Activity::start(&self.waiting);
+        let pending = Arc::clone(&self.slots).acquire_owned();
+        tokio::pin!(pending);
+        loop {
+            tokio::select! {
+                biased;
+                slot = &mut pending => return slot,
+                // Ask all connections but retire only one idle peer. A slow
+                // upload must not hide an idle socket behind it in the queue.
+                () = tokio::time::sleep(KEEP_ALIVE_PRESSURE_GRACE) => {
+                    self.retire_one.store(true, Ordering::Relaxed);
+                    self.probe.notify_waiters();
+                }
+            }
+        }
+    }
+
+    async fn retire_when_idle(&self, active: &AtomicUsize) {
+        loop {
+            self.probe.notified().await;
+            if active.load(Ordering::Relaxed) == 0
+                && self.waiting.load(Ordering::Relaxed) != 0
+                && self.retire_one.swap(false, Ordering::Relaxed)
+            {
+                return;
+            }
+        }
+    }
+}
+
+// Either a waiting listener or an HTTP/2 stream can be cancelled without
+// returning a result. Count them only while their futures are live.
+struct Activity<'a>(&'a AtomicUsize);
+
+impl<'a> Activity<'a> {
+    fn start(count: &'a AtomicUsize) -> Self {
+        count.fetch_add(1, Ordering::Relaxed);
+        Self(count)
+    }
+}
+
+impl Drop for Activity<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
 async fn serve_listener(
     binding: ListenerBinding,
     events: EventSender<ServerEvent>,
-    connections: Arc<tokio::sync::Semaphore>,
+    connections: Arc<TcpCapacity>,
     requests: Arc<tokio::sync::Semaphore>,
     references: Arc<AtomicU64>,
-    max_header_bytes: usize,
-    max_in_flight: usize,
+    config: HttpServerConfig,
 ) {
     let Ok(listener) = tokio::net::TcpListener::from_std(binding.listener) else {
         return;
     };
     loop {
-        let Ok(connection) = Arc::clone(&connections).acquire_owned().await else {
-            return;
-        };
+        // A quiet listener must not reserve a slot needed by another port.
+        // Do not spawn a task or accept a second peer while waiting for room.
         let Ok((stream, _)) = listener.accept().await else {
             return;
         };
+        let Ok(connection) = connections.acquire().await else {
+            return;
+        };
+        let connections = Arc::clone(&connections);
         let routes = Arc::clone(&binding.routes);
         let tls = binding.tls.clone();
         let events = events.clone();
@@ -1403,8 +1473,8 @@ async fn serve_listener(
         tokio::spawn(async move {
             let _connection = connection;
             match tls {
-                Some(config) => {
-                    let acceptor = tokio_rustls::TlsAcceptor::from(config);
+                Some(tls) => {
+                    let acceptor = tokio_rustls::TlsAcceptor::from(tls);
                     if let Ok(stream) = acceptor.accept(stream).await {
                         serve_connection(
                             stream,
@@ -1412,8 +1482,8 @@ async fn serve_listener(
                             events,
                             requests,
                             references,
-                            max_header_bytes,
-                            max_in_flight,
+                            connections,
+                            config,
                         )
                         .await;
                     }
@@ -1425,8 +1495,8 @@ async fn serve_listener(
                         events,
                         requests,
                         references,
-                        max_header_bytes,
-                        max_in_flight,
+                        connections,
+                        config,
                     )
                     .await;
                 }
@@ -1527,36 +1597,60 @@ async fn serve_connection<I>(
     events: EventSender<ServerEvent>,
     requests: Arc<tokio::sync::Semaphore>,
     references: Arc<AtomicU64>,
-    max_header_bytes: usize,
-    max_in_flight: usize,
+    connections: Arc<TcpCapacity>,
+    config: HttpServerConfig,
 ) where
     I: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
 {
     let unread_body = Arc::new(AtomicBool::new(false));
     let stream = RefusalClose::new(stream, Arc::clone(&unread_body));
-    let service = hyper::service::service_fn(move |request| {
-        handle_request(
+    let capacity = Arc::clone(&connections);
+    let active = Arc::new(AtomicUsize::new(0));
+    let activity = Arc::clone(&active);
+    let service = hyper::service::service_fn(move |request: Request<Incoming>| {
+        let activity = Arc::clone(&activity);
+        let http1 = request.version() == Version::HTTP_11;
+        let capacity = Arc::clone(&capacity);
+        let response = handle_request(
             request,
             Arc::clone(&routes),
             events.clone(),
             Arc::clone(&requests),
             Arc::clone(&references),
-            max_header_bytes,
+            config.max_header_bytes,
             Arc::clone(&unread_body),
-        )
+        );
+        async move {
+            let _active = Activity::start(&activity);
+            let mut response = response.await?;
+            if http1 && capacity.waiting.load(Ordering::Relaxed) != 0 {
+                response.headers_mut().insert(
+                    http::header::CONNECTION,
+                    http::HeaderValue::from_static("close"),
+                );
+            }
+            Ok::<_, Infallible>(response)
+        }
     });
     let mut builder = hyper_util::server::conn::auto::Builder::new(TokioExecutor::new());
     builder
         .http1()
         .max_headers(128)
-        .max_buf_size(max_header_bytes);
+        .max_buf_size(config.max_header_bytes);
     builder
         .http2()
-        .max_header_list_size(u32::try_from(max_header_bytes).unwrap_or(u32::MAX))
-        .max_concurrent_streams(u32::try_from(max_in_flight).unwrap_or(u32::MAX));
-    let _ = builder
-        .serve_connection(TokioIo::new(stream), service)
-        .await;
+        .max_header_list_size(u32::try_from(config.max_header_bytes).unwrap_or(u32::MAX))
+        .max_concurrent_streams(u32::try_from(config.max_in_flight).unwrap_or(u32::MAX));
+    let connection = builder.serve_connection(TokioIo::new(stream), service);
+    tokio::pin!(connection);
+    tokio::select! {
+        biased;
+        _ = &mut connection => {}
+        () = connections.retire_when_idle(&active) => {
+            connection.as_mut().graceful_shutdown();
+            let _ = connection.await;
+        }
+    }
 }
 
 async fn handle_request(
@@ -2527,8 +2621,8 @@ graph api : App {
                     runtime.event_sender(),
                     Arc::new(tokio::sync::Semaphore::new(1)),
                     Arc::new(AtomicU64::new(1)),
-                    MIN_HTTP1_BUFFER_BYTES,
-                    1,
+                    Arc::new(TcpCapacity::new(1)),
+                    HttpServerConfig::new(1, MIN_HTTP1_BUFFER_BYTES, DEFAULT_BUFFERED_BYTES).unwrap(),
                 ));
                 client
                     .write_all(b"POST /missing HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\nConnection: close\r\n\r\nx")
@@ -2678,6 +2772,181 @@ graph api : App {
                 "a request without a typed payload cannot open a causal Call"
             );
         }
+    }
+
+    #[test]
+    fn an_idle_http1_connection_yields_to_a_waiting_peer() {
+        let plan = server_plan();
+        let node = crate::node::Path::new(["server"]).unwrap();
+        let config =
+            HttpServerConfig::new(1, DEFAULT_MAX_HEADER_BYTES, DEFAULT_BUFFERED_BYTES).unwrap();
+        let mut server = HttpServer::try_bind(&plan, &[node], config).unwrap();
+        let address = server.local_addresses()[0];
+        let mut execution = Execution::new(&plan, GraphVersion(1));
+        let mut journal = MemJournal::new(GraphVersion(1));
+
+        // Keep-alive must still work when nobody else is waiting, even at a
+        // capacity of one.
+        let mut peer = http1_peer(address);
+        for body in ["one", "two"] {
+            write!(
+                peer,
+                "POST /hook HTTP/1.1\r\nHost: localhost\r\nContent-Length: 3\r\n\r\n{body}"
+            )
+            .unwrap();
+            let proposal = wait_for_proposal(&mut server);
+            assert_eq!(
+                proposal.proposal.draft.data.materialized_value(),
+                Some(&Value::String(body.into()))
+            );
+            let IngressAdmission::Accepted(accepted) = execution
+                .accept_connector_output(&mut journal, &proposal)
+                .unwrap()
+            else {
+                panic!("the keep-alive request must be accepted")
+            };
+            server.notify_admission(proposal.handle, Ok(accepted));
+            http1_status(&mut peer, 202);
+            assert_eq!(
+                execution
+                    .queue_inbound_call_events([wait_for_terminal(&mut server)])
+                    .queued,
+                1
+            );
+            execution.run_ready(&mut journal).unwrap();
+        }
+
+        let next = spawn_http1(address, "three");
+        admit_and_close(
+            &mut server,
+            &mut execution,
+            &mut journal,
+            &next,
+            Version::HTTP_11,
+            "three",
+        );
+        assert_eq!(
+            peer.read(&mut [0]).unwrap(),
+            0,
+            "the idle peer sees a clean close"
+        );
+    }
+
+    #[test]
+    fn a_waiting_peer_uses_an_idle_slot_before_an_unfinished_upload() {
+        let plan = server_plan_with("json", "");
+        let node = crate::node::Path::new(["server"]).unwrap();
+        let config =
+            HttpServerConfig::new(2, DEFAULT_MAX_HEADER_BYTES, DEFAULT_BUFFERED_BYTES).unwrap();
+        let mut server = HttpServer::try_bind(&plan, &[node], config).unwrap();
+        let address = server.local_addresses()[0];
+        let mut uploading = http1_peer(address);
+        uploading.write_all(b"POST /hook HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\nContent-Length: 1\r\n\r\n").unwrap();
+        http1_status(&mut uploading, 100);
+        let mut idle = http1_peer(address);
+        http1_not_found(&mut idle);
+        http1_not_found(&mut http1_peer(address));
+        assert_eq!(idle.read(&mut [0]).unwrap(), 0);
+        // The graph never sees the malformed body, and the uploader is
+        // still free to send its next request on the same connection.
+        uploading.write_all(b"!").unwrap();
+        http1_status(&mut uploading, 400);
+        http1_not_found(&mut uploading);
+        assert!(server.poll_proposal().is_none());
+    }
+
+    #[test]
+    fn one_waiting_peer_does_not_evict_the_whole_keep_alive_pool() {
+        let plan = server_plan();
+        let node = crate::node::Path::new(["server"]).unwrap();
+        let config =
+            HttpServerConfig::new(2, DEFAULT_MAX_HEADER_BYTES, DEFAULT_BUFFERED_BYTES).unwrap();
+        let mut server = HttpServer::try_bind(&plan, &[node], config).unwrap();
+        let address = server.local_addresses()[0];
+        let mut peers = [http1_peer(address), http1_peer(address)];
+        for peer in &mut peers {
+            http1_not_found(peer);
+        }
+        http1_not_found(&mut http1_peer(address));
+        // Either idle peer may have yielded. The other must still work.
+        let mut survivors = 0;
+        for peer in &mut peers {
+            peer.set_nonblocking(true).unwrap();
+            match peer.peek(&mut [0]) {
+                Ok(0) => continue,
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+                other => panic!("unexpected idle socket state: {other:?}"),
+            }
+            peer.set_nonblocking(false).unwrap();
+            http1_not_found(peer);
+            survivors += 1;
+        }
+        assert_eq!(survivors, 1);
+        assert!(server.poll_proposal().is_none());
+    }
+
+    fn http1_peer(address: SocketAddr) -> std::net::TcpStream {
+        let peer = std::net::TcpStream::connect(address).unwrap();
+        peer.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        peer
+    }
+
+    fn http1_not_found(peer: &mut std::net::TcpStream) {
+        peer.write_all(b"GET /missing HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        http1_status(peer, 404);
+    }
+
+    fn http1_status(peer: &mut std::net::TcpStream, status: u16) {
+        use std::io::{BufRead, BufReader};
+        let mut lines = BufReader::new(peer).lines();
+        assert!(
+            lines
+                .next()
+                .unwrap()
+                .unwrap()
+                .starts_with(&format!("HTTP/1.1 {status} "))
+        );
+        for line in lines {
+            let line = line.unwrap();
+            if line.is_empty() {
+                return;
+            }
+            assert!(!line.eq_ignore_ascii_case("connection: close"));
+        }
+        panic!("incomplete HTTP response headers");
+    }
+
+    #[test]
+    fn an_unused_listener_cannot_reserve_the_only_connection() {
+        let plan = compile(
+            &[r#"
+graph api : App {
+  connector first : HttpServer { listen = "127.0.0.1:0"; path = "/hook"; codec = string; versions = ["http/1.1"] }
+  connector second : HttpServer { listen = "localhost:0"; path = "/hook"; codec = string; versions = ["http/1.1"] }
+  first -> nothing
+  first.exit -> nothing
+  second -> nothing
+  second.exit -> nothing
+}
+"#],
+            &ContractCatalog::try_m0().unwrap(),
+        ).unwrap().plan;
+        let nodes = ["first", "second"].map(|name| crate::node::Path::new([name]).unwrap());
+        let config =
+            HttpServerConfig::new(1, DEFAULT_MAX_HEADER_BYTES, DEFAULT_BUFFERED_BYTES).unwrap();
+        let mut server = HttpServer::try_bind(&plan, &nodes, config).unwrap();
+        let mut execution = Execution::new(&plan, GraphVersion(1));
+        let mut journal = MemJournal::new(GraphVersion(1));
+        let response = spawn_http1(server.local_addresses()[1], "request");
+        admit_and_close(
+            &mut server,
+            &mut execution,
+            &mut journal,
+            &response,
+            Version::HTTP_11,
+            "request",
+        );
     }
 
     #[test]
