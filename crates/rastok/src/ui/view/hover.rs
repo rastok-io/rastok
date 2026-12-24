@@ -78,9 +78,6 @@ impl SourceIndex {
                 {
                     let preview = resolve(&JsonValue::Null, &nodes, owner, name);
                     if preview["kind"] == "identifier" || preview["kind"] == "secret binding" {
-                        if is_type_name(name) {
-                            fields["kind"] = json!("type");
-                        }
                         Hover::Fixed(preview)
                     } else {
                         let binding = (owner.to_owned(), name.to_owned());
@@ -92,6 +89,13 @@ impl SourceIndex {
                 } else {
                     Hover::Fixed(constant)
                 };
+                // Syntax coloring does not require a unique runtime owner.
+                if fields["kind"] == "identifier"
+                    && matches!(hover, Hover::Fixed(_))
+                    && fields["name"].as_str().is_some_and(is_type_name)
+                {
+                    fields["kind"] = json!("type");
+                }
                 Token { fields, hover }
             })
             .collect();
@@ -697,6 +701,33 @@ mod tests {
             .find(|token| token["name"] == "data")
             .unwrap();
         assert_eq!(input["node_path"], "a");
+    }
+
+    #[test]
+    fn a_type_name_keeps_its_class_where_identical_declarations_share_a_line() {
+        let source = "graph twin : App {\n  input in: string\n  graph a { input in: string; operator x { input in: string; on in { nothing } } in -> x } graph b { input in: string; operator x { input in: string; on in { nothing } } in -> x }\n  in -> a\n  in -> b\n}\n";
+        let compilation = crate::compiler::compile(
+            &[source],
+            &crate::connector::contract::ContractCatalog::try_m0().unwrap(),
+        )
+        .unwrap();
+        let mut frame = json!({});
+        let units = super::super::source::units(
+            &compilation.plan,
+            &compilation.sources,
+            &compilation.source_definitions,
+        );
+        SourceIndex::new(units, &compilation.plan, &compilation.source_definitions)
+            .present(&mut frame);
+        let names: Vec<_> = frame["source_tokens"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|token| token["name"] == "string")
+            .collect();
+        assert_eq!(names.len(), 5);
+        assert!(names.iter().any(|token| token["node_path"].is_null()));
+        assert!(names.iter().all(|token| token["kind"] == "type"));
     }
 
     #[test]
